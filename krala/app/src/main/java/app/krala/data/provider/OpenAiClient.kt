@@ -131,7 +131,7 @@ class OpenAiClient @Inject constructor(
                 attempt(routed, thinking)
             } catch (e: ProviderException) {
                 // google refused this location: go again through the proxy
-                if (!opened && routed === cfg && gemini.isGemini(cfg) && gemini.isGeoBlock(e) && !gemini.vpnOn()) {
+                if (!opened && routed === cfg && gemini.isGemini(cfg) && gemini.isGeoBlock(e)) {
                     gemini.markBlocked()
                     routed = gemini.route(cfg, force = true)
                     attempt(routed, thinking)
@@ -207,7 +207,7 @@ class OpenAiClient @Inject constructor(
         return try {
             call(routed)
         } catch (e: ProviderException) {
-            if (routed === cfg && gemini.isGemini(cfg) && gemini.isGeoBlock(e) && !gemini.vpnOn()) {
+            if (routed === cfg && gemini.isGemini(cfg) && gemini.isGeoBlock(e)) {
                 gemini.markBlocked()
                 call(gemini.route(cfg, force = true))
             } else throw e

@@ -60,7 +60,7 @@ data class AppSettings(
     /** how talk mode listens: auto, phone or whisper */
     val sttMode: String = "auto",
     /** gemini proxy for russia: auto (no vpn + russian ip), always, off */
-    val geminiProxy: String = "auto",
+    val geminiProxy: String = "always",
     /** gemini thinking depth: fast, balanced, deep */
     val geminiThinking: String = "fast",
     val notifyReplies: Boolean = true,
@@ -179,7 +179,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
                 voiceRate = p[K.voiceRate] ?: 1f,
                 voicePitch = p[K.voicePitch] ?: 1f,
                 sttMode = p[K.sttMode] ?: "auto",
-                geminiProxy = p[K.geminiProxy] ?: "auto",
+                geminiProxy = p[K.geminiProxy] ?: "always",
                 geminiThinking = p[K.geminiThinking] ?: "fast",
                 notifyReplies = p[K.notifyReplies] ?: true,
                 randomMessages = p[K.randomMessages] ?: "rare",

@@ -101,12 +101,10 @@ class SettingsViewModel @Inject constructor(
     fun checkRoute() = viewModelScope.launch {
         routeStatus.value = "…"
         val vpn = geminiRoute.vpnOn()
-        val country = if (vpn) null else geminiRoute.country(force = true)
+        val country = geminiRoute.country(force = true)
         val proxy = geminiRoute.shouldProxy()
-        routeStatus.value = when {
-            vpn -> "vpn on → gemini goes direct"
-            else -> "ip country: ${country ?: "unknown"} → " + if (proxy) "gemini goes through the proxy" else "gemini goes direct"
-        }
+        routeStatus.value = (if (vpn) "vpn on · " else "") + "krala's ip country: ${country ?: "unknown"} → " +
+            if (proxy) "gemini goes through the proxy" else "gemini goes direct"
     }
 
     fun deleteAllChats() = viewModelScope.launch {

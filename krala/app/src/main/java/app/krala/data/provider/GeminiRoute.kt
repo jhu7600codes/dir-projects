@@ -68,14 +68,15 @@ class GeminiRoute @Inject constructor(
         return found
     }
 
-    /** google said "location not supported" on this connection: proxy from now on (unless vpn) */
+    /** google said "location not supported" on this connection: proxy from now on */
     fun markBlocked() { blockedOn = networkKey() }
 
     suspend fun shouldProxy(): Boolean {
         val mode = settings.current().geminiProxy
         if (mode == "off" || !supabase.configured) return false
-        if (vpnOn()) return false
         if (mode == "always") return true
+        // decided by where krala's traffic really comes out, not by whether a vpn exists: a vpn
+        // that doesn't cover krala, or exits in russia, still gets the proxy
         if (blockedOn == networkKey()) return true
         return country() == "RU"
     }
