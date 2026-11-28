@@ -5,3 +5,4 @@ local.properties
 build/
 .kotlin/
 *.apk
+!dist/*.apk
