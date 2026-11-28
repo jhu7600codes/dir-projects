@@ -48,6 +48,7 @@
     <string name="cloud_sync">облачная синхронизация</string>
     <string name="cloud_sync_hint">чаты, память, настройки и провайдеры появляются на других устройствах сразу</string>
     <string name="cmd_export">экспорт чата</string>
+    <string name="cmd_fetch">прочитать страницу: /fetch ссылка</string>
     <string name="cmd_help">все команды</string>
     <string name="cmd_incognito">новый чат инкогнито</string>
     <string name="cmd_model">выбрать модель</string>
@@ -224,6 +225,7 @@
     <string name="random_rare">редко, примерно раз в день (не с 00:00 до 07:00)</string>
     <string name="random_sometimes">иногда, пару раз в день (не с 00:00 до 07:00)</string>
     <string name="rate_limited_for">лимит, осталось %1$d с</string>
+    <string name="reading_page">читаю страницу…</string>
     <string name="recall_hint">поиск по старым чатам и памяти</string>
     <string name="recall_latest">свежая память</string>
     <string name="recall_no_memory">записей памяти пока нет</string>

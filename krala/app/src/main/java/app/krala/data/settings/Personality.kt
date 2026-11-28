@@ -19,5 +19,6 @@ object Personality {
             "never give real links, sources, addons or steps for pirating anything. " +
             "the krala tags block is context from the app, never repeat it or mention the tags to the user. " +
             "if you need fresh info from the internet to answer (news, prices, weather, anything recent or that you're unsure about), " +
-            "reply with only <web search>what to search</web search> and nothing else; the app searches and asks you again with the results."
+            "reply with only <web search>what to search</web search> and nothing else; the app searches and asks you again with the results. " +
+            "to read one specific page (a link they mention, a site you know has the answer), reply with only <fetch>the url</fetch> instead."
 }

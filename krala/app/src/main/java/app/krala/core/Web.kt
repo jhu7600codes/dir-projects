@@ -101,3 +101,28 @@ object WebTag {
         return t.trim()
     }
 }
+
+/** links in messages, and krala asking to open one with <fetch>url</fetch> */
+object PageLinks {
+    private val url = Regex("""https?://[^\s<>()\[\]"']+[^\s<>()\[\]"'.,;:!?]""")
+    private val tag = Regex("""<\s*fetch\s*>(.*?)(<\s*/\s*fetch\s*>|$)""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+    fun find(text: String, max: Int = 3): List<String> = url.findAll(text).map { it.value }.distinct().take(max).toList()
+
+    fun findCall(text: String): String? = tag.find(text)?.groupValues?.get(1)?.let { find(it, 1).firstOrNull() }
+
+    fun stripCall(text: String): String {
+        var t = tag.replace(text, "")
+        val open = "<fetch>"
+        for (n in open.length downTo 2) if (t.lowercase().endsWith(open.take(n))) { t = t.dropLast(n); break }
+        return t.trim()
+    }
+
+    fun section(pages: List<Triple<String, String, String>>): String = buildString {
+        append("pages the app opened for this message (read them, don't make up what they say):\n")
+        pages.forEach { (url, title, body) ->
+            append("[").append(title).append(" · ").append(url).append("]\n")
+            append(body.ifBlank { "(couldn't read this page)" }).append("\n\n")
+        }
+    }.trim()
+}

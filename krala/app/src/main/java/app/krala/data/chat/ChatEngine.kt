@@ -212,11 +212,20 @@ class ChatEngine @Inject constructor(
                     pluginList.firstOrNull { it.name == name }?.let { it to rest }
                 }
                 val searchFor = pluginCall?.second?.ifBlank { null } ?: queryText
+                // links in the message get opened and read
+                val linkList = app.krala.core.PageLinks.find(queryText)
+                var pages = if (linkList.isNotEmpty()) {
+                    _live.update { it + (conversationId to LiveReply(reply.id, status = "reading")) }
+                    web.fetch(linkList)
+                } else emptyList()
                 var findings = if ((webSearch || pluginCall?.first?.web == true) && searchFor.isNotBlank()) {
                     _live.update { it + (conversationId to LiveReply(reply.id, status = "searching")) }
                     runCatching { web.run(searchFor) }.onFailure { android.util.Log.w("krala", "web search failed", it) }.getOrNull()
                 } else null
-                sources = findings?.sources?.joinToString("\n") { it.title.replace('\t', ' ').replace('\n', ' ') + "\t" + it.url }
+                fun sourcesText() = (pages.map { (u, t, _) -> t to u } + findings?.sources?.map { it.title to it.url }.orEmpty())
+                    .distinctBy { it.second }.takeIf { it.isNotEmpty() }
+                    ?.joinToString("\n") { (t, u) -> t.replace('\t', ' ').replace('\n', ' ') + "\t" + u }
+                sources = sourcesText()
                 val attempts = router.attempts(conv.providerId ?: s.defaultProviderId, conv.model ?: s.defaultModel, needsVision)
                 if (attempts.isEmpty()) {
                     finalError = "no provider with a model is set up. add one in settings → providers."
@@ -230,6 +239,7 @@ class ChatEngine @Inject constructor(
                     val f = findings
                     if (f != null) last = KralaTags.withSection(last, KralaTags.WEB, f.section)
                     else if (searched) last = KralaTags.withSection(last, KralaTags.WEB, "the web search found nothing or failed. say you couldn't look it up, don't ask to search again.")
+                    if (pages.isNotEmpty()) last = KralaTags.withSection(last, KralaTags.PAGES, app.krala.core.PageLinks.section(pages))
                     if (pluginList.isNotEmpty()) last = KralaTags.withSection(last, KralaTags.PLUGINS, app.krala.core.PluginText.listSection(pluginList))
                     pluginCall?.let { (p, input) -> last = KralaTags.withSection(last, KralaTags.PLUGIN, app.krala.core.PluginText.runSection(p, input)) }
                     if (voice) last = KralaTags.withVoice(last, VOICE_RULES)
@@ -241,6 +251,7 @@ class ChatEngine @Inject constructor(
                 for (round in 0..1) {
                 var wantsSearch: String? = null
                 var wantsPlugin: Pair<String, String>? = null
+                var wantsPage: String? = null
                 for ((index, attempt) in attempts.withIndex()) {
                     if (index > 0) {
                         _events.tryEmit(ChatEvent.FellBack(conversationId, attempts[index - 1].config.name, attempt.config.name))
@@ -270,7 +281,7 @@ class ChatEngine @Inject constructor(
                                     if (firstTokenAt == 0L) firstTokenAt = System.currentTimeMillis()
                                     text.append(ev.text)
                                     val sp = app.krala.core.Think.split(text.toString())
-                                    val shown = app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(sp.answer)))
+                                    val shown = app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(sp.answer))))
                                     _live.update {
                                         it + (conversationId to LiveReply(reply.id, shown, started = shown.isNotEmpty(), attempt.config.name, attempt.model, thinking = (reasoning.toString() + sp.thinking).trim()))
                                     }
@@ -285,7 +296,8 @@ class ChatEngine @Inject constructor(
                         val answerNow = KralaTags.strip(app.krala.core.Think.answer(text.toString()))
                         if (round == 0 && findings == null) wantsSearch = app.krala.core.WebTag.find(answerNow)
                         if (round == 0 && pluginCall == null) wantsPlugin = app.krala.core.PluginText.findCall(answerNow)?.takeIf { (n, _) -> pluginList.any { it.name == n } }
-                        if (wantsSearch == null && wantsPlugin == null && app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(answerNow)).isBlank()) throw ProviderException(ErrorKind.EMPTY, null, "the reply was empty")
+                        if (round == 0) wantsPage = app.krala.core.PageLinks.findCall(answerNow)?.takeIf { u -> pages.none { it.first == u } }
+                        if (wantsSearch == null && wantsPlugin == null && wantsPage == null && app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(answerNow))).isBlank()) throw ProviderException(ErrorKind.EMPTY, null, "the reply was empty")
                         val end = System.currentTimeMillis()
                         providers.markSuccess(attempt.config.id, RateLimits.remainingRequests(headers), end - start)
                         providers.recordUsage(
@@ -311,7 +323,12 @@ class ChatEngine @Inject constructor(
                 }
                 val q = wantsSearch
                 val pc = wantsPlugin
-                if ((q == null && pc == null) || used == null || finalStatus != MessageStatus.DONE) break
+                val pg = wantsPage
+                if ((q == null && pc == null && pg == null) || used == null || finalStatus != MessageStatus.DONE) break
+                if (pg != null) {
+                    _live.update { it + (conversationId to LiveReply(reply.id, status = "reading")) }
+                    pages = pages + web.fetch(listOf(pg))
+                }
                 // she asked for a plugin and/or a search: do it, then let her answer again
                 var searched = webSearch
                 if (pc != null) pluginCall = pluginList.first { it.name == pc.first } to pc.second
@@ -319,9 +336,9 @@ class ChatEngine @Inject constructor(
                 if (searchQuery != null && findings == null) {
                     _live.update { it + (conversationId to LiveReply(reply.id, status = "searching")) }
                     findings = runCatching { web.run(searchQuery.ifBlank { queryText }) }.onFailure { android.util.Log.w("krala", "web search failed", it) }.getOrNull()
-                    sources = findings?.sources?.joinToString("\n") { it.title.replace('\t', ' ').replace('\n', ' ') + "\t" + it.url }
                     searched = true
                 }
+                sources = sourcesText()
                 api = withExtras(searched)
                 text = StringBuilder()
                 used = null
@@ -341,7 +358,7 @@ class ChatEngine @Inject constructor(
             } finally {
                 withContext(NonCancellable) {
                     val split = app.krala.core.Think.split(text.toString())
-                    val content = app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(split.answer)))
+                    val content = app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(split.answer))))
                     val thoughts = (reasoning.toString() + split.thinking).trim().takeIf { it.isNotEmpty() }
                     val now = System.currentTimeMillis()
                     if (finalStatus == MessageStatus.STOPPED && content.isBlank()) {

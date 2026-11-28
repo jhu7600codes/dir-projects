@@ -88,4 +88,12 @@ class WebAndDocsTest {
         assertEquals("hmm", WebTag.strip("hmm <web se"))
         assertEquals("a < b", WebTag.strip("a < b"))
     }
+
+    @Test
+    fun pageLinks() {
+        assertEquals(listOf("https://example.com/a?b=1", "http://x.org"), PageLinks.find("read https://example.com/a?b=1, and http://x.org."))
+        assertEquals("https://pointercrate.com/demonlist", PageLinks.findCall("<fetch>https://pointercrate.com/demonlist</fetch>"))
+        assertEquals("", PageLinks.stripCall("<fetch>https://a.b</fetch>"))
+        assertEquals("one sec", PageLinks.stripCall("one sec <fet"))
+    }
 }

@@ -46,6 +46,7 @@ data class UiMessage(
     val started: Boolean,
     val docs: List<app.krala.data.chat.AttachedDoc> = emptyList(),
     val searching: Boolean = false,
+    val reading: Boolean = false,
     val sources: List<Pair<String, String>> = emptyList(),
     val thinking: String = "",
 )
@@ -125,6 +126,7 @@ class ChatViewModel @Inject constructor(
                     started = if (isLive) lr!!.started else true,
                     docs = attachments.docs(m.attachments),
                     searching = isLive && lr!!.status == "searching",
+                    reading = isLive && lr!!.status == "reading",
                     thinking = if (isLive) lr!!.thinking else m.reasoning.orEmpty(),
                     sources = m.sources?.lines()?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.orEmpty(),
                 )
@@ -295,6 +297,11 @@ class ChatViewModel @Inject constructor(
         fun done() { _composer.value = Composer(webSearch = _composer.value.webSearch); recallQuery.value = null }
         when (cmd) {
             "help" -> { done(); _ui.tryEmit(UiCommand.Help) }
+            "fetch", "read", "open" -> {
+                if (rest.isBlank()) { viewModelScope.launch { _notice.emit("/fetch https://…") }; return true }
+                _composer.update { it.copy(text = if (rest.startsWith("http")) rest else "https://$rest") }
+                return false
+            }
             "web", "search" -> {
                 if (rest.isBlank()) { _composer.update { it.copy(webSearch = true, text = "") }; return true }
                 _composer.update { it.copy(text = rest, webSearch = true) }

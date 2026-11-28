@@ -127,6 +127,32 @@ class WebSearch @Inject constructor(
         }
     }
 
+    /** opens pages for the --pages-- section: (url, title, readable text) */
+    suspend fun fetch(urls: List<String>, maxChars: Int = 8_000): List<Triple<String, String, String>> = coroutineScope {
+        urls.map { u ->
+            async {
+                val r = withTimeoutOrNull(12_000) { runCatching { pageWithTitle(u, maxChars) }.getOrNull() }
+                Triple(u, r?.first ?: Web.domain(u), r?.second.orEmpty())
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun pageWithTitle(url: String, maxChars: Int): Pair<String, String>? {
+        val resp: HttpResponse = http.get(url) {
+            header("User-Agent", browserUa)
+            header("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5")
+        }
+        if (!resp.status.isSuccess()) return null
+        val type = resp.headers["Content-Type"].orEmpty()
+        val bytes = resp.bodyAsChannel().readRemaining(1_500_000).readByteArray()
+        val raw = String(bytes, Charsets.UTF_8)
+        return when {
+            type.contains("html") || raw.trimStart().startsWith("<") -> (Web.title(raw) ?: Web.domain(url)) to Web.readable(raw, maxChars)
+            type.startsWith("text/") || type.contains("json") || type.contains("xml") -> Web.domain(url) to raw.take(maxChars)
+            else -> null
+        }
+    }
+
     private suspend fun page(url: String): String? {
         val resp: HttpResponse = http.get(url) {
             header("User-Agent", browserUa)

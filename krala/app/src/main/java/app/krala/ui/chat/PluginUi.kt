@@ -25,6 +25,7 @@ data class CommandHint(val name: String, val description: String, val plugin: Bo
 fun builtInHints(): List<CommandHint> = listOf(
     CommandHint("help", stringResource(R.string.cmd_help), false),
     CommandHint("web", stringResource(R.string.cmd_web), false),
+    CommandHint("fetch", stringResource(R.string.cmd_fetch), false),
     CommandHint("recall", stringResource(R.string.recall_hint), false),
     CommandHint("plugin", stringResource(R.string.cmd_plugin), false),
     CommandHint("plugins", stringResource(R.string.cmd_plugins), false),

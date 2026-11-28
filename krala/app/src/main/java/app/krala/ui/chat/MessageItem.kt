@@ -119,9 +119,9 @@ private fun AssistantMessage(m: UiMessage, isLast: Boolean, busy: Boolean, onReg
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp).animateContentSize()) {
         if (m.thinking.isNotBlank()) ThinkingBlock(m.thinking, live = m.streaming && !m.started)
         when {
-            m.searching -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.TravelExplore, null, Modifier.size(18.dp), tint = cs.primary)
-                Text(stringResource(R.string.searching_web), style = MaterialTheme.typography.labelLarge, color = cs.primary, modifier = Modifier.padding(start = 8.dp, end = 10.dp))
+            m.searching || m.reading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (m.reading) Icons.Rounded.Article else Icons.Rounded.TravelExplore, null, Modifier.size(18.dp), tint = cs.primary)
+                Text(stringResource(if (m.reading) R.string.reading_page else R.string.searching_web), style = MaterialTheme.typography.labelLarge, color = cs.primary, modifier = Modifier.padding(start = 8.dp, end = 10.dp))
                 TypingIndicator()
             }
             m.streaming && !m.started && m.thinking.isBlank() -> TypingIndicator()
