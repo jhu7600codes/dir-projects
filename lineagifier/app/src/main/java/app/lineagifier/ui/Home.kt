@@ -45,8 +45,8 @@ fun HomeScreen(s: UiState, vm: AppViewModel) {
                     Text("root", fontWeight = FontWeight.Medium)
                     val (msg, color) = when (s.root) {
                         null -> "checking…" to Dim
-                        RootStatus.NO_SU -> "no su found. lineagifier needs root (kernelsu on twoyi)." to Bad
-                        RootStatus.DENIED -> "su said no. allow lineagifier in kernelsu's superuser tab, then check again." to Color(0xFFFFB74D)
+                        RootStatus.NO_SU -> "no root yet. kernelsu doesn't ask: open kernelsu → superuser, turn on lineagifier, then check again." to Bad
+                        RootStatus.DENIED -> "su refused. allow lineagifier in kernelsu → superuser, then check again." to Color(0xFFFFB74D)
                         RootStatus.READY -> "ready, running as root" to Good
                     }
                     Text(msg, color = color, fontSize = 14.sp)

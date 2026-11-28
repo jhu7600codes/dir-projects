@@ -30,14 +30,24 @@ enum class RootStatus { NO_SU, DENIED, READY }
 object Root : ShellRunner {
     @Volatile private var cached: RootStatus? = null
 
+    /**
+     * where su can be. kernelsu has no su file at all: the kernel answers an exec of /system/bin/su, and only
+     * for apps allowed in kernelsu's superuser tab (it never shows a prompt). for every other app that path
+     * doesn't exist, so "no su" usually just means "not allowed in kernelsu yet".
+     */
+    private val CANDIDATES = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su", "su")
+    @Volatile private var su = "/system/bin/su"
+
     /** looks for su and checks it really gives uid 0. blocking, call off the main thread. */
     fun check(): RootStatus {
-        val r = exec(listOf("su", "-c", "id -u"), null, 30)
-        val st = when {
-            r.code == -2 -> RootStatus.NO_SU
-            r.ok && r.out.trim() == "0" -> RootStatus.READY
-            else -> RootStatus.DENIED
+        var sawSu = false
+        for (c in CANDIDATES) {
+            val r = exec(listOf(c, "-c", "id -u"), null, 30)
+            if (r.code == -2) continue
+            sawSu = true
+            if (r.ok && r.out.trim() == "0") { su = c; cached = RootStatus.READY; return RootStatus.READY }
         }
+        val st = if (sawSu) RootStatus.DENIED else RootStatus.NO_SU
         cached = st
         return st
     }
@@ -45,11 +55,11 @@ object Root : ShellRunner {
     fun lastStatus() = cached
 
     override suspend fun run(cmd: String): ShellResult = withContext(Dispatchers.IO) {
-        exec(listOf("su", "-c", cmd), null, 180)
+        exec(listOf(su, "-c", cmd), null, 180)
     }
 
     override suspend fun installApk(file: File): ShellResult = withContext(Dispatchers.IO) {
-        exec(listOf("su", "-c", "pm install -r -S ${file.length()}"), file, 600)
+        exec(listOf(su, "-c", "pm install -r -S ${file.length()}"), file, 600)
     }
 
     /** code -2 = su doesn't exist, -1 = other failure / timeout */

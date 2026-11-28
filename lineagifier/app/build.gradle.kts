@@ -14,8 +14,8 @@ android {
         // twoyi images can be older than 13, so the app runs on 8.1+ and gates features at runtime
         minSdk = 27
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
     }
 
     buildTypes {
