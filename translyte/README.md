@@ -1210,6 +1210,37 @@ the crash, the root cause was this scoping bug alone - not anything
 about version spoofing at all, which turned out to be a red herring
 both times it was tested.
 
+## Prior art check: a third-party "15.37.35 local proxy login" build
+
+Someone shared `YouTube_15.37.35_local_proxy_login.apk`. Decompiled it
+statically (never installed or run) to see whether it already solves
+what translyte is doing. It doesn't. It's a login-only patch:
+
+- Package renamed to `com.google.android.youtube.local`, debug-signed,
+  real unspoofed `versionName` 15.37.35 / `versionCode` 1514921408.
+- An injected package `ytproxy/ProxyLogin` (2 classes, `smali_classes4`).
+  It shares only the name with this project's old name; none of its code
+  ever existed in this repo's history.
+- 3 hooks. `the.smali` (the account-list wrapper) returns a single
+  `Account(<name>, "com.google")` built from
+  `GET http://127.0.0.1:8080/proxy/account`. `thl.smali` and `zip.smali`
+  (the token wrappers) return the body of
+  `GET http://127.0.0.1:8080/proxy/token` for any scope containing
+  "youtube". Both fall back to the stock Play Services/microG path if
+  nothing answers within about 4s.
+- The `:8080` token server isn't included; the build depends on an
+  outside companion. No client-version spoof, no response translation, no
+  backend redirect. The other `localhost` strings in it (`aeht`'s
+  dev-environment enum, `generate_204`) are stock YouTube code.
+
+What it does show: an old build can skip Play Services/microG for login
+entirely by hooking just the account-list and token wrappers. That's the
+`GET_ACCOUNTS` SecurityException problem from the v17 kids-onboarding
+crash, solved at the source. For Translyte PT2 (v15 pointed at yt2009,
+where login is two self-built cookies) Google login isn't needed at all.
+This trick is kept only as an option for getting one logged-in `/browse`
+reference dump, if the signed-out dump can't settle JSON vs protobuf.
+
 ## Ad-block: next up
 
 Requested repeatedly, deferred until the core version-spoof is confirmed
