@@ -17,6 +17,10 @@ class SupabaseHolder @Inject constructor() {
     val client: SupabaseClient? by lazy {
         if (!configured) null else runCatching {
             createSupabaseClient(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_ANON_KEY) {
+                // send every field, defaults included: a bulk upsert fills missing keys with null
+                defaultSerializer = io.github.jan.supabase.serializer.KotlinXSerializer(
+                    kotlinx.serialization.json.Json { encodeDefaults = true; ignoreUnknownKeys = true; explicitNulls = true }
+                )
                 install(Auth) {
                     scheme = "krala"
                     host = "auth-callback"
