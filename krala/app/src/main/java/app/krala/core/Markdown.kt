@@ -23,8 +23,48 @@ object Markdown {
     private val task = Regex("""^\[([ xX])]\s+(.*)$""")
     private val tableSep = Regex("""^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$""")
 
+    private val wrapperLine = Regex("""^\s*<(/?)([a-z][a-z0-9_-]*)>\s*$""", RegexOption.IGNORE_CASE)
+    private val htmlish = setOf("b", "i", "u", "p", "br", "hr", "em", "strong", "code", "pre", "div", "span", "sub", "sup", "details", "summary")
+    private val codeLine = Regex("""^\s*(def |import |from \S+ import|class \w|if __name__|function |const |let |var |#include|public |private |fun |val |print\(|console\.|for .+ in .+:|while .+:|return |\}|.*[;{]\s*$)""")
+
+    /** models sometimes wrap code in made up tags (<random-script> … </random-script>): make those real code blocks */
+    fun fixWrappers(src: String): String {
+        if (!src.contains('<')) return src
+        val lines = src.replace("\r\n", "\n").split('\n').toMutableList()
+        var i = 0
+        var inFence = false
+        while (i < lines.size) {
+            val l = lines[i]
+            if (l.trimStart().startsWith("```")) { inFence = !inFence; i++; continue }
+            val m = if (inFence) null else wrapperLine.matchEntire(l)
+            if (m != null && m.groupValues[1].isEmpty() && m.groupValues[2].lowercase() !in htmlish) {
+                val tag = m.groupValues[2]
+                val close = (i + 1 until lines.size).firstOrNull { j -> wrapperLine.matchEntire(lines[j])?.let { it.groupValues[1] == "/" && it.groupValues[2].equals(tag, true) } == true }
+                val body = lines.subList(i + 1, close ?: lines.size)
+                val looksLikeCode = body.count { codeLine.containsMatchIn(it) } >= 2
+                if (looksLikeCode) {
+                    val joined = body.joinToString("\n")
+                    val lang = when {
+                        Regex("""(?m)^\s*(def |import |from \S+ import|print\()""").containsMatchIn(joined) -> "python"
+                        Regex("""(?m)(function |const |let |console\.)""").containsMatchIn(joined) -> "javascript"
+                        else -> ""
+                    }
+                    lines[i] = "```$lang"
+                    if (close != null) lines[close] = "```"
+                } else {
+                    lines[i] = ""
+                    if (close != null) lines[close] = ""
+                }
+                i = (close ?: lines.size) + 1
+                continue
+            }
+            i++
+        }
+        return lines.joinToString("\n")
+    }
+
     fun parse(src: String): List<Block> {
-        val lines = src.replace("\r\n", "\n").split('\n')
+        val lines = fixWrappers(src).replace("\r\n", "\n").split('\n')
         val out = mutableListOf<Block>()
         val para = StringBuilder()
         fun flushPara() {
