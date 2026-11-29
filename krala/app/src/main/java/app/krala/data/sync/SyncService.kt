@@ -71,6 +71,7 @@ class SyncService @Inject constructor(
     private val messages: MessageDao,
     private val memory: MemoryDao,
     private val providerDao: ProviderDao,
+    private val pluginDao: app.krala.data.db.PluginDao,
     private val providers: ProviderRepository,
     private val settings: SettingsRepository,
     private val vault: KeyVault,
@@ -101,7 +102,7 @@ class SyncService @Inject constructor(
         try {
             if (settings.syncUser() != uid) {
                 // a different account (or the first sync): everything local is new to it
-                conversations.resetSynced(); messages.resetSynced(); memory.resetSynced(); providerDao.resetSynced()
+                conversations.resetSynced(); messages.resetSynced(); memory.resetSynced(); providerDao.resetSynced(); pluginDao.resetSynced()
                 settings.resetSyncCursors()
                 settings.setSyncUser(uid)
             }
@@ -132,6 +133,10 @@ class SyncService @Inject constructor(
         memory.dirty().chunked(200).forEach { batch ->
             c.from(T_MEM).upsert(batch.map { it.toRemote(uid) }) { onConflict = "user_id,id" }
             batch.forEach { memory.markSynced(it.id, it.updatedAt) }
+        }
+        pluginDao.dirty().chunked(200).forEach { batch ->
+            c.from(T_PLUG).upsert(batch.map { RemotePlugin(it.id, uid, it.name, it.description, it.instructions, it.web, it.enabled, it.createdAt, it.updatedAt, it.deleted) }) { onConflict = "user_id,id" }
+            batch.forEach { pluginDao.markSynced(it.id, it.updatedAt) }
         }
         val s = settings.current()
         val passphrase = if (s.syncKeys) vault.decrypt(s.syncPassphraseCipher) else null
@@ -190,6 +195,15 @@ class SyncService @Inject constructor(
             if (local == null || r.updatedAt > local.updatedAt) memory.upsert(r.toLocal())
         }
 
+        val plugs = mutableListOf<RemotePlugin>()
+        pullTable<RemotePlugin>(c, T_PLUG, { it.updatedAt }) { plugs += it }
+        for (r in plugs) {
+            val local = pluginDao.get(r.id)
+            if (local == null || r.updatedAt > local.updatedAt) {
+                pluginDao.upsert(app.krala.data.db.PluginEntity(r.id, r.name, r.description, r.instructions, r.web, r.enabled, r.createdAt, r.updatedAt, r.deleted, syncedAt = r.updatedAt))
+            }
+        }
+
         val provs = mutableListOf<RemoteProvider>()
         pullTable<RemoteProvider>(c, T_PROV, { it.updatedAt }) { provs += it }
         val s = settings.current()
@@ -222,7 +236,7 @@ class SyncService @Inject constructor(
         if (watchJob?.isActive != true) {
             watchJob = scope.launch {
                 merge(
-                    db.invalidationTracker.createFlow(T_CONV_LOCAL, "messages", "memory_entries", "providers").map { },
+                    db.invalidationTracker.createFlow(T_CONV_LOCAL, "messages", "memory_entries", "providers", "plugins").map { },
                     settings.settings.map { it.settingsUpdatedAt }.distinctUntilChanged().map { },
                 ).debounce(8_000).collect { SyncScheduler.soon(context) }
             }
@@ -260,7 +274,7 @@ class SyncService @Inject constructor(
         if (realtimeJob?.isActive == true) return
         runCatching {
             val ch = c.channel("krala-$uid")
-            val flows = listOf(T_CONV, T_MSG, T_MEM, T_PROV, T_SET).map { t ->
+            val flows = listOf(T_CONV, T_MSG, T_MEM, T_PROV, T_SET, T_PLUG).map { t ->
                 ch.postgresChangeFlow<PostgresAction>(schema = "public") {
                     table = t
                     filter("user_id", FilterOperator.EQ, uid)
@@ -287,22 +301,22 @@ class SyncService @Inject constructor(
     )
 
     private fun MessageEntity.toRemote(uid: String) = RemoteMessage(
-        id, uid, conversationId, role, content, hiddenPrefix, attachments, status, error, providerName, model, createdAt, updatedAt, deleted, sources, reasoning,
+        id, uid, conversationId, role, content, hiddenPrefix, attachments, status, error, providerName, model, createdAt, updatedAt, deleted, sources, reasoning, variantGroup, hidden,
     )
 
     private fun RemoteMessage.toLocal() = MessageEntity(
         id = id, conversationId = conversationId, role = role, content = content, hiddenPrefix = hiddenPrefix,
         attachments = attachments, status = if (status == "streaming") "stopped" else status, error = error,
         providerName = providerName, model = model, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted, syncedAt = updatedAt,
-        sources = sources, reasoning = reasoning,
+        sources = sources, reasoning = reasoning, variantGroup = variantGroup, hidden = hidden,
     )
 
     private fun MemoryEntryEntity.toRemote(uid: String) = RemoteMemory(
-        id, uid, kind, chatId, chatName, notes, archivedInto, createdAt, updatedAt, deleted,
+        id, uid, kind, chatId, chatName, notes, archivedInto, pinned, createdAt, updatedAt, deleted,
     )
 
     private fun RemoteMemory.toLocal() = MemoryEntryEntity(
-        id = id, kind = kind, chatId = chatId, chatName = chatName, notes = notes, archivedInto = archivedInto,
+        id = id, kind = kind, chatId = chatId, chatName = chatName, notes = notes, archivedInto = archivedInto, pinned = pinned,
         createdAt = createdAt, updatedAt = updatedAt, deleted = deleted, syncedAt = updatedAt,
     )
 
@@ -325,6 +339,7 @@ class SyncService @Inject constructor(
         const val T_MEM = "memory_entries"
         const val T_PROV = "providers"
         const val T_SET = "user_settings"
+        const val T_PLUG = "plugins"
     }
 }
 

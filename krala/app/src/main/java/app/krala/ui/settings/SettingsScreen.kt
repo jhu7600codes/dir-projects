@@ -170,6 +170,12 @@ fun SettingsScreen(
                         stringResource(when (s.geminiProxy) { "always" -> R.string.gemini_proxy_always; "off" -> R.string.gemini_proxy_off; else -> R.string.gemini_proxy_auto }),
                         Icons.Rounded.VpnLock, onClick = { proxyDialog = true; vm.checkRoute() },
                     )
+                    var siteDialog by remember { mutableStateOf(false) }
+                    SettingRow(stringResource(R.string.krala_site), s.kralaSite.ifBlank { stringResource(R.string.krala_site_none) }, Icons.Rounded.Language, onClick = { siteDialog = true })
+                    if (siteDialog) app.krala.ui.chat.TextEditDialog(
+                        title = stringResource(R.string.krala_site), initial = s.kralaSite, label = "https://krala-….vercel.app",
+                        onConfirm = { vm.setKralaSite(it) }, onDismiss = { siteDialog = false },
+                    )
                     var thinkMenu by remember { mutableStateOf(false) }
                     Box {
                         SettingRow(

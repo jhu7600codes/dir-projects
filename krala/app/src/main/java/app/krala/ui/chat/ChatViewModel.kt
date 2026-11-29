@@ -49,6 +49,9 @@ data class UiMessage(
     val reading: Boolean = false,
     val sources: List<Pair<String, String>> = emptyList(),
     val thinking: String = "",
+    /** regenerated answers: which one this is, out of how many, and their ids in order */
+    val variantIds: List<String> = emptyList(),
+    val drawing: Boolean = false,
 )
 
 /** settings for a chat that doesn't exist yet (created on the first send) */
@@ -89,6 +92,9 @@ class ChatViewModel @Inject constructor(
     private val documents: app.krala.data.chat.Documents,
     private val codeRunner: app.krala.code.CodeRunner,
     private val pluginRepo: app.krala.data.plugins.PluginRepository,
+    private val reminders: app.krala.notify.Reminders,
+    private val memoryRepo: app.krala.data.memory.MemoryRepository,
+    private val shares: app.krala.data.sync.ShareService,
     private val export: ExportService,
     private val activeChat: ActiveChat,
 ) : ViewModel() {
@@ -115,8 +121,9 @@ class ChatViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val messages: StateFlow<List<UiMessage>> = _current.flatMapLatest { id ->
-        if (id == null) flowOf(emptyList()) else combine(chats.messages(id), engine.live.map { it[id] }) { list, lr ->
-            list.map { m ->
+        if (id == null) flowOf(emptyList()) else combine(chats.messages(id), engine.live.map { it[id] }, engine.drawing) { all, lr, drawingIds ->
+            val groups = all.filter { it.variantGroup != null }.groupBy { it.variantGroup }
+            all.filter { !it.hidden }.map { m ->
                 val isLive = lr != null && lr.messageId == m.id
                 UiMessage(
                     entity = m,
@@ -129,6 +136,8 @@ class ChatViewModel @Inject constructor(
                     reading = isLive && lr!!.status == "reading",
                     thinking = if (isLive) lr!!.thinking else m.reasoning.orEmpty(),
                     sources = m.sources?.lines()?.mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { it[0] to it[1] } }.orEmpty(),
+                    variantIds = m.variantGroup?.let { g -> groups[g]?.sortedBy { it.createdAt }?.map { it.id } }.orEmpty(),
+                    drawing = m.id in drawingIds,
                 )
             }
         }
@@ -276,6 +285,8 @@ class ChatViewModel @Inject constructor(
         data object Export : UiCommand
         data object Talk : UiCommand
         data object Plugins : UiCommand
+        data object Reminders : UiCommand
+        data object Share : UiCommand
         data class PluginDraft(val spec: app.krala.core.PluginSpec) : UiCommand
     }
 
@@ -315,6 +326,30 @@ class ChatViewModel @Inject constructor(
             "export" -> { done(); if (_current.value != null) _ui.tryEmit(UiCommand.Export) }
             "rename" -> { done(); _current.value?.let { id -> if (rest.isNotBlank()) rename(id, rest) } }
             "plugins" -> { done(); _ui.tryEmit(UiCommand.Plugins) }
+            "reminders" -> { done(); _ui.tryEmit(UiCommand.Reminders) }
+            "share" -> { done(); if (_current.value != null) _ui.tryEmit(UiCommand.Share) }
+            "pin" -> {
+                done()
+                if (rest.isBlank()) return true
+                viewModelScope.launch { memoryRepo.pin(rest); _notice.emit("📌 " + rest.take(60)) }
+            }
+            "draw" -> {
+                done()
+                if (rest.isBlank()) return true
+                viewModelScope.launch {
+                    val d = _draft.value
+                    val convId = _current.value ?: engine.createConversation(d.incognito, d.providerId, d.model, d.systemPrompt).also {
+                        _current.value = it; activeChat.id = it
+                    }
+                    engine.draw(convId, rest)
+                }
+            }
+            "remind" -> {
+                // krala reads the time and sets it with her <remind> tag
+                if (rest.isBlank()) { done(); _ui.tryEmit(UiCommand.Reminders); return true }
+                _composer.update { it.copy(text = "remind me: $rest") }
+                return false
+            }
             "plugin" -> {
                 done()
                 if (rest.isBlank()) { _ui.tryEmit(UiCommand.Plugins); return true }
@@ -335,6 +370,13 @@ class ChatViewModel @Inject constructor(
         }
         return true
     }
+
+    suspend fun makeShareLink(id: String): kotlin.Result<String> = runCatching { shares.share(id) }
+
+    fun chooseVariant(id: String) = viewModelScope.launch { engine.chooseVariant(id) }
+
+    val upcomingReminders = reminders.upcoming.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    fun cancelReminder(id: String) = viewModelScope.launch { reminders.cancel(id) }
 
     fun toggleWeb() = _composer.update { it.copy(webSearch = !it.webSearch) }
 

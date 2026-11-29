@@ -48,7 +48,7 @@ object AppModule {
             // requery's sqlite ships fts5 on every android version
             .openHelperFactory(RequerySQLiteOpenHelperFactory())
             .addCallback(Fts.callback)
-            .addMigrations(app.krala.data.db.MIGRATION_1_2, app.krala.data.db.MIGRATION_2_3, app.krala.data.db.MIGRATION_3_4)
+            .addMigrations(app.krala.data.db.MIGRATION_1_2, app.krala.data.db.MIGRATION_2_3, app.krala.data.db.MIGRATION_3_4, app.krala.data.db.MIGRATION_4_5)
             .build()
 
     @Provides fun conversations(db: KralaDatabase): ConversationDao = db.conversations()
@@ -59,6 +59,7 @@ object AppModule {
     @Provides fun embeddings(db: KralaDatabase): EmbeddingDao = db.embeddings()
     @Provides fun search(db: KralaDatabase): SearchDao = db.search()
     @Provides fun plugins(db: KralaDatabase): app.krala.data.db.PluginDao = db.plugins()
+    @Provides fun reminders(db: KralaDatabase): app.krala.data.db.ReminderDao = db.reminders()
 
     @Provides
     @Singleton

@@ -58,6 +58,7 @@ sealed interface ChatEvent {
     data class ReplyDone(val conversationId: String) : ChatEvent
     data class ReplyFailed(val conversationId: String, val message: String) : ChatEvent
     data class FellBack(val conversationId: String, val from: String, val to: String) : ChatEvent
+    data class ReminderSet(val conversationId: String, val at: java.time.LocalDateTime, val what: String) : ChatEvent
 }
 
 /**
@@ -78,6 +79,8 @@ class ChatEngine @Inject constructor(
     private val documents: Documents,
     private val web: app.krala.data.web.WebSearch,
     private val plugins: app.krala.data.plugins.PluginRepository,
+    private val imageGen: ImageGen,
+    private val reminders: app.krala.notify.Reminders,
     @AppScope private val scope: CoroutineScope,
 ) {
     private val _live = MutableStateFlow<Map<String, LiveReply>>(emptyMap())
@@ -150,9 +153,17 @@ class ChatEngine @Inject constructor(
             val list = messages.listFor(conversationId)
             val lastUser = list.lastOrNull { it.role == Role.USER } ?: return@launch
             // a reply that used the web searches again
-            val usedWeb = list.lastOrNull { it.role == Role.ASSISTANT }?.sources != null
-            messages.softDeleteAfter(conversationId, lastUser.createdAt, lastUser.id, System.currentTimeMillis())
-            generate(conversationId, lastUser.content, emptyList(), webSearch = usedWeb)
+            val lastReply = list.lastOrNull { it.role == Role.ASSISTANT && it.createdAt >= lastUser.createdAt }
+            val usedWeb = lastReply?.sources != null
+            val now = System.currentTimeMillis()
+            // the old answer stays as a variant you can swipe back to (failed ones just go)
+            val group = if (lastReply != null && lastReply.status != MessageStatus.ERROR && lastReply.content.isNotBlank()) {
+                val g = lastReply.variantGroup ?: lastReply.id
+                messages.setVariant(lastReply.id, g, hidden = true, now = now)
+                g
+            } else null
+            messages.softDeleteAfter(conversationId, lastUser.createdAt, lastUser.id, now)
+            generate(conversationId, lastUser.content, emptyList(), webSearch = usedWeb, variantGroup = group)
         }
     }
 
@@ -178,6 +189,7 @@ class ChatEngine @Inject constructor(
         extraRecall: List<KralaTags.RecallLine>,
         voice: Boolean = false,
         webSearch: Boolean = false,
+        variantGroup: String? = null,
     ) {
         val job = scope.launch {
             val conv = conversations.get(conversationId) ?: return@launch
@@ -185,7 +197,7 @@ class ChatEngine @Inject constructor(
             val created = System.currentTimeMillis() + 1
             val reply = MessageEntity(
                 id = Ids.new(), conversationId = conversationId, role = Role.ASSISTANT, content = "",
-                status = MessageStatus.STREAMING, createdAt = created, updatedAt = created,
+                status = MessageStatus.STREAMING, createdAt = created, updatedAt = created, variantGroup = variantGroup,
             )
             messages.upsert(reply)
             _live.update { it + (conversationId to LiveReply(reply.id)) }
@@ -240,6 +252,7 @@ class ChatEngine @Inject constructor(
                     if (f != null) last = KralaTags.withSection(last, KralaTags.WEB, f.section)
                     else if (searched) last = KralaTags.withSection(last, KralaTags.WEB, "the web search found nothing or failed. say you couldn't look it up, don't ask to search again.")
                     if (pages.isNotEmpty()) last = KralaTags.withSection(last, KralaTags.PAGES, app.krala.core.PageLinks.section(pages))
+                    last = KralaTags.withSection(last, KralaTags.NOW, app.krala.core.Actions.nowLine())
                     if (pluginList.isNotEmpty()) last = KralaTags.withSection(last, KralaTags.PLUGINS, app.krala.core.PluginText.listSection(pluginList))
                     pluginCall?.let { (p, input) -> last = KralaTags.withSection(last, KralaTags.PLUGIN, app.krala.core.PluginText.runSection(p, input)) }
                     if (voice) last = KralaTags.withVoice(last, VOICE_RULES)
@@ -281,7 +294,7 @@ class ChatEngine @Inject constructor(
                                     if (firstTokenAt == 0L) firstTokenAt = System.currentTimeMillis()
                                     text.append(ev.text)
                                     val sp = app.krala.core.Think.split(text.toString())
-                                    val shown = app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(sp.answer))))
+                                    val shown = app.krala.core.Actions.strip(app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(sp.answer)))))
                                     _live.update {
                                         it + (conversationId to LiveReply(reply.id, shown, started = shown.isNotEmpty(), attempt.config.name, attempt.model, thinking = (reasoning.toString() + sp.thinking).trim()))
                                     }
@@ -358,7 +371,8 @@ class ChatEngine @Inject constructor(
             } finally {
                 withContext(NonCancellable) {
                     val split = app.krala.core.Think.split(text.toString())
-                    val content = app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(split.answer))))
+                    val raw = app.krala.core.PageLinks.stripCall(app.krala.core.PluginText.stripCall(app.krala.core.WebTag.strip(KralaTags.strip(split.answer))))
+                    val content = app.krala.core.Actions.strip(raw)
                     val thoughts = (reasoning.toString() + split.thinking).trim().takeIf { it.isNotEmpty() }
                     val now = System.currentTimeMillis()
                     if (finalStatus == MessageStatus.STOPPED && content.isBlank()) {
@@ -373,6 +387,7 @@ class ChatEngine @Inject constructor(
                     _live.update { it - conversationId }
                     jobs.remove(conversationId)
                     if (finalStatus == MessageStatus.DONE) {
+                        runActions(conversationId, reply.id, raw)
                         _events.tryEmit(ChatEvent.ReplyDone(conversationId))
                         used?.let { maybeTitle(conversationId, it) }
                     } else if (finalStatus == MessageStatus.ERROR) {
@@ -382,6 +397,59 @@ class ChatEngine @Inject constructor(
             }
         }
         jobs[conversationId] = job
+    }
+
+    /** reminders she set and pictures she wants to draw */
+    private suspend fun runActions(conversationId: String, replyId: String, raw: String) {
+        app.krala.core.Actions.reminders(raw).forEach { r ->
+            if (r.at.isAfter(java.time.LocalDateTime.now())) {
+                runCatching { reminders.add(conversationId, r.what, r.at) }
+                _events.tryEmit(ChatEvent.ReminderSet(conversationId, r.at, r.what))
+            }
+        }
+        val prompts = app.krala.core.Actions.draws(raw).take(2)
+        if (prompts.isNotEmpty()) scope.launch { attachDrawings(replyId, prompts) }
+    }
+
+    private suspend fun attachDrawings(messageId: String, prompts: List<String>) {
+        _drawing.update { it + messageId }
+        try {
+            prompts.forEach { p ->
+                val name = runCatching { imageGen.draw(p) }.onFailure { android.util.Log.w("krala", "drawing failed", it) }.getOrNull() ?: return@forEach
+                val m = messages.get(messageId) ?: return@forEach
+                messages.setAttachments(messageId, attachments.encode(attachments.decode(m.attachments) + name), System.currentTimeMillis())
+            }
+        } finally {
+            _drawing.update { it - messageId }
+        }
+    }
+
+    private val _drawing = MutableStateFlow<Set<String>>(emptySet())
+    /** messages with a picture on the way */
+    val drawing: StateFlow<Set<String>> = _drawing.asStateFlow()
+
+    /** /draw: a picture straight away, as krala's reply */
+    fun draw(conversationId: String, prompt: String) {
+        scope.launch {
+            val now = System.currentTimeMillis()
+            messages.upsert(MessageEntity(id = Ids.new(), conversationId = conversationId, role = Role.USER, content = "/draw $prompt", createdAt = now, updatedAt = now))
+            val reply = MessageEntity(id = Ids.new(), conversationId = conversationId, role = Role.ASSISTANT, content = "", createdAt = now + 1, updatedAt = now + 1)
+            messages.upsert(reply)
+            conversations.touch(conversationId, now)
+            attachDrawings(reply.id, listOf(prompt))
+            val m = messages.get(reply.id)
+            if (m != null && attachments.images(m.attachments).isEmpty()) {
+                messages.finish(reply.id, "couldn't draw that one, the drawing service didn't answer. try again in a bit?", MessageStatus.ERROR, null, null, null, System.currentTimeMillis())
+            }
+        }
+    }
+
+    /** picks which regenerated answer is the real one */
+    suspend fun chooseVariant(messageId: String) {
+        val m = messages.get(messageId) ?: return
+        val group = m.variantGroup ?: return
+        val now = System.currentTimeMillis()
+        messages.variants(group).forEach { v -> messages.setVariant(v.id, group, hidden = v.id != messageId, now = now) }
     }
 
     /** if the chat's prompt or instructions changed since the block was written, rewrite it */

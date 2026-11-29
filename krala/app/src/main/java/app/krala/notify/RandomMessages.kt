@@ -57,6 +57,8 @@ class RandomMessageWorker @AssistedInject constructor(
     private val memory: MemoryRepository,
     private val router: ProviderRouter,
     private val notifier: Notifier,
+    private val imageGen: app.krala.data.chat.ImageGen,
+    private val attachments: app.krala.data.chat.AttachmentStore,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val s = settings.current()
@@ -79,14 +81,17 @@ class RandomMessageWorker @AssistedInject constructor(
         val ask = "(app note: it's ${now.toLocalTime().withSecond(0).withNano(0)} on a ${now.dayOfWeek.name.lowercase()}. " +
             "krala texts first, out of the blue, like a friend would. write one short message, 1 or 2 sentences: something she was " +
             "thinking about, a callback to a past chat or a running joke, asking how their plans went, or a random thought. " +
-            "no 'hey how are you', no questions about whether they need help. reply with only the message.)"
-        val text = try {
+            "no 'hey how are you', no questions about whether they need help. " +
+            (if (kotlin.random.Random.nextInt(5) == 0) "this time also send a picture that fits: add <draw>a detailed english description</draw> after the message. " else "") +
+            "reply with only the message.)"
+        val raw = try {
             KralaTags.strip(Think.answer(router.complete(s.defaultProviderId, s.defaultModel, listOf(ApiMessage("user", block + "\n\n" + ask))).first))
-                .trim().trim('"')
         } catch (e: Exception) {
             return if (runAttemptCount < 3) Result.retry() else { RandomMessages.schedule(applicationContext, s.randomMessages, true); Result.success() }
         }
-        if (text.isBlank()) {
+        val text = app.krala.core.Actions.strip(raw).trim().trim('"')
+        val picture = app.krala.core.Actions.draws(raw).firstOrNull()?.let { p -> runCatching { imageGen.draw(p) }.getOrNull() }
+        if (text.isBlank() && picture == null) {
             RandomMessages.schedule(applicationContext, s.randomMessages, replace = true)
             return Result.success()
         }
@@ -96,9 +101,14 @@ class RandomMessageWorker @AssistedInject constructor(
         val chatId = recent?.id ?: Ids.new().also { id ->
             conversations.upsert(ConversationEntity(id = id, title = "krala", titleAuto = true, createdAt = t, updatedAt = t, lastMessageAt = t))
         }
-        messages.upsert(MessageEntity(id = Ids.new(), conversationId = chatId, role = Role.ASSISTANT, content = text, createdAt = t, updatedAt = t))
+        messages.upsert(
+            MessageEntity(
+                id = Ids.new(), conversationId = chatId, role = Role.ASSISTANT, content = text, createdAt = t, updatedAt = t,
+                attachments = if (picture != null) attachments.encode(listOf(picture)) else "[]",
+            )
+        )
         conversations.touch(chatId, t)
-        notifier.show(Notifier.CH_TEXTS, chatId, "krala", text)
+        notifier.show(Notifier.CH_TEXTS, chatId, "krala", text.ifBlank { "📷" })
         RandomMessages.schedule(applicationContext, s.randomMessages, replace = true)
         return Result.success()
     }

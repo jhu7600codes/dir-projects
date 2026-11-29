@@ -45,11 +45,11 @@ class PluginRepository @Inject constructor(
         val existing = dao.byName(name)
         if (existing != null && existing.id != id) name += "-" + (now % 100)
         val pid = id ?: Ids.new()
-        val old = id?.let { dao.all().firstOrNull { p -> p.id == it } }
-        dao.upsert(PluginEntity(pid, name, spec.description.trim(), spec.instructions.trim(), spec.web, old?.enabled ?: true, old?.createdAt ?: now, now))
+        val old = id?.let { dao.get(it) }
+        dao.upsert(PluginEntity(pid, name, spec.description.trim(), spec.instructions.trim(), spec.web, old?.enabled ?: true, old?.createdAt ?: now, now, syncedAt = old?.syncedAt ?: 0))
         return name
     }
 
     suspend fun setEnabled(p: PluginEntity, on: Boolean) = dao.upsert(p.copy(enabled = on, updatedAt = System.currentTimeMillis()))
-    suspend fun delete(id: String) = dao.delete(id)
+    suspend fun delete(id: String) = dao.softDelete(id, System.currentTimeMillis())
 }

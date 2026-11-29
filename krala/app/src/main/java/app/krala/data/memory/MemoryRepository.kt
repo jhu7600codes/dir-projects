@@ -20,7 +20,7 @@ class MemoryRepository @Inject constructor(private val dao: MemoryDao) {
     /** lines for the --memory-- section, archive first. the current chat's own notes are left out. */
     suspend fun blockLines(exceptChatId: String?): List<KralaTags.MemoryLine> =
         dao.active().filter { it.chatId == null || it.chatId != exceptChatId }.map {
-            KralaTags.MemoryLine(if (it.kind == MemoryKind.ARCHIVE) "archive" else it.chatName, it.notes)
+            KralaTags.MemoryLine(if (it.pinned) "pinned" else if (it.kind == MemoryKind.ARCHIVE) "archive" else it.chatName, it.notes)
         }
 
     fun chatEntryId(chatId: String) = "chat:$chatId"
@@ -70,6 +70,17 @@ class MemoryRepository @Inject constructor(private val dao: MemoryDao) {
     }
 
     suspend fun delete(id: String) = dao.softDelete(id, System.currentTimeMillis())
+
+    /** a fact you pin: always first in memory, never merged away */
+    suspend fun pin(fact: String) {
+        val now = System.currentTimeMillis()
+        dao.upsert(
+            MemoryEntryEntity(
+                id = "pin:" + app.krala.core.Ids.new(), kind = MemoryKind.CHAT, chatId = null, chatName = "pinned",
+                notes = SecretScrubber.scrub(fact.trim()), pinned = true, createdAt = now, updatedAt = now,
+            )
+        )
+    }
 
     suspend fun deleteForChat(chatId: String) = dao.softDelete(chatEntryId(chatId), System.currentTimeMillis())
 

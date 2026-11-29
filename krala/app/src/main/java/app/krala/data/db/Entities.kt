@@ -60,6 +60,9 @@ data class MessageEntity(
     val sources: String? = null,
     /** the model's visible thinking, shown folded above the reply, never sent back */
     val reasoning: String? = null,
+    /** regenerated replies share a group; the ones not chosen are hidden, never deleted */
+    val variantGroup: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
 )
 
 object MemoryKind {
@@ -76,6 +79,8 @@ data class MemoryEntryEntity(
     val notes: String,
     /** set when this entry was folded into the archive; kept forever, just not sent */
     val archivedInto: String? = null,
+    /** a fact the user pinned: always sent first, never merged into the archive */
+    @androidx.room.ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val deleted: Boolean = false,
@@ -150,4 +155,17 @@ data class PluginEntity(
     val enabled: Boolean = true,
     val createdAt: Long,
     val updatedAt: Long,
+    @androidx.room.ColumnInfo(defaultValue = "0") val deleted: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val syncedAt: Long = 0,
+)
+
+/** "remind me tomorrow at 5": krala texts at that time */
+@Entity(tableName = "reminders")
+data class ReminderEntity(
+    @PrimaryKey val id: String,
+    val chatId: String,
+    val text: String,
+    val at: Long,
+    val done: Boolean = false,
+    val createdAt: Long,
 )

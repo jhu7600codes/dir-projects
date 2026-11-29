@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UsageEntity::class,
         EmbeddingEntity::class,
         PluginEntity::class,
+        ReminderEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class KralaDatabase : RoomDatabase() {
@@ -26,6 +27,7 @@ abstract class KralaDatabase : RoomDatabase() {
     abstract fun embeddings(): EmbeddingDao
     abstract fun search(): SearchDao
     abstract fun plugins(): PluginDao
+    abstract fun reminders(): ReminderDao
 }
 
 /**
@@ -48,6 +50,17 @@ val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
 val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `plugins` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL, `instructions` TEXT NOT NULL, `web` INTEGER NOT NULL, `enabled` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+    }
+}
+
+val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN variantGroup TEXT")
+        db.execSQL("ALTER TABLE messages ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE memory_entries ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE plugins ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE plugins ADD COLUMN syncedAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `reminders` (`id` TEXT NOT NULL, `chatId` TEXT NOT NULL, `text` TEXT NOT NULL, `at` INTEGER NOT NULL, `done` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
     }
 }
 

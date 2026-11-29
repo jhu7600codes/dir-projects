@@ -138,11 +138,20 @@ class OpenAiClient @Inject constructor(
                 } else throw e
             }
         } catch (e: ProviderException) {
-            // a model that doesn't take the thinking settings: once more without them
-            if (!opened && thinking != null && e.kind == ErrorKind.BAD_REQUEST) {
-                noThinkingConfig += model
-                attempt(routed, null)
-            } else throw e
+            when {
+                // a model that doesn't take the thinking settings: once more without them
+                !opened && thinking != null && e.kind == ErrorKind.BAD_REQUEST -> {
+                    noThinkingConfig += model
+                    attempt(routed, null)
+                }
+                // supabase is slow or blocked: the krala site's proxy instead
+                !opened && gemini.isSupabaseProxy(routed) && (e.kind == ErrorKind.NETWORK || e.kind == ErrorKind.TIMEOUT || (e.httpCode ?: 0) in listOf(502, 503, 504, 520, 522, 524)) -> {
+                    val site = gemini.siteRoute(cfg) ?: throw e
+                    gemini.switchToSite()
+                    attempt(site, thinking)
+                }
+                else -> throw e
+            }
         }
     }
 

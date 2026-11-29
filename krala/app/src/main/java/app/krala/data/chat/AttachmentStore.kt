@@ -80,6 +80,13 @@ class AttachmentStore @Inject constructor(@ApplicationContext private val contex
         return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true).also { if (it != raw) raw.recycle() }
     }
 
+    /** saves a downloaded / generated image */
+    suspend fun saveBytes(bytes: ByteArray, ext: String = "jpg"): String = withContext(Dispatchers.IO) {
+        val name = Ids.new() + "." + ext
+        file(name).writeBytes(bytes)
+        name
+    }
+
     fun dataUrl(name: String): String? = runCatching {
         "data:image/jpeg;base64," + Base64.encodeToString(file(name).readBytes(), Base64.NO_WRAP)
     }.getOrNull()

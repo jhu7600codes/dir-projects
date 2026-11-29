@@ -78,6 +78,14 @@ fun ChatScreen(
     val snackbar = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
 
+    suspend fun shareLink(id: String) {
+        val r = vm.makeShareLink(id)
+        r.onSuccess { url ->
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, url) }, null))
+        }.onFailure { snackbar.showSnackbar(it.message ?: "couldn't make a link") }
+    }
+
+
     var renameTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     var exportTarget by remember { mutableStateOf<ConversationEntity?>(null) }
@@ -96,6 +104,8 @@ fun ChatScreen(
     val plugins by vm.plugins.collectAsStateWithLifecycle()
     val making by vm.making.collectAsStateWithLifecycle()
     var helpOpen by remember { mutableStateOf(false) }
+    var remindersOpen by remember { mutableStateOf(false) }
+    val reminders by vm.upcomingReminders.collectAsStateWithLifecycle()
     var pluginDraft by remember { mutableStateOf<app.krala.core.PluginSpec?>(null) }
     val builtIns = builtInHints()
     val hints = remember(plugins, builtIns) {
@@ -110,6 +120,8 @@ fun ChatScreen(
                 ChatViewModel.UiCommand.Export -> exportTarget = vm.conversation.value
                 ChatViewModel.UiCommand.Talk -> onTalk(vm.current.value)
                 ChatViewModel.UiCommand.Plugins -> onPlugins()
+                ChatViewModel.UiCommand.Reminders -> remindersOpen = true
+                ChatViewModel.UiCommand.Share -> vm.conversation.value?.let { c -> scope.launch { shareLink(c.id) } }
                 is ChatViewModel.UiCommand.PluginDraft -> pluginDraft = c.spec
             }
         }
@@ -141,6 +153,10 @@ fun ChatScreen(
             when (e) {
                 is ChatEvent.ReplyDone -> if (e.conversationId == vm.current.value) h.confirm()
                 is ChatEvent.ReplyFailed -> if (e.conversationId == vm.current.value) h.reject()
+                is ChatEvent.ReminderSet -> if (e.conversationId == vm.current.value) {
+                    h.confirm()
+                    launch { snackbar.showSnackbar("⏰ " + e.at.format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm")) + " · " + e.what) }
+                }
                 is ChatEvent.FellBack -> if (e.conversationId == vm.current.value) {
                     snackbar.currentSnackbarData?.dismiss()
                     launch { snackbar.showSnackbar(fellBackMsg.format(e.from, e.to)) }
@@ -271,6 +287,7 @@ fun ChatScreen(
                                             onEdit = { vm.startEdit(m) },
                                             onRegenerate = { vm.regenerate() },
                                             onShare = ::shareText,
+                                            onVariant = vm::chooseVariant,
                                         )
                                     }
                                 }
@@ -321,6 +338,7 @@ fun ChatScreen(
 
     }
     if (helpOpen) HelpSheet(hints, onPick = vm::onInput, onDismiss = { helpOpen = false })
+    if (remindersOpen) RemindersSheet(reminders, onCancel = vm::cancelReminder, onDismiss = { remindersOpen = false })
     pluginDraft?.let { d -> PluginEditDialog(d, isNew = true, onSave = vm::savePlugin, onDelete = null, onDismiss = { pluginDraft = null }) }
     if (showModels) {
         ModelPickerSheet(
@@ -358,6 +376,7 @@ fun ChatScreen(
     }
     exportTarget?.let { c ->
         ExportSheet(
+            onShareLink = { scope.launch { shareLink(c.id) } },
             onShare = { scope.launch { context.startActivity(Intent.createChooser(vm.shareIntent(c.id), null)) } },
             onSaveMarkdown = { scope.launch { val (t, body) = vm.exportText(c.id, json = false); pendingExport = body; saveMd.launch(vm.safeName(t) + ".md") } },
             onSaveJson = { scope.launch { val (t, body) = vm.exportText(c.id, json = true); pendingExport = body; saveJson.launch(vm.safeName(t) + ".json") } },

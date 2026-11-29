@@ -43,9 +43,10 @@ fun MessageItem(
     onEdit: () -> Unit,
     onRegenerate: () -> Unit,
     onShare: (String) -> Unit,
+    onVariant: (String) -> Unit = {},
 ) {
     if (m.entity.role == Role.USER) UserMessage(m, attachmentFile, busy, onEdit, onShare)
-    else AssistantMessage(m, isLastAssistant, busy, onRegenerate, onShare)
+    else AssistantMessage(m, attachmentFile, isLastAssistant, busy, onRegenerate, onShare, onVariant)
 }
 
 @Composable
@@ -112,7 +113,15 @@ private fun UserMessage(m: UiMessage, file: (String) -> File, busy: Boolean, onE
 }
 
 @Composable
-private fun AssistantMessage(m: UiMessage, isLast: Boolean, busy: Boolean, onRegenerate: () -> Unit, onShare: (String) -> Unit) {
+private fun AssistantMessage(
+    m: UiMessage,
+    file: (String) -> File,
+    isLast: Boolean,
+    busy: Boolean,
+    onRegenerate: () -> Unit,
+    onShare: (String) -> Unit,
+    onVariant: (String) -> Unit,
+) {
     val clipboard = LocalClipboardManager.current
     val h = LocalHaptics.current
     val cs = MaterialTheme.colorScheme
@@ -143,6 +152,35 @@ private fun AssistantMessage(m: UiMessage, isLast: Boolean, busy: Boolean, onReg
                 }
             }
         }
+        // pictures krala drew
+        if (m.images.isNotEmpty() || m.drawing) {
+            var viewer by remember { mutableStateOf<String?>(null) }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                items(m.images) { name ->
+                    AsyncImage(
+                        model = file(name), contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(240.dp).clip(MaterialTheme.shapes.large).combinedClickable(onClick = { viewer = name }),
+                    )
+                }
+                if (m.drawing) item {
+                    Surface(shape = MaterialTheme.shapes.large, color = cs.surfaceContainerHigh, modifier = Modifier.size(240.dp)) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                app.krala.ui.components.KralaStar(app.krala.ui.components.StarMode.THINKING, 72.dp)
+                                Text(stringResource(R.string.drawing), style = MaterialTheme.typography.labelLarge, color = cs.primary, modifier = Modifier.padding(top = 8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            viewer?.let { name ->
+                Dialog(onDismissRequest = { viewer = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                    Box(Modifier.fillMaxSize().combinedClickable(onClick = { viewer = null }), contentAlignment = Alignment.Center) {
+                        AsyncImage(model = file(name), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
         if (m.sources.isNotEmpty() && !m.streaming) {
             val uri = androidx.compose.ui.platform.LocalUriHandler.current
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
@@ -155,10 +193,16 @@ private fun AssistantMessage(m: UiMessage, isLast: Boolean, busy: Boolean, onReg
                 }
             }
         }
-        AnimatedVisibility(!m.streaming && m.text.isNotBlank(), enter = fadeIn()) {
+        AnimatedVisibility(!m.streaming && (m.text.isNotBlank() || m.images.isNotEmpty()), enter = fadeIn()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 SmallAction(Icons.Rounded.ContentCopy, stringResource(R.string.copy)) {
                     clipboard.setText(AnnotatedString(Markdown.toPlain(m.text).ifBlank { m.text })); h.confirm()
+                }
+                if (m.variantIds.size > 1) {
+                    val i = m.variantIds.indexOf(m.entity.id)
+                    SmallAction(Icons.Rounded.ChevronLeft, stringResource(R.string.previous), enabled = !busy && i > 0) { h.tick(); onVariant(m.variantIds[i - 1]) }
+                    Text("${i + 1}/${m.variantIds.size}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                    SmallAction(Icons.Rounded.ChevronRight, stringResource(R.string.next), enabled = !busy && i < m.variantIds.size - 1) { h.tick(); onVariant(m.variantIds[i + 1]) }
                 }
                 if (isLast) SmallAction(Icons.Rounded.Refresh, stringResource(R.string.regenerate), enabled = !busy) { h.click(); onRegenerate() }
                 SmallAction(Icons.Rounded.Share, stringResource(R.string.share)) { onShare(m.text) }

@@ -148,9 +148,15 @@ fun DeleteChatDialog(title: String, onConfirm: (forgetMemory: Boolean) -> Unit, 
 }
 
 @Composable
-fun ExportSheet(onShare: () -> Unit, onSaveMarkdown: () -> Unit, onSaveJson: () -> Unit, onDismiss: () -> Unit) {
+fun ExportSheet(onShareLink: () -> Unit, onShare: () -> Unit, onSaveMarkdown: () -> Unit, onSaveJson: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(stringResource(R.string.export_chat), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.share_link)) },
+            supportingContent = { Text(stringResource(R.string.share_link_hint)) },
+            leadingContent = { Icon(Icons.Rounded.Link, null) },
+            modifier = Modifier.clickable { onDismiss(); onShareLink() },
+        )
         ListItem(
             headlineContent = { Text(stringResource(R.string.export_share)) }, leadingContent = { Icon(Icons.Rounded.Share, null) },
             modifier = Modifier.clickable { onDismiss(); onShare() },
@@ -164,5 +170,25 @@ fun ExportSheet(onShare: () -> Unit, onSaveMarkdown: () -> Unit, onSaveJson: () 
             modifier = Modifier.clickable { onDismiss(); onSaveJson() },
         )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+
+@Composable
+fun RemindersSheet(list: List<app.krala.data.db.ReminderEntity>, onCancel: (String) -> Unit, onDismiss: () -> Unit) {
+    val fmt = remember { java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text(stringResource(R.string.reminders), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+        if (list.isEmpty()) Text(stringResource(R.string.reminders_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
+        LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
+            items(list, key = { it.id }) { r ->
+                ListItem(
+                    headlineContent = { Text(r.text) },
+                    supportingContent = { Text(fmt.format(java.time.Instant.ofEpochMilli(r.at).atZone(java.time.ZoneId.systemDefault()))) },
+                    leadingContent = { Icon(Icons.Rounded.Alarm, null) },
+                    trailingContent = { IconButton(onClick = { onCancel(r.id) }) { Icon(Icons.Rounded.Close, stringResource(R.string.delete)) } },
+                )
+            }
+        }
     }
 }

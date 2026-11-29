@@ -70,11 +70,22 @@ interface ConversationDao {
 
 @Dao
 interface MessageDao {
+    /** includes hidden variants, so the chat can offer "< 1/3 >" */
     @Query("SELECT * FROM messages WHERE conversationId = :cid AND deleted = 0 ORDER BY createdAt, id")
     fun observeFor(cid: String): Flow<List<MessageEntity>>
 
-    @Query("SELECT * FROM messages WHERE conversationId = :cid AND deleted = 0 ORDER BY createdAt, id")
+    /** what the chat actually is: no hidden variants */
+    @Query("SELECT * FROM messages WHERE conversationId = :cid AND deleted = 0 AND hidden = 0 ORDER BY createdAt, id")
     suspend fun listFor(cid: String): List<MessageEntity>
+
+    @Query("UPDATE messages SET hidden = :hidden, variantGroup = :group, updatedAt = :now WHERE id = :id")
+    suspend fun setVariant(id: String, group: String, hidden: Boolean, now: Long)
+
+    @Query("SELECT * FROM messages WHERE variantGroup = :group AND deleted = 0 ORDER BY createdAt")
+    suspend fun variants(group: String): List<MessageEntity>
+
+    @Query("UPDATE messages SET attachments = :attachments, updatedAt = :now WHERE id = :id")
+    suspend fun setAttachments(id: String, attachments: String, now: Long)
 
     @Query("SELECT * FROM messages WHERE id = :id")
     suspend fun get(id: String): MessageEntity?
@@ -103,7 +114,7 @@ interface MessageDao {
     @Query("UPDATE messages SET hiddenPrefix = :prefix, updatedAt = :now WHERE id = :id")
     suspend fun setPrefix(id: String, prefix: String?, now: Long)
 
-    @Query("UPDATE messages SET deleted = 1, updatedAt = :now WHERE conversationId = :cid AND deleted = 0 AND (createdAt > :after OR (createdAt = :after AND id > :afterId))")
+    @Query("UPDATE messages SET deleted = 1, updatedAt = :now WHERE conversationId = :cid AND deleted = 0 AND hidden = 0 AND (createdAt > :after OR (createdAt = :after AND id > :afterId))")
     suspend fun softDeleteAfter(cid: String, after: Long, afterId: String, now: Long)
 
     @Query("UPDATE messages SET deleted = 1, updatedAt = :now WHERE id = :id")
@@ -142,7 +153,7 @@ interface MemoryDao {
     fun observeAll(): Flow<List<MemoryEntryEntity>>
 
     /** what goes into the krala tags block: live chat entries + the archive */
-    @Query("SELECT * FROM memory_entries WHERE deleted = 0 AND archivedInto IS NULL ORDER BY CASE kind WHEN 'archive' THEN 0 ELSE 1 END, updatedAt")
+    @Query("SELECT * FROM memory_entries WHERE deleted = 0 AND archivedInto IS NULL ORDER BY pinned DESC, CASE kind WHEN 'archive' THEN 0 ELSE 1 END, updatedAt")
     suspend fun active(): List<MemoryEntryEntity>
 
     @Query("SELECT * FROM memory_entries WHERE deleted = 0 AND archivedInto IS NULL ORDER BY updatedAt DESC LIMIT :limit")
@@ -322,13 +333,31 @@ interface SearchDao {
 
 @Dao
 interface PluginDao {
-    @Query("SELECT * FROM plugins ORDER BY name")
+    @Query("SELECT * FROM plugins WHERE deleted = 0 ORDER BY name")
     fun observeAll(): Flow<List<PluginEntity>>
 
-    @Query("SELECT * FROM plugins ORDER BY name")
+    @Query("SELECT * FROM plugins WHERE deleted = 0 ORDER BY name")
     suspend fun all(): List<PluginEntity>
 
-    @Query("SELECT * FROM plugins WHERE name = :name LIMIT 1")
+    @Query("SELECT * FROM plugins")
+    suspend fun everything(): List<PluginEntity>
+
+    @Query("SELECT * FROM plugins WHERE id = :id")
+    suspend fun get(id: String): PluginEntity?
+
+    @Query("SELECT * FROM plugins WHERE updatedAt > syncedAt")
+    suspend fun dirty(): List<PluginEntity>
+
+    @Query("UPDATE plugins SET syncedAt = :at WHERE id = :id")
+    suspend fun markSynced(id: String, at: Long)
+
+    @Query("UPDATE plugins SET syncedAt = 0")
+    suspend fun resetSynced()
+
+    @Query("UPDATE plugins SET deleted = 1, updatedAt = :now WHERE id = :id")
+    suspend fun softDelete(id: String, now: Long)
+
+    @Query("SELECT * FROM plugins WHERE name = :name AND deleted = 0 LIMIT 1")
     suspend fun byName(name: String): PluginEntity?
 
     @Upsert
@@ -336,4 +365,22 @@ interface PluginDao {
 
     @Query("DELETE FROM plugins WHERE id = :id")
     suspend fun delete(id: String)
+}
+
+@Dao
+interface ReminderDao {
+    @Query("SELECT * FROM reminders WHERE done = 0 ORDER BY at")
+    fun observeUpcoming(): Flow<List<ReminderEntity>>
+
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    suspend fun get(id: String): ReminderEntity?
+
+    @Upsert
+    suspend fun upsert(r: ReminderEntity)
+
+    @Query("UPDATE reminders SET done = 1 WHERE id = :id")
+    suspend fun markDone(id: String)
+
+    @Query("DELETE FROM reminders WHERE id = :id")
+    suspend fun remove(id: String)
 }

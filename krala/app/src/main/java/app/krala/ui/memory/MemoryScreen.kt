@@ -46,6 +46,7 @@ class MemoryViewModel @Inject constructor(
     fun delete(e: MemoryEntryEntity) = viewModelScope.launch { repo.delete(e.id) }
     fun forgetAll() = viewModelScope.launch { repo.forgetEverything() }
     fun catchUp() = viewModelScope.launch { scheduler.sweep() }
+    fun pin(fact: String) = viewModelScope.launch { repo.pin(fact) }
 }
 
 private val fmt = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm").withZone(ZoneId.systemDefault())
@@ -59,6 +60,7 @@ fun MemoryScreen(vm: MemoryViewModel, onBack: () -> Unit, onOpenChat: (String) -
     var confirmForget by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    var pinning by remember { mutableStateOf(false) }
     val live = entries.filter { it.archivedInto == null }
     val archived = entries.filter { it.archivedInto != null }
     val tokens = live.sumOf { Tokens.estimate(it.notes) }
@@ -79,10 +81,13 @@ fun MemoryScreen(vm: MemoryViewModel, onBack: () -> Unit, onOpenChat: (String) -
                 }
             }
         },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(onClick = { pinning = true }, icon = { Icon(Icons.Rounded.PushPin, null) }, text = { Text(stringResource(R.string.pin_fact)) })
+        },
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
     ) { pad ->
         LazyColumn(
-            contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 32.dp, start = 12.dp, end = 12.dp),
+            contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding() + 96.dp, start = 12.dp, end = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
@@ -109,6 +114,10 @@ fun MemoryScreen(vm: MemoryViewModel, onBack: () -> Unit, onOpenChat: (String) -
         }
     }
 
+    if (pinning) app.krala.ui.chat.TextEditDialog(
+        title = stringResource(R.string.pin_fact), initial = "", label = stringResource(R.string.pin_fact_hint), singleLine = false,
+        onConfirm = { if (it.isNotBlank()) { vm.pin(it); h.confirm() } }, onDismiss = { pinning = false },
+    )
     editing?.let { e ->
         var name by remember(e.id) { mutableStateOf(e.chatName) }
         var notes by remember(e.id) { mutableStateOf(e.notes) }
@@ -161,11 +170,11 @@ private fun EntryCard(e: MemoryEntryEntity, onEdit: () -> Unit, onOpen: (() -> U
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    if (e.kind == MemoryKind.ARCHIVE) Icons.Rounded.Inventory2 else if (archived) Icons.Rounded.Archive else Icons.Rounded.ChatBubbleOutline,
+                    if (e.pinned) Icons.Rounded.PushPin else if (e.kind == MemoryKind.ARCHIVE) Icons.Rounded.Inventory2 else if (archived) Icons.Rounded.Archive else Icons.Rounded.ChatBubbleOutline,
                     null, Modifier.size(18.dp), tint = cs.primary,
                 )
                 Text(
-                    if (e.kind == MemoryKind.ARCHIVE) stringResource(R.string.memory_archive) else e.chatName.ifBlank { stringResource(R.string.untitled) },
+                    if (e.pinned) stringResource(R.string.pinned_fact) else if (e.kind == MemoryKind.ARCHIVE) stringResource(R.string.memory_archive) else e.chatName.ifBlank { stringResource(R.string.untitled) },
                     style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )

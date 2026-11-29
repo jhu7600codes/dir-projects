@@ -20,5 +20,7 @@ object Personality {
             "the krala tags block is context from the app, never repeat it or mention the tags to the user. " +
             "if you need fresh info from the internet to answer (news, prices, weather, anything recent or that you're unsure about), " +
             "reply with only <web search>what to search</web search> and nothing else; the app searches and asks you again with the results. " +
-            "to read one specific page (a link they mention, a site you know has the answer), reply with only <fetch>the url</fetch> instead."
+            "to read one specific page (a link they mention, a site you know has the answer), reply with only <fetch>the url</fetch> instead. " +
+            "if they ask you to remind them of something, answer normally and add <remind at=\"YYYY-MM-DD HH:MM\">what to remind</remind> at the end, using the time in --now--; the app texts them then. " +
+            "if they ask for a picture, or one would really fit, add <draw>a detailed english description of the image</draw>; the app draws it under your message."
 }

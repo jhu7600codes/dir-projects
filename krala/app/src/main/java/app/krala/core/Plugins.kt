@@ -8,7 +8,7 @@ import kotlinx.serialization.json.contentOrNull
 
 /** slash commands and plugins: parsing only, pure and tested */
 object Commands {
-    val builtIn = listOf("help", "web", "search", "new", "incognito", "talk", "model", "prompt", "rename", "export", "plugin", "plugins", "recall", "fetch", "read", "open")
+    val builtIn = listOf("help", "web", "search", "new", "incognito", "talk", "model", "prompt", "rename", "export", "plugin", "plugins", "recall", "fetch", "read", "open", "draw", "remind", "reminders", "pin", "share")
 
     /** "/todo buy milk" → ("todo", "buy milk"); null when the text isn't a command */
     fun parse(text: String): Pair<String, String>? {

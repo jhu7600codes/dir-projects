@@ -81,8 +81,24 @@ class GeminiRoute @Inject constructor(
         return country() == "RU"
     }
 
+    @Volatile var preferSite = false
+        private set
+
+    /** the krala site's proxy, when one is set up */
+    suspend fun siteRoute(cfg: ProviderConfig): ProviderConfig? {
+        val site = settings.current().kralaSite.trim().trimEnd('/')
+        if (!site.startsWith("http") || !isGemini(cfg)) return null
+        return cfg.copy(baseUrl = "$site/gemini", apiKey = "", headers = cfg.headers + mapOf("x-krala-key" to cfg.apiKey))
+    }
+
+    /** supabase didn't answer: use the site proxy for the rest of this session */
+    fun switchToSite() { preferSite = true }
+
+    fun isSupabaseProxy(cfg: ProviderConfig) = "/functions/v1/gemini-proxy" in cfg.baseUrl
+
     /** the config to actually call: unchanged, or pointed at the proxy */
     suspend fun route(cfg: ProviderConfig, force: Boolean = false): ProviderConfig {
+        if (isGemini(cfg) && preferSite && (force || shouldProxy())) siteRoute(cfg)?.let { return it }
         if (!isGemini(cfg)) return cfg
         if (!force && !shouldProxy()) return cfg
         val client = supabase.client ?: return cfg

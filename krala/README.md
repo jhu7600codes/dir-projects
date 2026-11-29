@@ -24,6 +24,15 @@ an ai chat app for android. kotlin, jetpack compose, material 3. dark red on bla
 - expressive voice: talk turns ask the model for cues the app performs with the system tts: [laughs] [giggles] [sighs] [pause], tone tags ([excited] [soft] [whisper] [sad] [teasing] [calm]) that change pitch, speed and volume, held words (sooo, нууу), beats on "...", hype on ALL CAPS
 - the star lives: thinking spins in place, then circles a point spinning in waves with fading afterimages; listening is a calm spin around a point; talking is a barely there nod with small twinkles; idle breathes so little you hardly see it. the top bar star does the same in text chats
 
+**2.0 extras**
+- `/draw` and krala's own `<draw>` tag: pictures from pollinations (free, no key), sometimes in her random texts too
+- reminders: ask her to remind you, she sets `<remind at="...">` and texts you at that time (workmanager, survives reboots); `/remind`, `/reminders`
+- regenerate keeps the old answers: swipe between them with < 1/3 > under the reply
+- pinned facts (`/pin` or the memory screen): always first in memory, never merged into the archive
+- home screen bubble widget with krala's latest message, and reply straight from notifications (watches too)
+- shared chats: a read-only link on your krala site (`krala/vercel`), which also hosts a backup gemini proxy
+- plugins sync and are in backups
+
 **providers**
 - add any openai compatible source: name, base url, api key, models (fetched from `/models`), default model, custom headers, context size, vision flag
 - presets: google ai studio (gemini), groq, cerebras, mistral, openrouter, cloudflare workers ai (asks for your account id), nvidia, and the built in no key default `krala free` (`https://api.apisfreellm.com/v1`, key `free`, model `free-ai`)
@@ -118,3 +127,7 @@ supabase/migrations  tables, rls policies, last-write-wins trigger, realtime pub
 ## tests
 
 `app/src/test` covers provider fallback ordering and error handling, rate limit header parsing, memory budgeting (the 60% trigger, oldest-first merging, archive handling), the context window, the krala tags block (layout, case insensitive parsing, stripping, recall injection), secret scrubbing, response parsing (only `choices[0]`), sse framing, recall queries and the markdown parser.
+
+### the krala site (share links + backup gemini proxy)
+
+`krala/vercel` is a tiny vercel project: `/s/<id>` renders a shared chat, `/gemini/...` is a second gemini proxy in frankfurt. import the repo in vercel with root directory `krala/vercel` (no build settings), then paste the site url in krala → settings → krala site.

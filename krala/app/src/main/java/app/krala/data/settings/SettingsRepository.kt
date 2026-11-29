@@ -68,6 +68,8 @@ data class AppSettings(
     val randomMessages: String = "rare",
     /** thief / snack jokes: rare, off, often */
     val thiefJokes: String = "rare",
+    /** the krala vercel site: share pages and the backup gemini proxy */
+    val kralaSite: String = "",
 ) {
     val effectiveSystemPrompt: String get() = withJokes(systemPrompt ?: Personality.DEFAULT_SYSTEM_PROMPT)
 
@@ -92,6 +94,7 @@ data class SyncedSettings(
     val autoRecall: Boolean? = null,
     val sendOnEnter: Boolean? = null,
     val thiefJokes: String? = null,
+    val kralaSite: String? = null,
 )
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -139,6 +142,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         val randomMessages = stringPreferencesKey("random_messages")
         val askedNotify = booleanPreferencesKey("asked_notify")
         val thiefJokes = stringPreferencesKey("thief_jokes")
+        val kralaSite = stringPreferencesKey("krala_site")
     }
 
     val settings: Flow<AppSettings> = context.store.data
@@ -184,6 +188,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
                 notifyReplies = p[K.notifyReplies] ?: true,
                 randomMessages = p[K.randomMessages] ?: "rare",
                 thiefJokes = p[K.thiefJokes] ?: "rare",
+                kralaSite = p[K.kralaSite] ?: "",
             )
         }
 
@@ -241,6 +246,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setTtsEngine(v: String?) = context.store.edit { it.setOrRemove(K.ttsEngine, v); it.remove(K.ttsVoiceEn); it.remove(K.ttsVoiceRu) }
     suspend fun setTtsVoice(russian: Boolean, name: String?) = context.store.edit { it.setOrRemove(if (russian) K.ttsVoiceRu else K.ttsVoiceEn, name) }
     suspend fun setVoiceTuning(rate: Float, pitch: Float) = context.store.edit { it[K.voiceRate] = rate; it[K.voicePitch] = pitch }
+    suspend fun setKralaSite(v: String) = editSynced { it[K.kralaSite] = v.trim().trimEnd('/') }
     suspend fun setThiefJokes(v: String) = editSynced { it[K.thiefJokes] = v }
     suspend fun setNotifyReplies(v: Boolean) = context.store.edit { it[K.notifyReplies] = v }
     suspend fun setRandomMessages(v: String) = context.store.edit { it[K.randomMessages] = v }
@@ -284,6 +290,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         autoRecall = s.autoRecall,
         sendOnEnter = s.sendOnEnter,
         thiefJokes = s.thiefJokes,
+        kralaSite = s.kralaSite,
     )
 
     /** applies settings from the cloud without bumping the local timestamp past the remote one */
@@ -301,6 +308,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         r.autoRecall?.let { p[K.autoRecall] = it }
         r.sendOnEnter?.let { p[K.sendOnEnter] = it }
         r.thiefJokes?.let { p[K.thiefJokes] = it }
+        r.kralaSite?.let { p[K.kralaSite] = it }
         p[K.settingsUpdated] = remoteUpdatedAt
     }
 }

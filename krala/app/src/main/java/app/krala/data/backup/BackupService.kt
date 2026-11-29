@@ -32,6 +32,7 @@ class BackupService @Inject constructor(
     private val memory: MemoryDao,
     private val providers: ProviderDao,
     private val settings: SettingsRepository,
+    private val plugins: app.krala.data.db.PluginDao,
 ) {
     @Serializable
     data class Conv(
@@ -51,6 +52,13 @@ class BackupService @Inject constructor(
     data class Mem(
         val id: String, val kind: String, val chatId: String? = null, val chatName: String, val notes: String,
         val archivedInto: String? = null, val createdAt: Long, val updatedAt: Long, val deleted: Boolean,
+        val pinned: Boolean = false,
+    )
+
+    @Serializable
+    data class Plug(
+        val id: String, val name: String, val description: String, val instructions: String, val web: Boolean,
+        val enabled: Boolean, val createdAt: Long, val updatedAt: Long, val deleted: Boolean = false,
     )
 
     @Serializable
@@ -70,6 +78,7 @@ class BackupService @Inject constructor(
         val memory: List<Mem>,
         val providers: List<Prov>,
         val settings: SyncedSettings,
+        val plugins: List<Plug> = emptyList(),
     )
 
     data class Summary(val chats: Int, val messages: Int, val memory: Int, val providers: Int)
@@ -86,12 +95,13 @@ class BackupService @Inject constructor(
                 Msg(it.id, it.conversationId, it.role, it.content, it.hiddenPrefix, it.attachments, it.status, it.error, it.providerName, it.model, it.createdAt, it.updatedAt, it.deleted)
             },
             memory = memory.all().map {
-                Mem(it.id, it.kind, it.chatId, it.chatName, it.notes, it.archivedInto, it.createdAt, it.updatedAt, it.deleted)
+                Mem(it.id, it.kind, it.chatId, it.chatName, it.notes, it.archivedInto, it.createdAt, it.updatedAt, it.deleted, it.pinned)
             },
             providers = providers.all().map {
                 Prov(it.id, it.name, it.baseUrl, it.models, it.defaultModel, it.contextSize, it.priority, it.enabled, it.presetId, it.supportsVision, it.createdAt, it.updatedAt, it.deleted)
             },
             settings = settings.toSynced(settings.current()),
+            plugins = plugins.everything().map { Plug(it.id, it.name, it.description, it.instructions, it.web, it.enabled, it.createdAt, it.updatedAt, it.deleted) },
         )
         context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.encodeToString(Backup.serializer(), b).toByteArray()) }
             ?: error("could not open the file")
@@ -122,7 +132,12 @@ class BackupService @Inject constructor(
         b.memory.forEach { r ->
             val l = memory.get(r.id)
             if (l == null || r.updatedAt > l.updatedAt) {
-                memory.upsert(MemoryEntryEntity(r.id, r.kind, r.chatId, r.chatName, r.notes, r.archivedInto, r.createdAt, r.updatedAt, r.deleted)); e++
+                memory.upsert(
+                    MemoryEntryEntity(
+                        id = r.id, kind = r.kind, chatId = r.chatId, chatName = r.chatName, notes = r.notes, archivedInto = r.archivedInto,
+                        pinned = r.pinned, createdAt = r.createdAt, updatedAt = r.updatedAt, deleted = r.deleted,
+                    )
+                ); e++
             }
         }
         b.providers.forEach { r ->
@@ -136,6 +151,12 @@ class BackupService @Inject constructor(
                         updatedAt = r.updatedAt, deleted = r.deleted,
                     )
                 ); p++
+            }
+        }
+        b.plugins.forEach { r ->
+            val l = plugins.get(r.id)
+            if (l == null || r.updatedAt > l.updatedAt) {
+                plugins.upsert(app.krala.data.db.PluginEntity(r.id, r.name, r.description, r.instructions, r.web, r.enabled, r.createdAt, r.updatedAt, r.deleted))
             }
         }
         settings.applySynced(b.settings, System.currentTimeMillis())

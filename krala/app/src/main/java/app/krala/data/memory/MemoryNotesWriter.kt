@@ -92,11 +92,12 @@ class MemoryNotesWriter @Inject constructor(
         val chatCtx = contextFor(s.defaultProviderId)
         val active = memory.active()
         val budgetEntries = active.map {
-            MemoryBudget.Entry(it.id, Tokens.estimate(it.chatName) + Tokens.estimate(it.notes) + 4, it.updatedAt, it.kind == MemoryKind.ARCHIVE)
+            // pinned facts count toward the budget but are never merged
+            MemoryBudget.Entry(it.id, Tokens.estimate(it.chatName) + Tokens.estimate(it.notes) + 4, it.updatedAt, it.kind == MemoryKind.ARCHIVE || it.pinned)
         }
         val plan = MemoryBudget.plan(budgetEntries, chatCtx) ?: return false
         val byId = active.associateBy { it.id }
-        val archive = active.firstOrNull { it.kind == MemoryKind.ARCHIVE }
+        val archive = active.firstOrNull { it.kind == MemoryKind.ARCHIVE && !it.pinned }
         val merging = plan.toMerge.mapNotNull { byId[it] }
         val words = (plan.archiveBudget * 0.7).toInt()
         val rules = """

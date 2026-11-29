@@ -28,8 +28,9 @@ object KralaTags {
     const val PLUGINS = "--plugins--"
     const val PLUGIN = "--plugin--"
     const val PAGES = "--pages--"
+    const val NOW = "--now--"
 
-    private val sectionNames = listOf(MEMORY, SYSTEM_PROMPT, USER_INSTRUCTIONS, RECALL, VOICE, WEB, FILES, PLUGINS, PLUGIN, PAGES)
+    private val sectionNames = listOf(MEMORY, SYSTEM_PROMPT, USER_INSTRUCTIONS, RECALL, VOICE, WEB, FILES, PLUGINS, PLUGIN, PAGES, NOW)
 
     data class MemoryLine(val chatName: String, val notes: String)
     data class RecallLine(val label: String, val excerpt: String)

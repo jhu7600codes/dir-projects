@@ -58,9 +58,12 @@ class Notifier @Inject constructor(
                 val foreground = withContext(Dispatchers.Main) {
                     ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 }
-                if (foreground && activeChat.id == e.conversationId) return@collect
                 val conv = conversations.get(e.conversationId) ?: return@collect
                 val last = messages.listFor(e.conversationId).lastOrNull { it.role == Role.ASSISTANT } ?: return@collect
+                if (foreground && activeChat.id == e.conversationId) {
+                    BubbleWidget.update(context, e.conversationId, Markdown.toPlain(last.content))
+                    return@collect
+                }
                 show(CH_REPLIES, e.conversationId, conv.title.ifBlank { "krala" }, last.content)
             }
         }
@@ -77,7 +80,20 @@ class Notifier @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val replyIntent = PendingIntent.getBroadcast(
+            context, chatId.hashCode(),
+            Intent(context, ReplyReceiver::class.java).putExtra(ReplyReceiver.EXTRA_CHAT, chatId),
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
+        )
+        val reply = NotificationCompat.Action.Builder(
+            R.drawable.ic_launcher_monochrome, context.getString(R.string.reply), replyIntent,
+        ).addRemoteInput(androidx.core.app.RemoteInput.Builder(ReplyReceiver.KEY_TEXT).setLabel(context.getString(R.string.reply)).build())
+            .setAllowGeneratedReplies(true)
+            .build()
+        BubbleWidget.update(context, chatId, plain)
         val n = NotificationCompat.Builder(context, channel)
+            .addAction(reply)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setColor(0xFFB3121F.toInt())
             .setContentTitle(if (channel == CH_TEXTS) "krala" else title)

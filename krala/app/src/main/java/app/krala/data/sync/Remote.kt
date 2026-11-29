@@ -37,6 +37,8 @@ data class RemoteMessage(
     val deleted: Boolean,
     val sources: String? = null,
     val reasoning: String? = null,
+    @SerialName("variant_group") val variantGroup: String? = null,
+    val hidden: Boolean = false,
 )
 
 @Serializable
@@ -48,6 +50,7 @@ data class RemoteMemory(
     @SerialName("chat_name") val chatName: String,
     val notes: String,
     @SerialName("archived_into") val archivedInto: String? = null,
+    val pinned: Boolean = false,
     @SerialName("created_at") val createdAt: Long,
     @SerialName("updated_at") val updatedAt: Long,
     val deleted: Boolean,
@@ -78,4 +81,18 @@ data class RemoteSettings(
     @SerialName("user_id") val userId: String,
     val data: String,
     @SerialName("updated_at") val updatedAt: Long,
+)
+
+@Serializable
+data class RemotePlugin(
+    val id: String,
+    @SerialName("user_id") val userId: String,
+    val name: String,
+    val description: String,
+    val instructions: String,
+    val web: Boolean,
+    val enabled: Boolean,
+    @SerialName("created_at") val createdAt: Long,
+    @SerialName("updated_at") val updatedAt: Long,
+    val deleted: Boolean,
 )
