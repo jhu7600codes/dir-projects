@@ -60,5 +60,6 @@ object PluginText {
     }.trim()
 
     fun runSection(p: PluginSpec, input: String): String =
-        "use the plugin /${p.name} now.\ninstructions: ${p.instructions.trim()}" + (if (input.isNotBlank()) "\ninput: $input" else "")
+        "use the plugin /${p.name} now.\ninstructions: ${p.instructions.trim()}" + (if (input.isNotBlank()) "\ninput: $input" else "") +
+            "\nanswer in normal markdown: code goes in ``` fenced blocks with the language. never wrap your answer in tags like <${p.name}>."
 }
