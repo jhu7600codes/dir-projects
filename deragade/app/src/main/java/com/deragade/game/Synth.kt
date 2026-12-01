@@ -47,26 +47,6 @@ class Synth : BeatClock {
     private var lastHead = -1L
     private var lastHeadNs = 0L
 
-    init {
-        val min = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(AudioFormat.Builder()
-                .setSampleRate(sr)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(min, chunk * 2 * 4))
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            .build()
-        segs += Seg(0, 0.0, writeBpm, false)
-        newPattern()
-        thread = Thread(::run, "deragade-synth").apply { priority = Thread.MAX_PRIORITY; start() }
-        track.play()
-    }
-
     // ------------------------------------------------------------ clock
 
     override val beat: Double
@@ -272,5 +252,27 @@ class Synth : BeatClock {
                 if (segs.size > 64) segs.subList(1, segs.size - 32).clear()
             }
         }
+    }
+
+    // must stay last: kotlin runs initializers top to bottom, and the audio thread
+    // started here touches every field above.
+    init {
+        val min = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        track = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+            .setAudioFormat(AudioFormat.Builder()
+                .setSampleRate(sr)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setBufferSizeInBytes(maxOf(min, chunk * 2 * 4))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .build()
+        segs += Seg(0, 0.0, writeBpm, false)
+        newPattern()
+        thread = Thread(::run, "deragade-synth").apply { priority = Thread.MAX_PRIORITY; start() }
+        track.play()
     }
 }
