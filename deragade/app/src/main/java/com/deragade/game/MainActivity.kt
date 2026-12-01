@@ -39,6 +39,14 @@ class MainActivity : Activity() {
         }
     }
 
+    @Deprecated("still the simplest way to catch back on every api level we support")
+    override fun onBackPressed() {
+        if (!view.back()) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
     override fun onResume() { super.onResume(); view.resume() }
     override fun onPause() { view.pause(); super.onPause() }
     override fun onDestroy() { view.release(); super.onDestroy() }

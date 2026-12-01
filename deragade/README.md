@@ -13,7 +13,22 @@ a stupid fast android game. beat-synced hazards, lane dashing, and tag-style obs
 - **infection**: lanes rot one by one. don't stand in the green, grab `+` orbs to cure a lane
 - **freeze**: ice shots. get hit and you're frozen till you mash 4 taps
 - **juggernaut**: a two-lane monster charges down every couple bars. the lanes flash orange first
-- **chaos**: every 5th round, two modes at once
+- **hot potato**: you're holding a lit bomb. tag a decoy to pass it, then get clear of the blast
+- **blackout**: lights out, the arena only flashes visible on the beat
+- **mirror**: drag is flipped and every 2 bars the pads swap sides
+- **sniper**: laser sights lock where you stand and fire 2 beats later
+- **chaos**: every 5th round in endless, two modes at once
+
+## ways to play
+- **tutorial**: guided first run, can't die
+- **levels**: 8 hand-built levels with fixed modes and an ending, unlocked in order. beat one without a hit for flawless
+- **endless**: random modes forever, bpm keeps climbing
+
+## damage
+it shows on the shard itself: a 4-segment ring around it is your health, every lost segment cracks it, slasher hits leave red scars, and it flashes on a hit.
+
+## achievements + cheats
+19 achievements. tap the title logo 7 times to unlock the cheat menu (invincible, slow world, free shield, all levels, endless start mode). any cheat on turns off saving, unlocks and achievements.
 
 ## power-ups
 - `S` shield: eats one hit (not the second slash)

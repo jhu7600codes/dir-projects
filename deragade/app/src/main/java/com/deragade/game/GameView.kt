@@ -2,25 +2,36 @@ package com.deragade.game
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import com.deragade.game.logic.Fx
 import com.deragade.game.logic.Game
 import com.deragade.game.logic.LANES
-import com.deragade.game.logic.State
+import com.deragade.game.logic.Progress
+import com.deragade.game.logic.Session
+import com.deragade.game.logic.Store
+
+private class PrefsStore(private val p: SharedPreferences) : Store {
+    override fun getLong(k: String, def: Long) = p.getLong(k, def)
+    override fun putLong(k: String, v: Long) { p.edit().putLong(k, v).apply() }
+    override fun getBool(k: String, def: Boolean) = p.getBoolean(k, def)
+    override fun putBool(k: String, v: Boolean) { p.edit().putBoolean(k, v).apply() }
+}
 
 /**
- * top part of the screen = drag to move (trackpad style), bottom strip = 4 dash pads.
+ * during a run: top part of the screen = drag to move (trackpad style), bottom strip = 4 dash pads.
+ * everywhere else touches go to the menus.
  */
 @SuppressLint("ViewConstructor")
 class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
     private val synth = Synth()
     private val haptics = Haptics(ctx)
-    private val prefs = ctx.getSharedPreferences("deragade", Context.MODE_PRIVATE)
     private val lock = Any()
-    val game = Game(synth, { e -> synth.sfx(e); haptics.on(e); if (e == Fx.DEATH) saveBest() })
+    private val game = Game(synth, { e -> synth.sfx(e); haptics.on(e) })
+    private val session = Session(game, Progress(PrefsStore(ctx.getSharedPreferences("deragade", Context.MODE_PRIVATE))))
     private val renderer = Renderer(game)
+    private val ui = Ui(session, renderer, { synth.pause() }, { synth.resume() })
 
     @Volatile private var running = false
     private var loop: Thread? = null
@@ -35,25 +46,21 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
 
     init {
         holder.addCallback(this)
-        game.best = prefs.getLong("best", 0)
         isFocusable = true
-    }
-
-    private fun saveBest() {
-        prefs.edit().putLong("best", game.best).apply()
     }
 
     // ------------------------------------------------------------ lifecycle
 
     fun resume() {
         resumed = true
-        synth.resume()
-        synchronized(lock) { if (game.state == State.PLAY) game.player.invuln = 1.0 }
+        // a paused run stays paused (and silent) until you hit resume
+        if (!game.paused) synth.resume()
         maybeStart()
     }
 
     fun pause() {
         resumed = false
+        synchronized(lock) { ui.pause() }
         stopLoop()
         synth.pause()
     }
@@ -62,6 +69,9 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
         stopLoop()
         synth.release()
     }
+
+    /** android back button. false = let the activity close. */
+    fun back(): Boolean = synchronized(lock) { ui.back() }
 
     override fun surfaceCreated(h: SurfaceHolder) { surfaceReady = true; maybeStart() }
     override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {
@@ -90,8 +100,9 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
             val c = try { holder.lockHardwareCanvas() } catch (_: Exception) { null } ?: continue
             try {
                 synchronized(lock) {
-                    game.update(dt)
-                    renderer.draw(c, dt, padDown)
+                    session.update(dt)
+                    renderer.draw(c, dt, padDown, ui.screen == Screen.GAME)
+                    ui.draw(c, game.beat)
                 }
             } finally {
                 holder.unlockCanvasAndPost(c)
@@ -110,11 +121,12 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     val id = e.getPointerId(i)
                     val x = e.getX(i)
                     val y = e.getY(i)
+                    if (ui.down(x, y)) return true
                     if (y >= renderer.padTop) {
-                        val lane = (x / width * LANES).toInt().coerceIn(0, LANES - 1)
-                        padDown[lane] = true
-                        padPointer[lane] = id
-                        game.dash(lane)
+                        val pad = (x / width * LANES).toInt().coerceIn(0, LANES - 1)
+                        padDown[pad] = true
+                        padPointer[pad] = id
+                        game.dashPad(pad)
                     } else {
                         game.tap()
                         dragId = id
@@ -123,19 +135,21 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    ui.move(e.getY(0))
                     val i = e.findPointerIndex(dragId)
-                    if (i >= 0) {
+                    if (i >= 0 && ui.gameInput) {
                         val x = e.getX(i)
                         val y = e.getY(i)
-                        val s = 1.5 / width
-                        game.drag((x - lastX) * s.toDouble(), (y - lastY) * s.toDouble())
+                        val k = 1.5 / width
+                        game.drag((x - lastX) * k, (y - lastY) * k)
                         lastX = x
                         lastY = y
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
                     val id = e.getPointerId(e.actionIndex)
-                    if (id == dragId || e.actionMasked == MotionEvent.ACTION_CANCEL) dragId = -1
+                    if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) ui.up()
+                    if (id == dragId || e.actionMasked != MotionEvent.ACTION_POINTER_UP) dragId = -1
                     for (l in 0 until LANES) if (padPointer[l] == id || e.actionMasked != MotionEvent.ACTION_POINTER_UP) {
                         padDown[l] = false; padPointer[l] = -1
                     }

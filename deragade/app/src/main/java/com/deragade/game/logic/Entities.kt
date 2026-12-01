@@ -62,6 +62,29 @@ class Shot(val x0: Double, val y0: Double, val vx: Double, val vy: Double, val s
     }
 }
 
+/** straight line through the arena from (ax, ay) along (dx, dy). warns, then fires. */
+class Laser(val ax: Double, val ay: Double, val dx: Double, val dy: Double, val start: Double, val end: Double, val warn: Double) : Hazard(Kind.NORMAL) {
+    fun active(beat: Double) = beat in start..end
+    fun warning(beat: Double) = beat >= start - warn && beat < start
+    fun dist(px: Double, py: Double): Double {
+        val t = ((px - ax) * dx + (py - ay) * dy).coerceAtLeast(0.0)
+        val cx = ax + dx * t
+        val cy = ay + dy * t
+        return kotlin.math.hypot(px - cx, py - cy)
+    }
+    override fun hits(px: Double, py: Double, pr: Double, beat: Double) = active(beat) && dist(px, py) < pr * 0.8 + 0.012
+    override fun gone(beat: Double, aspect: Double) = beat > end
+}
+
+/** round explosion at a fixed spot. */
+class Blast(val x: Double, val y: Double, val r: Double, val start: Double, val end: Double, val warn: Double) : Hazard(Kind.NORMAL) {
+    fun active(beat: Double) = beat in start..end
+    fun warning(beat: Double) = beat >= start - warn && beat < start
+    override fun hits(px: Double, py: Double, pr: Double, beat: Double) =
+        active(beat) && kotlin.math.hypot(px - x, py - y) < r + pr * 0.6
+    override fun gone(beat: Double, aspect: Double) = beat > end
+}
+
 enum class Power { SHIELD, SLOWMO, MAGNET, CURE }
 
 class Pickup(val type: Power, val x: Double, val y: Double, val spawn: Double, val life: Double = 8.0)
@@ -84,6 +107,8 @@ class Slasher(var x: Double, var y: Double) {
     var targetLane = -1
 }
 
+class Decoy(var x: Double, var y: Double, var vx: Double, var vy: Double)
+
 class SwarmBit(var x: Double, var y: Double) {
     var vx = 0.0
     var vy = 0.0
@@ -93,3 +118,21 @@ class SwarmBit(var x: Double, var y: Double) {
 class Burst(val x: Double, val y: Double, val color: Int, val count: Int, val power: Double)
 
 fun clamp01(v: Double) = max(0.0, min(1.0, v))
+
+/** per-run numbers, used by achievements and the results screen. */
+class Stats {
+    var perfects = 0
+    var maxCombo = 0
+    var dashes = 0
+    var dragDist = 0.0
+    var kills = 0
+    var thaws = 0
+    var powerups = 0
+    var bombPasses = 0
+    var hitsTaken = 0
+    var modesCleared = 0
+    var cleanModes = 0          // modes finished without taking a hit
+    var maxBpm = 0.0
+    val cleared = HashSet<String>()      // names of modes cleared this run
+    val clearedClean = HashSet<String>() // ...and cleared without a hit
+}

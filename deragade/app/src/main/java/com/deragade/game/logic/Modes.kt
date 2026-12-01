@@ -10,12 +10,16 @@ abstract class Mode(val name: String, val tagline: String, val color: Int) {
     open fun onBeat(g: Game, mb: Int) {}
     open fun update(g: Game, dt: Double) {}
     open fun end(g: Game) {}
+    open val names: List<String> get() = listOf(name)
     /** later rounds hit harder */
     protected fun tier(g: Game) = g.modeIndex / 5
 }
 
 object Modes {
-    fun basic(): List<Mode> = listOf(SlasherMode(), CrownMode(), InfectionMode(), FreezeMode(), JuggernautMode())
+    fun basic(): List<Mode> = listOf(
+        SlasherMode(), CrownMode(), InfectionMode(), FreezeMode(), JuggernautMode(),
+        HotPotatoMode(), BlackoutMode(), MirrorMode(), SniperMode(),
+    )
 }
 
 /** stalks your lane, slashes on the beat. two slashes kill you no matter your health. */
@@ -85,6 +89,7 @@ class CrownMode : Mode("crown", "lead them into the red!", 0xFFFFC23A.toInt()) {
             if (beams.any { bm -> bm.covers(s.x, 0.02) }) {
                 it.remove()
                 g.score += 100
+                g.stats.kills++
                 g.bursts += Burst(s.x, s.y, color, 16, 0.7)
                 g.fxKill()
                 continue
@@ -224,4 +229,5 @@ class ChaosMode(private val a: Mode, private val b: Mode) :
     override fun onBeat(g: Game, mb: Int) { a.onBeat(g, mb); b.onBeat(g, mb) }
     override fun update(g: Game, dt: Double) { a.update(g, dt); b.update(g, dt) }
     override fun end(g: Game) { a.end(g); b.end(g) }
+    override val names get() = listOf(name) + a.names + b.names
 }

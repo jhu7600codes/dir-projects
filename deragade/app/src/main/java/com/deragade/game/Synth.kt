@@ -158,6 +158,10 @@ class Synth : BeatClock {
             Fx.MODE -> voices += Voice(V.SWEEP_DOWN, 1600.0, 0.2, 0.5)
             Fx.SHIELD_POP -> voices += Voice(V.ICE, 1200.0, 0.2, 0.25)
             Fx.START -> voices += Voice(V.ARP, 392.0, 0.15, 0.3)
+            Fx.WIN -> { voices += Voice(V.ARP, 523.0, 0.18, 0.6); voices += Voice(V.ARP, 784.0, 0.12, 0.6) }
+            Fx.BOMB -> voices += Voice(V.SWEEP_DOWN, 700.0, 0.2, 0.2)
+            Fx.UNLOCK -> voices += Voice(V.ARP, 880.0, 0.14, 0.4)
+            Fx.CLICK -> voices += Voice(V.BLIP, 660.0, 0.1, 0.04)
         }
     }
 

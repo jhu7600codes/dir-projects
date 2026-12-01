@@ -24,7 +24,7 @@ class GameTest {
 
     /** start a run and step past the count-in into the first mode's card */
     private fun startRun() {
-        g.start()
+        g.startEndless()
         clock.beat = g.startBeat
         g.update(0.016)
         assertEquals(State.PLAY, g.state)
@@ -134,9 +134,122 @@ class GameTest {
     @Test fun fullRunNeverCrashesAcrossAllModes() {
         startRun()
         g.player.invuln = 1e9
-        // 6 modes covers every basic mode plus a chaos round
-        advance(Game.MODE_BEATS * 6.0 + 2, 20000)
+        // 10 modes covers all 9 basic modes plus chaos rounds
+        advance(Game.MODE_BEATS * 10.0 + 2, 40000)
         assertEquals(State.PLAY, g.state)
-        assertEquals(6, g.modeIndex)
+        assertEquals(10, g.modeIndex)
+    }
+
+    @Test fun everyLevelCanBeFinished() {
+        g.cheats.invincible = true
+        for (l in Levels.all) {
+            g.startLevel(l)
+            clock.beat = g.startBeat
+            g.update(0.016)
+            val beats = l.segments.sumOf { it.bars * 4 } + 2.0
+            advance(beats, (beats * 30).toInt())
+            assertEquals("level ${l.name}", State.WON, g.state)
+            assertEquals(l.segments.size, g.stats.modesCleared)
+        }
+    }
+
+    @Test fun tutorialWalksThroughAndNeverKills() {
+        g.startTutorial()
+        clock.beat = g.startBeat
+        g.update(0.016)
+        val tut = g.mode as TutorialMode
+        repeat(6) { g.drag(0.1, 0.0); g.drag(-0.1, 0.0) }
+        g.update(0.001)
+        assertEquals(1, tut.step)
+        repeat(4) { clock.beat += 0.5; g.dash(it % 4) }
+        g.update(0.001)
+        assertEquals(2, tut.step)
+        repeat(4) { clock.beat = kotlin.math.floor(clock.beat) + 1.0; g.update(0.001); g.dash(it % 4) }
+        g.update(0.001)
+        assertEquals(3, tut.step)
+        // stand still and eat the beams: health bottoms out at 1, never dies
+        advance(30.0, 3000)
+        assertEquals(State.PLAY, g.state)
+        assertTrue(g.health >= 1)
+        assertEquals(4, tut.step)
+        val pk = g.pickups.first()
+        g.player.x = pk.x; g.player.y = pk.y
+        g.update(0.001)
+        g.update(0.001)
+        assertEquals(5, tut.step)
+        advance(10.0, 500)
+        assertEquals(State.WON, g.state)
+    }
+
+    @Test fun hotPotatoBlowsUpOnYouIfYouHoldIt() {
+        startRun()
+        val hp = HotPotatoMode()
+        g.mode = hp
+        hp.start(g)
+        g.decoys.clear()
+        assertEquals(-1, g.bombHolder)
+        clock.beat = g.bombFuse + 0.01
+        hp.update(g, 0.016)
+        assertEquals(Game.MAX_HEALTH - 1, g.health)
+    }
+
+    @Test fun passingTheBombArmsABlastOnTheDecoy() {
+        startRun()
+        val hp = HotPotatoMode()
+        g.mode = hp
+        hp.start(g)
+        clock.beat = g.modeStart + Game.CARD_BEATS + 1
+        val d = g.decoys[0]
+        g.player.x = d.x; g.player.y = d.y
+        hp.update(g, 0.0)
+        assertEquals(0, g.bombHolder)
+        assertEquals(1, g.stats.bombPasses)
+        assertTrue(g.hazards.any { it is Blast })
+    }
+
+    @Test fun mirrorFlipsPads() {
+        startRun()
+        g.padsFlipped = true
+        g.dashPad(0)
+        assertEquals(laneX(LANES - 1), g.player.dashTo, 1e-9)
+    }
+
+    @Test fun laserHitsOnlyAlongItsLine() {
+        val l = Laser(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0)
+        assertTrue(l.hits(0.5, 0.01, 0.028, 0.5))
+        assertFalse(l.hits(0.5, 0.2, 0.028, 0.5))
+        assertFalse(l.hits(0.5, 0.01, 0.028, 2.0))
+    }
+
+    @Test fun cheatsTurnOffProgression() {
+        val progress = Progress(MemStore())
+        val session = Session(g, progress)
+        g.cheats.invincible = true
+        session.startEndless()
+        clock.beat = g.startBeat
+        session.update(0.016)
+        g.score = 999_999
+        g.stats.perfects = 50
+        session.update(0.016)
+        assertTrue(session.toasts.isEmpty())
+        assertTrue(Achievements.all.none { progress.has(it) })
+    }
+
+    @Test fun beatingALevelUnlocksTheNextAndAchievements() {
+        val progress = Progress(MemStore())
+        val session = Session(g, progress)
+        assertFalse(session.levelOpen(1))
+        session.startLevel(0)
+        clock.beat = g.startBeat
+        session.update(0.016)
+        g.player.invuln = 1e9
+        val beats = Levels.all[0].segments.sumOf { it.bars * 4 } + 2.0
+        val steps = (beats * 30).toInt()
+        repeat(steps) { clock.beat += beats / steps; session.update(beats * 60 / clock.bpm / steps) }
+        assertEquals(State.WON, g.state)
+        assertEquals(1, progress.levelsCleared)
+        assertTrue(session.levelOpen(1))
+        assertTrue(progress.has(Achievements.all.first { it.id == "level1" }))
+        assertTrue(progress.levelFlawless(0))
     }
 }

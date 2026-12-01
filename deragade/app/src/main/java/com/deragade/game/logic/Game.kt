@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -15,18 +16,30 @@ interface BeatClock {
     fun setTempo(bpm: Double, atBeat: Double, slow: Boolean = false)
 }
 
-enum class Fx { DASH, PERFECT, HIT, SLASH, DEATH, FREEZE, THAW, PICKUP, KILL, MODE, SHIELD_POP, START }
+enum class Fx { DASH, PERFECT, HIT, SLASH, DEATH, FREEZE, THAW, PICKUP, KILL, MODE, SHIELD_POP, START, WIN, BOMB, UNLOCK, CLICK }
 
 fun interface FxSink { fun fx(e: Fx) }
 
-enum class State { MENU, COUNTDOWN, PLAY, DEAD }
+enum class State { MENU, COUNTDOWN, PLAY, DEAD, WON }
+enum class RunKind { ENDLESS, LEVEL, TUTORIAL }
+
+/** anything switched on here turns progression off for the run. */
+class Cheats {
+    var invincible = false
+    var slowWorld = false
+    var freeShield = false
+    var unlockAll = false
+    var startMode = 0
+    val any get() = invincible || slowWorld || freeShield || unlockAll || startMode > 0
+}
 
 class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, seed: Long = System.nanoTime()) {
     companion object {
-        const val MODE_BEATS = 64       // 16 bars per mode
+        const val MODE_BEATS = 64       // 16 bars per endless mode
         const val CARD_BEATS = 4        // title card, nothing spawns
         const val START_BPM = 140.0
         const val BPM_STEP = 8.0
+        const val MENU_BPM = 118.0
         const val MAX_HEALTH = 4
         const val REGEN_BEATS = 32      // 8 bars clean = +1 segment
         const val PERFECT_WINDOW = 0.095 // seconds either side of a beat
@@ -35,13 +48,23 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         const val HIT_INVULN = 1.0
         const val FREEZE_TAPS = 4
         const val SLOW_FACTOR = 0.6
+        const val CHEAT_SLOW = 0.75
     }
 
-    val rng = Random(seed)
+    var rng = Random(seed)
+        private set
     var aspect = 1.5
         set(v) { field = v; player.y = player.y.coerceIn(player.r, v - player.r) }
 
     var state = State.MENU
+    var kind = RunKind.ENDLESS
+        private set
+    var level: LevelDef? = null
+        private set
+    val cheats = Cheats()
+    var stats = Stats()
+        private set
+
     val player = Player()
     val hazards = ArrayList<Hazard>()
     val pickups = ArrayList<Pickup>()
@@ -54,6 +77,13 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     var crown = false
     var jugWarnLane = -1
     var jugWarnUntil = 0.0
+    var dark = false
+    var mirrorDrag = false
+    var padsFlipped = false
+    val decoys = ArrayList<Decoy>()
+    var bombHolder = -2                   // -2 no bomb, -1 you, else decoy index
+    var bombFuse = 0.0                    // beat it goes off
+    var hint = ""                          // tutorial / level text
 
     var score = 0L
     var best = 0L
@@ -64,59 +94,86 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     var magnet = 0
     var slowUntil = -1.0
     var shake = 0.0
-    var lastJudge = ""        // "perfect" / "" for the popup
+    var hurtT = 0.0           // red flash on the shard after a hit
+    var lastJudge = ""
     var judgeT = 0.0
     var deadT = 0.0
+    var paused = false
 
     var mode: Mode? = null
     var modeIndex = 0
     var modeStart = 0.0
+    var modeLen = MODE_BEATS
+        private set
     var startBeat = 0.0
     var baseBpm = START_BPM
     private var lastBeat = 0
+    private var lastHitBeat = 0.0
+    private var hitsThisMode = 0
+    private val bag = ArrayList<Mode>()
+
     var curBeat = 0.0   // the whole beat being handled right now
         private set
-    private var lastHitBeat = 0.0
-    private val bag = ArrayList<Mode>()
 
     val beat get() = clock.beat
     val bpm get() = clock.bpm
     val modeBeat get() = beat - modeStart
-    val cardShowing get() = state == State.PLAY && modeBeat < CARD_BEATS
+    val cardShowing get() = state == State.PLAY && kind != RunKind.TUTORIAL && modeBeat < CARD_BEATS
     val countdown get() = if (state == State.COUNTDOWN) ceil(startBeat - beat).toInt() else 0
     val slow get() = beat < slowUntil
+    val inRun get() = state == State.COUNTDOWN || state == State.PLAY
+    val playerLane get() = laneOf(player.x)
+    val totalModes get() = when (kind) {
+        RunKind.LEVEL -> level?.segments?.size ?: 1
+        else -> 0
+    }
+    /** 0..1 through the level, for the progress bar */
+    val levelProgress: Double get() {
+        val l = level ?: return 0.0
+        if (kind != RunKind.LEVEL) return 0.0
+        val total = l.segments.sumOf { it.bars * 4 }.toDouble()
+        val done = l.segments.take(modeIndex).sumOf { it.bars * 4 } + modeBeat.coerceIn(0.0, modeLen.toDouble())
+        return (done / total).coerceIn(0.0, 1.0)
+    }
+
+    private fun tempo(b: Double) = if (cheats.slowWorld) b * CHEAT_SLOW else b
 
     // ---------------------------------------------------------------- input
 
-    /** any finger down anywhere. starts runs, breaks ice. */
+    /** a finger landed anywhere during a run. breaks ice. */
     fun tap() {
-        when (state) {
-            State.MENU -> start()
-            State.DEAD -> if (deadT > 0.8) start()
-            else -> if (player.frozen) mash()
-        }
+        if (state == State.PLAY && player.frozen) mash()
     }
 
-    fun drag(dx: Double, dy: Double) {
-        if (state != State.PLAY && state != State.COUNTDOWN) return
+    fun drag(dx0: Double, dy: Double) {
+        if (!inRun || paused) return
         if (player.frozen) return
+        val dx = if (mirrorDrag) -dx0 else dx0
+        val ox = player.x; val oy = player.y
         player.x = (player.x + dx).coerceIn(player.r, 1 - player.r)
         player.y = (player.y + dy).coerceIn(player.r, aspect - player.r)
+        stats.dragDist += hypot(player.x - ox, player.y - oy)
         player.dashTo = player.x
         player.dashAnim = 1.0
     }
 
+    /** a dash pad was hit. mirror mode can swap which lane a pad means. */
+    fun dashPad(pad: Int) = dash(if (padsFlipped) LANES - 1 - pad else pad)
+
     fun dash(lane: Int) {
-        if (state != State.PLAY && state != State.COUNTDOWN) { tap(); return }
+        if (!inRun || paused) return
         if (player.frozen) { mash(); return }
         player.dashFrom = player.x
         player.dashTo = laneX(lane.coerceIn(0, LANES - 1))
         player.dashAnim = 0.0
         player.iframes = DASH_IFRAMES
         if (state != State.PLAY) return
+        stats.dashes++
         if (magnet > 0 || onBeat()) {
             if (magnet > 0) magnet--
             combo = min(combo + 1, 64)
+            stats.perfects++
+            stats.maxCombo = max(stats.maxCombo, combo)
             score += 20L * combo
             lastJudge = "perfect"
             judgeT = 0.4
@@ -141,32 +198,76 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         if (player.frozenTaps <= 0) {
             player.frozenTaps = 0
             player.invuln = 0.4
+            stats.thaws++
             sink.fx(Fx.THAW)
         }
     }
 
     // ---------------------------------------------------------------- flow
 
-    fun start() {
-        hazards.clear(); pickups.clear(); swarm.clear()
+    fun startEndless() = startRun(RunKind.ENDLESS, null, System.nanoTime())
+    fun startLevel(l: LevelDef) = startRun(RunKind.LEVEL, l, l.seed)
+    fun startTutorial() = startRun(RunKind.TUTORIAL, null, 1L)
+
+    private fun clearField() {
+        mode?.end(this)
+        mode = null
+        hazards.clear(); pickups.clear(); swarm.clear(); decoys.clear()
         infected.fill(0)
         slasher = null; crown = false; jugWarnLane = -1
+        dark = false; mirrorDrag = false; padsFlipped = false
+        bombHolder = -2; hint = ""
+    }
+
+    private fun startRun(k: RunKind, l: LevelDef?, seed: Long) {
+        clearField()
+        kind = k
+        level = l
+        rng = Random(seed)
+        stats = Stats()
         player.x = 0.5; player.y = aspect * 0.8
         player.dashTo = 0.5; player.dashAnim = 1.0
         player.iframes = 0.0; player.invuln = 0.0; player.frozenTaps = 0
         score = 0; combo = 0; health = MAX_HEALTH; slashHits = 0
-        shield = false; magnet = 0; slowUntil = -1.0; shake = 0.0
-        modeIndex = 0; mode = null; bag.clear()
-        baseBpm = START_BPM
+        shield = false; magnet = 0; slowUntil = -1.0; shake = 0.0; hurtT = 0.0
+        paused = false
+        bag.clear()
+        modeIndex = if (k == RunKind.ENDLESS) cheats.startMode else 0
+        baseBpm = bpmFor(modeIndex)
         // one bar of count-in on the next bar line
         startBeat = floor(beat / 4.0) * 4.0 + 8.0
-        clock.setTempo(baseBpm, startBeat - 4.0)
+        clock.setTempo(tempo(baseBpm), startBeat - 4.0)
         lastBeat = floor(beat).toInt()
         state = State.COUNTDOWN
         sink.fx(Fx.START)
     }
 
+    /** leave a run (or the results screen) back to the menus. */
+    fun quit() {
+        clearField()
+        state = State.MENU
+        paused = false
+        clock.setTempo(MENU_BPM, ceil(beat) + 1.0)
+    }
+
+    private fun bpmFor(index: Int): Double = when (kind) {
+        RunKind.ENDLESS -> START_BPM + BPM_STEP * index
+        RunKind.LEVEL -> (level?.bpm ?: START_BPM) + (level?.bpmStep ?: 0.0) * index
+        RunKind.TUTORIAL -> 116.0
+    }
+
+    private fun lenFor(index: Int): Int = when (kind) {
+        RunKind.ENDLESS -> MODE_BEATS
+        RunKind.LEVEL -> (level?.segments?.getOrNull(index)?.bars ?: 16) * 4
+        RunKind.TUTORIAL -> 1_000_000
+    }
+
     private fun nextMode(): Mode {
+        when (kind) {
+            RunKind.TUTORIAL -> return TutorialMode()
+            RunKind.LEVEL -> return level!!.segments[modeIndex].make()
+            RunKind.ENDLESS -> {}
+        }
         if (modeIndex % 5 == 4) {
             val pool = Modes.basic().shuffled(rng)
             return ChaosMode(pool[0], pool[1])
@@ -180,10 +281,34 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         val m = nextMode()
         mode = m
         modeStart = at
+        modeLen = lenFor(modeIndex)
         slashHits = 0
+        hitsThisMode = 0
+        if (cheats.freeShield) shield = true
+        stats.maxBpm = max(stats.maxBpm, bpm)
         m.start(this)
-        shake += 6.0
-        sink.fx(Fx.MODE)
+        if (kind != RunKind.TUTORIAL) { shake += 6.0; sink.fx(Fx.MODE) }
+    }
+
+    private fun clearMode() {
+        val m = mode ?: return
+        stats.modesCleared++
+        stats.cleared += m.names
+        if (hitsThisMode == 0) { stats.cleanModes++; stats.clearedClean += m.names }
+        score += 500L * (modeIndex + 1)
+    }
+
+    fun win() {
+        if (state != State.PLAY) return
+        mode?.end(this)
+        mode = null
+        state = State.WON
+        deadT = 0.0
+        hazards.clear()
+        bursts += Burst(player.x, player.y, 0xFFFFF27A.toInt(), 60, 1.4)
+        if (score > best && kind == RunKind.ENDLESS) best = score
+        sink.fx(Fx.WIN)
+        clock.setTempo(MENU_BPM, ceil(beat) + 1.0)
     }
 
     fun die() {
@@ -192,9 +317,9 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         deadT = 0.0
         shake = 20.0
         bursts += Burst(player.x, player.y, 0xFFFF2E6E.toInt(), 60, 1.4)
-        if (score > best) best = score
+        if (score > best && kind == RunKind.ENDLESS) best = score
         sink.fx(Fx.DEATH)
-        clock.setTempo(120.0, ceil(beat) + 1.0)
+        clock.setTempo(MENU_BPM, ceil(beat) + 1.0)
         mode?.end(this)
         mode = null
     }
@@ -203,6 +328,8 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
 
     fun damage(kind: Kind) {
         if (state != State.PLAY || player.safe) return
+        if (cheats.invincible) { player.invuln = 0.3; hurtT = 0.2; return }
+        val tutorial = this.kind == RunKind.TUTORIAL
         when (kind) {
             Kind.ICE -> {
                 if (shield) { popShield(); return }
@@ -218,21 +345,28 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
                 // a shield only saves you from the first slash
                 if (shield && slashHits == 0) { popShield(); return }
                 slashHits++
+                hitsThisMode++
+                stats.hitsTaken++
                 player.invuln = HIT_INVULN
                 combo = 0
                 shake = 14.0
+                hurtT = 0.6
                 bursts += Burst(player.x, player.y, 0xFFFF2E6E.toInt(), 30, 1.0)
                 sink.fx(Fx.SLASH)
-                if (slashHits >= 2) die()
+                if (slashHits >= 2 && !tutorial) die()
                 return
             }
             else -> {
                 if (shield) { popShield(); return }
                 health--
+                if (tutorial) health = max(1, health)
+                hitsThisMode++
+                stats.hitsTaken++
                 combo = 0
                 player.invuln = HIT_INVULN
                 lastHitBeat = beat
                 shake = 10.0
+                hurtT = 0.5
                 bursts += Burst(player.x, player.y, 0xFFFF2E6E.toInt(), 24, 0.9)
                 sink.fx(Fx.HIT)
                 if (health <= 0) die()
@@ -241,6 +375,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     }
 
     fun fxKill() = sink.fx(Fx.KILL)
+    fun fx(e: Fx) = sink.fx(e)
 
     private fun popShield() {
         shield = false
@@ -270,15 +405,18 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         hazards += Beam(lane, start, start + length, inBeats, kind)
     }
 
-    val playerLane get() = laneOf(player.x)
+    fun spawnPickup(t: Power, x: Double = laneX(rng.nextInt(LANES)), y: Double = aspect * (0.35 + rng.nextDouble() * 0.45), life: Double = 8.0) {
+        pickups += Pickup(t, x, y, beat, life)
+    }
 
     // ---------------------------------------------------------------- tick
 
     fun update(dt: Double) {
         shake = (shake - dt * 40).coerceAtLeast(0.0)
         judgeT = (judgeT - dt).coerceAtLeast(0.0)
-        if (state == State.DEAD) { deadT += dt; return }
-        if (state == State.MENU) return
+        hurtT = (hurtT - dt).coerceAtLeast(0.0)
+        if (state == State.DEAD || state == State.WON) { deadT += dt; return }
+        if (state == State.MENU || paused) return
 
         val p = player
         p.iframes = (p.iframes - dt).coerceAtLeast(0.0)
@@ -308,6 +446,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         if (state != State.PLAY) return
 
         mode?.update(this, dt)
+        if (state != State.PLAY) return
 
         val b = beat
         for (h in hazards) {
@@ -325,7 +464,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
             }
         }
 
-        if (state == State.PLAY && b - lastHitBeat > REGEN_BEATS && health < MAX_HEALTH) {
+        if (b - lastHitBeat > REGEN_BEATS && health < MAX_HEALTH) {
             health++
             lastHitBeat = b
             bursts += Burst(p.x, p.y, 0xFF7CFF9B.toInt(), 14, 0.5)
@@ -334,45 +473,46 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
 
     private fun onWholeBeat(b: Int) {
         val mb = b - modeStart.toInt()
+        val isLast = kind == RunKind.LEVEL && modeIndex >= totalModes - 1
         // queue the next tempo a bar before the switch so the synth is ready
-        if (mb == MODE_BEATS - 4) {
-            clock.setTempo(baseBpm + BPM_STEP, modeStart + MODE_BEATS)
+        if (mb == modeLen - 4 && !isLast) {
+            clock.setTempo(tempo(bpmFor(modeIndex + 1)), modeStart + modeLen)
         }
-        if (mb >= MODE_BEATS) {
-            score += 500L * (modeIndex + 1)
+        if (mb >= modeLen) {
+            clearMode()
+            if (isLast) { win(); return }
             modeIndex++
-            baseBpm += BPM_STEP
-            beginMode(modeStart + MODE_BEATS)
+            baseBpm = bpmFor(modeIndex)
+            beginMode(modeStart + modeLen)
             return
         }
         score += 5L * (modeIndex + 1)
-        if (slowUntil > 0 && b.toDouble() >= slowUntil) {
-            slowUntil = -1.0
-        }
-        if (mb >= CARD_BEATS) {
+        if (slowUntil > 0 && b.toDouble() >= slowUntil) slowUntil = -1.0
+        val card = if (kind == RunKind.TUTORIAL) 0 else CARD_BEATS
+        if (mb >= card) {
             mode?.onBeat(this, mb)
-            if (mb % 16 == 8 && mb < MODE_BEATS - 16) spawnPower()
+            if (kind != RunKind.TUTORIAL && mb % 16 == 8 && mb < modeLen - 16) spawnPower()
         }
     }
 
     private fun spawnPower() {
         val t = when (rng.nextInt(3)) { 0 -> Power.SHIELD; 1 -> Power.SLOWMO; else -> Power.MAGNET }
-        val lane = rng.nextInt(LANES)
-        pickups += Pickup(t, laneX(lane), aspect * (0.35 + rng.nextDouble() * 0.45), beat)
+        spawnPickup(t)
     }
 
     private fun collect(k: Pickup) {
         sink.fx(Fx.PICKUP)
         bursts += Burst(k.x, k.y, 0xFFFFF27A.toInt(), 18, 0.6)
         score += 50
+        if (k.type != Power.CURE) stats.powerups++
         when (k.type) {
             Power.SHIELD -> shield = true
             Power.MAGNET -> magnet = 8
             Power.SLOWMO -> {
                 val at = ceil(beat)
                 slowUntil = at + 4.0
-                clock.setTempo(baseBpm * SLOW_FACTOR, at, slow = true)
-                clock.setTempo(baseBpm, at + 4.0)
+                clock.setTempo(tempo(baseBpm) * SLOW_FACTOR, at, slow = true)
+                clock.setTempo(tempo(baseBpm), at + 4.0)
             }
             Power.CURE -> {
                 val lane = laneOf(k.x)
