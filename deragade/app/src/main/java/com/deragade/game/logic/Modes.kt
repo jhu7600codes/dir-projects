@@ -28,17 +28,19 @@ class SlasherMode : Mode("slasher", "two slashes. you're done.", 0xFFFF2E4A.toIn
 
     override fun onBeat(g: Game, mb: Int) {
         val s = g.slasher ?: return
-        val every = if (tier(g) >= 1) 1 else 2
-        if (mb % every == 0) {
-            // locks onto where you are now, swings a beat later. dash on the beat to slip it
+        val hard = tier(g) >= 1
+        val every = if (hard) 2 else 4
+        val warn = if (hard) 1.5 else 2.0
+        if ((mb - Game.CARD_BEATS) % every == 0) {
+            // locks onto your lane and winds up for a couple of beats. one dash sideways slips it
             s.targetLane = g.playerLane
-            g.beam(s.targetLane, 1.0, 0.25, Kind.SLASH)
+            g.beam(s.targetLane, warn, 0.25, Kind.SLASH)
         }
+        // debris never lands in the lane being wound up on, so there's always an exit
         if (mb % 2 == 1) {
-            val l = (g.playerLane + 1 + g.rng.nextInt(LANES - 1)) % LANES
-            g.dropBlock(l, 2.2)
+            val free = (0 until LANES).filter { it != s.targetLane && it != g.playerLane }
+            if (free.isNotEmpty()) g.dropBlock(free[g.rng.nextInt(free.size)], 2.4)
         }
-        if (mb % 8 == 6) g.dropBar(g.rng.nextInt(LANES), 3.0)
     }
 
     override fun update(g: Game, dt: Double) {

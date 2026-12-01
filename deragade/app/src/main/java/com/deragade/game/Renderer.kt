@@ -61,7 +61,7 @@ class Renderer(private val g: Game) {
         w = width.toFloat()
         h = height.toFloat()
         s = w
-        padTop = h * 0.8f
+        padTop = h
         g.aspect = (padTop / s).toDouble()
     }
 
@@ -70,7 +70,7 @@ class Renderer(private val g: Game) {
 
     fun alpha(c: Int, a: Float) = Color.argb((a.coerceIn(0f, 1f) * 255).toInt(), Color.red(c), Color.green(c), Color.blue(c))
 
-    fun draw(c: Canvas, dt: Double, pads: BooleanArray, showGame: Boolean) {
+    fun draw(c: Canvas, dt: Double, showGame: Boolean) {
         c.drawColor(bg)
         val beat = g.beat
         val frac = (beat - floor(beat)).toFloat()
@@ -100,10 +100,7 @@ class Renderer(private val g: Game) {
             stroke.color = alpha(pink, (g.hurtT * 0.9).toFloat()); stroke.strokeWidth = s * 0.05f
             c.drawRect(0f, 0f, w, padTop, stroke)
         }
-        if (showGame) {
-            drawPads(c, pads, pulse, accent)
-            if (g.inRun) drawHud(c, accent)
-        }
+        if (showGame && g.inRun) drawHud(c, accent)
     }
 
     // ------------------------------------------------------------ arena
@@ -293,6 +290,10 @@ class Renderer(private val g: Game) {
     private fun drawPlayer(c: Canvas, beat: Double) {
         val p = g.player
         val x = X(p.x); val y = Y(p.y); val r = (p.r * s).toFloat()
+        if (p.dashAnim < 1.0) {
+            stroke.color = alpha(Color.WHITE, (1 - p.dashAnim).toFloat() * 0.6f); stroke.strokeWidth = r * 1.4f
+            c.drawLine(X(p.dashFrom), Y(p.dashFromY), x, y, stroke)
+        }
         trail.addLast(x to y)
         while (trail.size > 10) trail.removeFirst()
         trail.forEachIndexed { i, (tx, ty) ->
@@ -309,6 +310,23 @@ class Renderer(private val g: Game) {
         for (i in 0 until Game.MAX_HEALTH) {
             stroke.color = if (i < hp) alpha(cyan, 0.85f) else alpha(Color.WHITE, 0.08f)
             c.drawArc(rect, -90f + i * 90f + 8f, 74f, false, stroke)
+        }
+
+        // beat ring: shrinks onto the shard, lands exactly on the beat. dash when it closes
+        if (g.state == State.PLAY) {
+            val f = (beat - floor(beat)).toFloat()
+            val ring = r * (2.6f + (1 - f) * 3.5f)
+            stroke.color = alpha(Color.WHITE, 0.08f + f * 0.35f); stroke.strokeWidth = 3f
+            c.drawCircle(x, y, ring, stroke)
+            // heading: where a dash would send you
+            val hx = g.dirX.toFloat(); val hy = g.dirY.toFloat()
+            stroke.color = alpha(yellow, 0.55f); stroke.strokeWidth = r * 0.25f
+            c.drawLine(x + hx * r * 2.9f, y + hy * r * 2.9f, x + hx * r * 3.9f, y + hy * r * 3.9f, stroke)
+        }
+        if (g.mirrorDrag) {
+            text.textAlign = Paint.Align.CENTER
+            text.textSize = s * 0.04f; text.color = Color.rgb(74, 242, 200)
+            c.drawText(if (g.flipY) "<> ^v" else "<>", x, y + r * 5.2f, text)
         }
 
         val blink = p.invuln > 0 && (beat * 8).toInt() % 2 == 0
@@ -392,32 +410,6 @@ class Renderer(private val g: Game) {
     }
 
     // ------------------------------------------------------------ pads + hud
-
-    private fun drawPads(c: Canvas, pads: BooleanArray, pulse: Float, accent: Int) {
-        fill.color = Color.rgb(14, 12, 26)
-        c.drawRect(0f, padTop, w, h, fill)
-        val pw = w / LANES
-        val flipped = g.padsFlipped
-        val padForPlayer = if (flipped) LANES - 1 - g.playerLane else g.playerLane
-        text.textAlign = Paint.Align.CENTER
-        for (l in 0 until LANES) {
-            rect.set(l * pw + 8, padTop + 12, (l + 1) * pw - 8, h - 24)
-            fill.color = when {
-                pads[l] -> alpha(accent, 0.55f)
-                l == padForPlayer && g.state == State.PLAY -> alpha(accent, 0.14f)
-                else -> alpha(Color.WHITE, 0.04f)
-            }
-            c.drawRoundRect(rect, 18f, 18f, fill)
-            stroke.color = alpha(accent, 0.25f + pulse * 0.5f); stroke.strokeWidth = 3f + pulse * 4f
-            c.drawRoundRect(rect, 18f, 18f, stroke)
-            if (flipped) {
-                text.textSize = s * 0.045f; text.color = alpha(Color.rgb(74, 242, 200), 0.8f)
-                c.drawText("${LANES - l}", rect.centerX(), rect.centerY() + text.textSize * 0.35f, text)
-            }
-        }
-        stroke.color = alpha(accent, 0.4f); stroke.strokeWidth = 2f
-        c.drawLine(0f, padTop, w, padTop, stroke)
-    }
 
     private fun drawHud(c: Canvas, accent: Int) {
         val top = s * 0.1f

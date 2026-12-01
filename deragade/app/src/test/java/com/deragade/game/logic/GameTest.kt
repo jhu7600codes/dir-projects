@@ -43,10 +43,10 @@ class GameTest {
     @Test fun dashOnTheBeatIsPerfect() {
         startRun()
         clock.beat = g.startBeat + 1.01
-        g.dash(0)
+        g.dash()
         assertEquals(1, g.combo)
         clock.beat = g.startBeat + 1.5
-        g.dash(1)
+        g.dash()
         assertEquals(0, g.combo)
     }
 
@@ -104,7 +104,7 @@ class GameTest {
         val x = g.player.x
         g.drag(0.2, 0.0)
         assertEquals(x, g.player.x, 1e-9)
-        repeat(Game.FREEZE_TAPS) { g.dash(0) }
+        repeat(Game.FREEZE_TAPS) { g.dash() }
         assertFalse(g.player.frozen)
     }
 
@@ -161,10 +161,10 @@ class GameTest {
         repeat(6) { g.drag(0.1, 0.0); g.drag(-0.1, 0.0) }
         g.update(0.001)
         assertEquals(1, tut.step)
-        repeat(4) { clock.beat += 0.5; g.dash(it % 4) }
+        repeat(4) { clock.beat += 0.5; g.dash() }
         g.update(0.001)
         assertEquals(2, tut.step)
-        repeat(4) { clock.beat = kotlin.math.floor(clock.beat) + 1.0; g.update(0.001); g.dash(it % 4) }
+        repeat(4) { clock.beat = kotlin.math.floor(clock.beat) + 1.0; g.update(0.001); g.dash() }
         g.update(0.001)
         assertEquals(3, tut.step)
         // stand still and eat the beams: health bottoms out at 1, never dies
@@ -207,11 +207,48 @@ class GameTest {
         assertTrue(g.hazards.any { it is Blast })
     }
 
-    @Test fun mirrorFlipsPads() {
+    @Test fun mirrorFlipsDrag() {
         startRun()
-        g.padsFlipped = true
-        g.dashPad(0)
-        assertEquals(laneX(LANES - 1), g.player.dashTo, 1e-9)
+        g.player.x = 0.5; g.player.y = 0.8
+        g.mirrorDrag = true
+        g.flipY = true
+        g.drag(0.1, 0.1)
+        assertEquals(0.4, g.player.x, 1e-9)
+        assertEquals(0.7, g.player.y, 1e-9)
+    }
+
+    @Test fun dashFollowsHeadingAndClearsALane() {
+        startRun()
+        // endless picks a random first mode; take it out so mirror can't flip the drag
+        g.mode?.end(g); g.mode = null
+        g.player.x = laneX(1); g.player.y = 0.8
+        g.drag(0.01, 0.0)
+        repeat(5) { g.drag(0.01, 0.0) }
+        val startX = g.player.x
+        g.dash()
+        assertTrue(g.player.iframes > 0)
+        g.update(0.2)
+        assertTrue(g.player.x - startX > LANE_W)
+        assertTrue(laneOf(g.player.x) != laneOf(startX))
+        assertEquals(0.8, g.player.y, 0.02)
+    }
+
+    @Test fun dashWithNoMovementGoesUp() {
+        startRun()
+        g.mode?.end(g); g.mode = null
+        g.player.x = 0.5; g.player.y = 1.0
+        g.dash()
+        g.update(0.2)
+        assertEquals(1.0 - Game.DASH_DIST, g.player.y, 1e-6)
+    }
+
+    @Test fun slashScarHealsAfterCleanBeats() {
+        startRun()
+        g.mode?.end(g); g.mode = null
+        g.damage(Kind.SLASH)
+        assertEquals(1, g.slashHits)
+        advance(Game.SCAR_HEAL_BEATS + 2.0, 400)
+        assertEquals(0, g.slashHits)
     }
 
     @Test fun laserHitsOnlyAlongItsLine() {

@@ -83,17 +83,17 @@ class BlackoutMode : Mode("blackout", "trust the beat.", 0xFF8A7CFF.toInt()) {
     override fun end(g: Game) { g.dark = false }
 }
 
-/** left is right now. and every 2 bars the pads swap sides. */
-class MirrorMode : Mode("mirror", "left is right. sometimes.", 0xFF4AF2C8.toInt()) {
-    override fun start(g: Game) { g.mirrorDrag = true; g.padsFlipped = false }
+/** left is right. and every 2 bars up becomes down too. */
+class MirrorMode : Mode("mirror", "left is right. up is... sometimes down.", 0xFF4AF2C8.toInt()) {
+    override fun start(g: Game) { g.mirrorDrag = true; g.flipY = false }
 
     override fun onBeat(g: Game, mb: Int) {
-        if (mb % 8 == 0) { g.padsFlipped = !g.padsFlipped; g.shake += 5.0; g.fx(Fx.MODE) }
+        if (mb % 8 == 0) { g.flipY = !g.flipY; g.shake += 5.0; g.fx(Fx.MODE) }
         if (mb % 2 == 0) g.beam(g.playerLane, 2.0, 0.4)
         else g.dropBlock(beatsToCross = 2.2)
     }
 
-    override fun end(g: Game) { g.mirrorDrag = false; g.padsFlipped = false }
+    override fun end(g: Game) { g.mirrorDrag = false; g.flipY = false }
 }
 
 /** laser sights lock on where you stand and fire two beats later. */
@@ -125,9 +125,9 @@ class TutorialMode : Mode("tutorial", "", 0xFF22E5FF.toInt()) {
     private var beams = 0
 
     private val hints = listOf(
-        "drag anywhere up here to move",
-        "tap the pads at the bottom to dash",
-        "now dash ON the beat. watch the pads pulse",
+        "drag anywhere to move",
+        "keep moving and tap with another finger to dash",
+        "now dash ON the beat. watch the ring around you",
         "red beams hurt. dash out before they fire",
         "grab the power-up",
         "that's it. modes swap every 16 bars and it keeps speeding up",

@@ -7,7 +7,6 @@ import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.deragade.game.logic.Game
-import com.deragade.game.logic.LANES
 import com.deragade.game.logic.Progress
 import com.deragade.game.logic.Session
 import com.deragade.game.logic.Store
@@ -41,8 +40,11 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
     private var dragId = -1
     private var lastX = 0f
     private var lastY = 0f
-    private val padDown = BooleanArray(LANES)
-    private val padPointer = IntArray(LANES) { -1 }
+    private var downX = 0f
+    private var downY = 0f
+    private var downT = 0L
+    private var downFrozen = false
+    private val tapSlop get() = 14f * resources.displayMetrics.density
 
     init {
         holder.addCallback(this)
@@ -101,7 +103,7 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
             try {
                 synchronized(lock) {
                     session.update(dt)
-                    renderer.draw(c, dt, padDown, ui.screen == Screen.GAME)
+                    renderer.draw(c, dt, ui.screen == Screen.GAME)
                     ui.draw(c, game.beat)
                 }
             } finally {
@@ -112,6 +114,10 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
 
     // ------------------------------------------------------------ input
 
+    /**
+     * first finger drags. any extra finger landing while you drag = dash.
+     * a quick tap that barely moves also dashes, toward your last heading.
+     */
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         synchronized(lock) {
@@ -122,16 +128,16 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     val x = e.getX(i)
                     val y = e.getY(i)
                     if (ui.down(x, y)) return true
-                    if (y >= renderer.padTop) {
-                        val pad = (x / width * LANES).toInt().coerceIn(0, LANES - 1)
-                        padDown[pad] = true
-                        padPointer[pad] = id
-                        game.dashPad(pad)
+                    val wasFrozen = game.player.frozen
+                    game.tap()
+                    if (dragId >= 0 && id != dragId) {
+                        if (!wasFrozen) game.dash()
                     } else {
-                        game.tap()
                         dragId = id
-                        lastX = x
-                        lastY = y
+                        lastX = x; lastY = y
+                        downX = x; downY = y
+                        downT = System.currentTimeMillis()
+                        downFrozen = wasFrozen
                     }
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -147,12 +153,16 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
-                    val id = e.getPointerId(e.actionIndex)
+                    val i = e.actionIndex
+                    val id = e.getPointerId(i)
                     if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) ui.up()
-                    if (id == dragId || e.actionMasked != MotionEvent.ACTION_POINTER_UP) dragId = -1
-                    for (l in 0 until LANES) if (padPointer[l] == id || e.actionMasked != MotionEvent.ACTION_POINTER_UP) {
-                        padDown[l] = false; padPointer[l] = -1
+                    if (id == dragId) {
+                        val quick = System.currentTimeMillis() - downT < 180
+                        val still = kotlin.math.hypot(e.getX(i) - downX, e.getY(i) - downY) < tapSlop
+                        if (quick && still && e.actionMasked != MotionEvent.ACTION_CANCEL && ui.gameInput && !game.player.frozen && !downFrozen) game.dash()
+                        dragId = -1
                     }
+                    if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) dragId = -1
                 }
             }
         }

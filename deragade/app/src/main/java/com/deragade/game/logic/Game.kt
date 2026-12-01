@@ -44,7 +44,9 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         const val REGEN_BEATS = 32      // 8 bars clean = +1 segment
         const val PERFECT_WINDOW = 0.095 // seconds either side of a beat
         const val DASH_IFRAMES = 0.16
-        const val DASH_SLIDE = 0.07
+        const val DASH_SLIDE = 0.08
+        const val DASH_DIST = 0.28      // a bit more than one lane
+        const val SCAR_HEAL_BEATS = 16
         const val HIT_INVULN = 1.0
         const val FREEZE_TAPS = 4
         const val SLOW_FACTOR = 0.6
@@ -79,7 +81,9 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     var jugWarnUntil = 0.0
     var dark = false
     var mirrorDrag = false
-    var padsFlipped = false
+    var flipY = false
+    var dirX = 0.0          // last heading, dashes follow it
+    var dirY = -1.0
     val decoys = ArrayList<Decoy>()
     var bombHolder = -2                   // -2 no bomb, -1 you, else decoy index
     var bombFuse = 0.0                    // beat it goes off
@@ -109,6 +113,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     var baseBpm = START_BPM
     private var lastBeat = 0
     private var lastHitBeat = 0.0
+    private var lastSlashBeat = 0.0
     private var hitsThisMode = 0
     private val bag = ArrayList<Mode>()
 
@@ -145,27 +150,42 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         if (state == State.PLAY && player.frozen) mash()
     }
 
-    fun drag(dx0: Double, dy: Double) {
+    fun drag(dx0: Double, dy0: Double) {
         if (!inRun || paused) return
         if (player.frozen) return
         val dx = if (mirrorDrag) -dx0 else dx0
-        val ox = player.x; val oy = player.y
-        player.x = (player.x + dx).coerceIn(player.r, 1 - player.r)
-        player.y = (player.y + dy).coerceIn(player.r, aspect - player.r)
-        stats.dragDist += hypot(player.x - ox, player.y - oy)
-        player.dashTo = player.x
-        player.dashAnim = 1.0
+        val dy = if (flipY) -dy0 else dy0
+        val len = hypot(dx, dy)
+        if (len > 1e-5) {
+            // smoothed heading, so a dash goes where you were actually heading
+            val nx = dirX * 0.5 + dx / len * 0.5
+            val ny = dirY * 0.5 + dy / len * 0.5
+            val n = hypot(nx, ny)
+            if (n > 1e-5) { dirX = nx / n; dirY = ny / n }
+        }
+        val p = player
+        if (p.dashAnim < 1.0) {
+            // keep steering mid-dash instead of cancelling it
+            p.dashFrom += dx; p.dashTo = (p.dashTo + dx).coerceIn(p.r, 1 - p.r)
+            p.dashFromY += dy; p.dashToY = (p.dashToY + dy).coerceIn(p.r, aspect - p.r)
+            stats.dragDist += len
+            return
+        }
+        val ox = p.x; val oy = p.y
+        p.x = (p.x + dx).coerceIn(p.r, 1 - p.r)
+        p.y = (p.y + dy).coerceIn(p.r, aspect - p.r)
+        stats.dragDist += hypot(p.x - ox, p.y - oy)
     }
 
-    /** a dash pad was hit. mirror mode can swap which lane a pad means. */
-    fun dashPad(pad: Int) = dash(if (padsFlipped) LANES - 1 - pad else pad)
-
-    fun dash(lane: Int) {
+    /** burst along the direction you're moving. */
+    fun dash() {
         if (!inRun || paused) return
         if (player.frozen) { mash(); return }
-        player.dashFrom = player.x
-        player.dashTo = laneX(lane.coerceIn(0, LANES - 1))
-        player.dashAnim = 0.0
+        val p = player
+        p.dashFrom = p.x; p.dashFromY = p.y
+        p.dashTo = (p.x + dirX * DASH_DIST).coerceIn(p.r, 1 - p.r)
+        p.dashToY = (p.y + dirY * DASH_DIST).coerceIn(p.r, aspect - p.r)
+        p.dashAnim = 0.0
         player.iframes = DASH_IFRAMES
         if (state != State.PLAY) return
         stats.dashes++
@@ -215,7 +235,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         hazards.clear(); pickups.clear(); swarm.clear(); decoys.clear()
         infected.fill(0)
         slasher = null; crown = false; jugWarnLane = -1
-        dark = false; mirrorDrag = false; padsFlipped = false
+        dark = false; mirrorDrag = false; flipY = false
         bombHolder = -2; hint = ""
     }
 
@@ -226,7 +246,8 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         rng = Random(seed)
         stats = Stats()
         player.x = 0.5; player.y = aspect * 0.8
-        player.dashTo = 0.5; player.dashAnim = 1.0
+        player.dashAnim = 1.0
+        dirX = 0.0; dirY = -1.0
         player.iframes = 0.0; player.invuln = 0.0; player.frozenTaps = 0
         score = 0; combo = 0; health = MAX_HEALTH; slashHits = 0
         shield = false; magnet = 0; slowUntil = -1.0; shake = 0.0; hurtT = 0.0
@@ -345,6 +366,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
                 // a shield only saves you from the first slash
                 if (shield && slashHits == 0) { popShield(); return }
                 slashHits++
+                lastSlashBeat = beat
                 hitsThisMode++
                 stats.hitsTaken++
                 player.invuln = HIT_INVULN
@@ -425,6 +447,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
             p.dashAnim = min(1.0, p.dashAnim + dt / DASH_SLIDE)
             val e = 1 - (1 - p.dashAnim) * (1 - p.dashAnim)
             p.x = p.dashFrom + (p.dashTo - p.dashFrom) * e
+            p.y = p.dashFromY + (p.dashToY - p.dashFromY) * e
         }
 
         if (state == State.COUNTDOWN) {
@@ -488,6 +511,11 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         }
         score += 5L * (modeIndex + 1)
         if (slowUntil > 0 && b.toDouble() >= slowUntil) slowUntil = -1.0
+        if (slashHits > 0 && b - lastSlashBeat >= SCAR_HEAL_BEATS) {
+            slashHits--
+            lastSlashBeat = b.toDouble()
+            bursts += Burst(player.x, player.y, 0xFF7CFF9B.toInt(), 10, 0.4)
+        }
         val card = if (kind == RunKind.TUTORIAL) 0 else CARD_BEATS
         if (mb >= card) {
             mode?.onBeat(this, mb)

@@ -95,6 +95,8 @@ class Player {
     val r = 0.028
     var dashFrom = 0.5
     var dashTo = 0.5
+    var dashFromY = 1.0
+    var dashToY = 1.0
     var dashAnim = 1.0   // 0..1 progress of the dash slide
     var iframes = 0.0    // seconds left of dash invulnerability
     var invuln = 0.0     // seconds left of post-hit invulnerability
