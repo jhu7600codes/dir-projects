@@ -1,5 +1,6 @@
 package com.deragade.game.logic
 
+import com.deragade.game.logic.Game.Debris
 import kotlin.math.hypot
 
 /** you're holding a lit bomb. tag a decoy to hand it off, then get away from it. */
@@ -46,6 +47,7 @@ class HotPotatoMode : Mode("hot potato", "pass the bomb before it blows.", 0xFFF
             if (b >= g.bombFuse) {
                 g.bursts += Burst(p.x, p.y, color, 40, 1.2)
                 g.shake += 12.0
+                if (!p.safe) g.lastHitBy = "bomb"
                 g.damage(Kind.NORMAL)
                 g.bombFuse = b + fuseBeats
             }
@@ -60,8 +62,7 @@ class HotPotatoMode : Mode("hot potato", "pass the bomb before it blows.", 0xFFF
     }
 
     override fun onBeat(g: Game, mb: Int) {
-        if (mb % 2 == 0) g.dropBlock(beatsToCross = 2.4, size = 0.09)
-        if (mb % 8 == 4) g.dropBar(g.rng.nextInt(LANES), 2.6)
+        if (mb % 2 == 0) g.debris(Debris.DROP, Debris.SIDE, Debris.ORB)
     }
 
     override fun end(g: Game) {
@@ -75,9 +76,12 @@ class BlackoutMode : Mode("blackout", "trust the beat.", 0xFF8A7CFF.toInt()) {
     override fun start(g: Game) { g.dark = true }
 
     override fun onBeat(g: Game, mb: Int) {
-        g.dropBlock(beatsToCross = 2.0, size = 0.1)
-        if (mb % 4 == 2) g.beam(g.rng.nextInt(LANES), 2.0, 0.5)
-        if (mb % 8 == 7) g.dropBar(g.rng.nextInt(LANES), 2.6)
+        // hazards that matter (beams, bands) stay lit even in the dark. the debris is what you feel out
+        if (mb % 2 == 0) g.debris(Debris.DROP, Debris.SIDE, Debris.RISE)
+        if (t(mb) % every(4) == 2) {
+            if (g.rng.nextBoolean()) g.beam(g.rng.nextInt(LANES), 2.0, 0.5)
+            else g.band(g.rng.nextDouble() * (g.aspect - 0.16), 0.16, 2.0, 0.5)
+        }
     }
 
     override fun end(g: Game) { g.dark = false }
@@ -88,9 +92,9 @@ class MirrorMode : Mode("mirror", "left is right. up is... sometimes down.", 0xF
     override fun start(g: Game) { g.mirrorDrag = true; g.flipY = false }
 
     override fun onBeat(g: Game, mb: Int) {
-        if (mb % 8 == 0) { g.flipY = !g.flipY; g.shake += 5.0; g.fx(Fx.MODE) }
-        if (mb % 2 == 0) g.beam(g.playerLane, 2.0, 0.4)
-        else g.dropBlock(beatsToCross = 2.2)
+        if (t(mb) % 8 == 0 && t(mb) > 0) { g.flipY = !g.flipY; g.shake += 5.0; g.fx(Fx.MODE) }
+        if (t(mb) % every(4) == 0) g.beam(g.playerLane, 2.0, 0.4)
+        if (mb % 2 == 1) g.debris(Debris.DROP, Debris.SIDE, Debris.RING)
     }
 
     override fun end(g: Game) { g.mirrorDrag = false; g.flipY = false }
@@ -99,20 +103,22 @@ class MirrorMode : Mode("mirror", "left is right. up is... sometimes down.", 0xF
 /** laser sights lock on where you stand and fire two beats later. */
 class SniperMode : Mode("sniper", "don't stand still.", 0xFFFF4AD8.toInt()) {
     override fun onBeat(g: Game, mb: Int) {
-        val every = if (tier(g) >= 1) 1 else 2
-        if (mb % every == 0) {
+        val cadence = every(if (tier(g) >= 1) 2 else 3)
+        if (t(mb) % cadence == 0) {
             val p = g.player
-            val (ax, ay) = when (g.rng.nextInt(3)) {
+            // sights come from any edge, always 2 beats of warning
+            val (ax, ay) = when (g.rng.nextInt(4)) {
                 0 -> g.rng.nextDouble() to 0.0
-                1 -> 0.0 to g.rng.nextDouble() * g.aspect * 0.6
-                else -> 1.0 to g.rng.nextDouble() * g.aspect * 0.6
+                1 -> g.rng.nextDouble() to g.aspect
+                2 -> 0.0 to g.rng.nextDouble() * g.aspect
+                else -> 1.0 to g.rng.nextDouble() * g.aspect
             }
             val dx = p.x - ax
             val dy = p.y - ay
             val d = hypot(dx, dy).coerceAtLeast(0.001)
             g.hazards += Laser(ax, ay, dx / d, dy / d, g.curBeat + 2.0, g.curBeat + 2.25, 2.0)
         }
-        if (mb % 4 == 1) g.dropBlock(beatsToCross = 2.4, size = 0.09)
+        if (mb % 4 == 1) g.debris(Debris.DROP, Debris.ORB)
     }
 }
 
@@ -126,9 +132,9 @@ class TutorialMode : Mode("tutorial", "", 0xFF22E5FF.toInt()) {
 
     private val hints = listOf(
         "drag anywhere to move",
-        "keep moving and tap with another finger to dash",
-        "now dash ON the beat. watch the ring around you",
-        "red beams hurt. dash out before they fire",
+        "dash: tap with a second finger while you move, or double-tap. it's optional, but it scores",
+        "dash ON the beat (when the ring closes) for a perfect",
+        "red hurts. just step out of the beams before they fire",
         "grab the power-up",
         "that's it. modes swap every 16 bars and it keeps speeding up",
     )

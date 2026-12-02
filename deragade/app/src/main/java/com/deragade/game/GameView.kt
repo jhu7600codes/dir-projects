@@ -19,8 +19,8 @@ private class PrefsStore(private val p: SharedPreferences) : Store {
 }
 
 /**
- * during a run: top part of the screen = drag to move (trackpad style), bottom strip = 4 dash pads.
- * everywhere else touches go to the menus.
+ * during a run: one finger moves (trackpad or follow-finger, from settings). a second finger tap
+ * or a double-tap dashes. everywhere else touches go to the menus.
  */
 @SuppressLint("ViewConstructor")
 class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
@@ -30,7 +30,7 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
     private val game = Game(synth, { e -> synth.sfx(e); haptics.on(e) })
     private val session = Session(game, Progress(PrefsStore(ctx.getSharedPreferences("deragade", Context.MODE_PRIVATE))))
     private val renderer = Renderer(game)
-    private val ui = Ui(session, renderer, { synth.pause() }, { synth.resume() })
+    private val ui = Ui(session, renderer, { synth.pause() }, { synth.resume() }, ::applySettings)
 
     @Volatile private var running = false
     private var loop: Thread? = null
@@ -44,11 +44,48 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
     private var downY = 0f
     private var downT = 0L
     private var downFrozen = false
+    private var lastTapUpT = 0L
+    private var lastTapX = 0f
+    private var lastTapY = 0f
+    private var fingerX = -1f
+    private var fingerY = -1f
     private val tapSlop get() = 14f * resources.displayMetrics.density
+
+    // settings, refreshed by applySettings()
+    private var sensitivity = 1.5
+    private var follow = false
 
     init {
         holder.addCallback(this)
         isFocusable = true
+        applySettings()
+    }
+
+    private fun applySettings() {
+        val p = session.progress
+        sensitivity = p.sensitivity
+        follow = p.controlStyle == 1
+        haptics.enabled = p.haptics
+        synth.musicVol = p.musicVol / 10.0
+        synth.sfxVol = p.sfxVol / 10.0
+        renderer.skin = com.deragade.game.logic.Skins.all.getOrElse(p.skin) { com.deragade.game.logic.Skins.all[0] }
+    }
+
+    /** follow-finger style: the shard chases a point a little above your finger, speed capped */
+    private fun followStep(dt: Double) {
+        if (!follow || fingerX < 0 || !ui.gameInput || width == 0) return
+        val p = game.player
+        var tx = fingerX.toDouble() / width
+        var ty = fingerY.toDouble() / width - 0.12
+        if (game.mirrorDrag) tx = 1 - tx
+        if (game.flipY) ty = game.aspect - ty
+        var dx = tx - p.x
+        var dy = ty - p.y
+        val d = kotlin.math.hypot(dx, dy)
+        val max = 2.2 * sensitivity / 1.5 * dt
+        if (d > max) { dx = dx / d * max; dy = dy / d * max }
+        // drag() applies the mirror flips itself, so hand it the pre-flipped delta
+        game.drag(if (game.mirrorDrag) -dx else dx, if (game.flipY) -dy else dy)
     }
 
     // ------------------------------------------------------------ lifecycle
@@ -102,6 +139,7 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
             val c = try { holder.lockHardwareCanvas() } catch (_: Exception) { null } ?: continue
             try {
                 synchronized(lock) {
+                    followStep(dt)
                     session.update(dt)
                     renderer.draw(c, dt, ui.screen == Screen.GAME)
                     ui.draw(c, game.beat)
@@ -130,13 +168,19 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     if (ui.down(x, y)) return true
                     val wasFrozen = game.player.frozen
                     game.tap()
+                    val now = System.currentTimeMillis()
                     if (dragId >= 0 && id != dragId) {
+                        // second finger while moving = dash
                         if (!wasFrozen) game.dash()
                     } else {
+                        // double-tap = dash, then keep dragging with the same finger
+                        val dbl = now - lastTapUpT < 260 && kotlin.math.hypot(x - lastTapX, y - lastTapY) < tapSlop * 5
+                        if (dbl && !wasFrozen) { game.dash(); lastTapUpT = 0 }
                         dragId = id
                         lastX = x; lastY = y
                         downX = x; downY = y
-                        downT = System.currentTimeMillis()
+                        fingerX = x; fingerY = y
+                        downT = now
                         downFrozen = wasFrozen
                     }
                 }
@@ -146,8 +190,11 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     if (i >= 0 && ui.gameInput) {
                         val x = e.getX(i)
                         val y = e.getY(i)
-                        val k = 1.5 / width
-                        game.drag((x - lastX) * k, (y - lastY) * k)
+                        fingerX = x; fingerY = y
+                        if (!follow) {
+                            val k = sensitivity / width
+                            game.drag((x - lastX) * k, (y - lastY) * k)
+                        }
                         lastX = x
                         lastY = y
                     }
@@ -157,12 +204,15 @@ class GameView(ctx: Context) : SurfaceView(ctx), SurfaceHolder.Callback {
                     val id = e.getPointerId(i)
                     if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) ui.up()
                     if (id == dragId) {
-                        val quick = System.currentTimeMillis() - downT < 180
+                        val quick = System.currentTimeMillis() - downT < 200
                         val still = kotlin.math.hypot(e.getX(i) - downX, e.getY(i) - downY) < tapSlop
-                        if (quick && still && e.actionMasked != MotionEvent.ACTION_CANCEL && ui.gameInput && !game.player.frozen && !downFrozen) game.dash()
+                        if (quick && still && !downFrozen) {
+                            lastTapUpT = System.currentTimeMillis(); lastTapX = e.getX(i); lastTapY = e.getY(i)
+                        }
                         dragId = -1
+                        fingerX = -1f
                     }
-                    if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) dragId = -1
+                    if (e.actionMasked != MotionEvent.ACTION_POINTER_UP) { dragId = -1; fingerX = -1f }
                 }
             }
         }

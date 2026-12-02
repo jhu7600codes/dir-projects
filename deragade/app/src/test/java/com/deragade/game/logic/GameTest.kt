@@ -54,10 +54,10 @@ class GameTest {
         startRun()
         g.mode?.end(g)
         g.mode = SlasherMode()
-        assertEquals(Game.MAX_HEALTH, g.health)
+        assertEquals(g.maxHealth, g.health)
         g.damage(Kind.SLASH)
         assertEquals(State.PLAY, g.state)
-        assertEquals(Game.MAX_HEALTH, g.health)
+        assertEquals(g.maxHealth, g.health)
         g.player.invuln = 0.0
         g.damage(Kind.SLASH)
         assertEquals(State.DEAD, g.state)
@@ -114,10 +114,10 @@ class GameTest {
         g.hazards += Beam(1, clock.beat - 0.1, clock.beat + 1.0)
         g.player.iframes = 0.5
         g.update(0.001)
-        assertEquals(Game.MAX_HEALTH, g.health)
+        assertEquals(g.maxHealth, g.health)
         g.player.iframes = 0.0
         g.update(0.001)
-        assertEquals(Game.MAX_HEALTH - 1, g.health)
+        assertEquals(g.maxHealth - 1, g.health)
     }
 
     @Test fun modesRotateAndTempoRamps() {
@@ -190,7 +190,7 @@ class GameTest {
         assertEquals(-1, g.bombHolder)
         clock.beat = g.bombFuse + 0.01
         hp.update(g, 0.016)
-        assertEquals(Game.MAX_HEALTH - 1, g.health)
+        assertEquals(g.maxHealth - 1, g.health)
     }
 
     @Test fun passingTheBombArmsABlastOnTheDecoy() {
@@ -288,5 +288,69 @@ class GameTest {
         assertTrue(session.levelOpen(1))
         assertTrue(progress.has(Achievements.all.first { it.id == "level1" }))
         assertTrue(progress.levelFlawless(0))
+    }
+
+    @Test fun dailyPicksTheSameModifierAllDay() {
+        g.startDaily(20261202)
+        val m = g.modifier
+        assertTrue(m != Modifier.NONE)
+        g.startDaily(20261202)
+        assertEquals(m, g.modifier)
+        assertEquals(m, Modifier.forDay(20261202))
+    }
+
+    @Test fun glassDailyHasTwoHealth() {
+        var day = 20260101L
+        while (Modifier.forDay(day) != Modifier.GLASS) day++
+        g.startDaily(day)
+        assertEquals(2, g.maxHealth)
+        assertEquals(2, g.health)
+    }
+
+    @Test fun bossGoesThroughAllPhasesAndTheLevelEnds() {
+        g.cheats.invincible = true
+        val l = Levels.all.first { it.boss }
+        g.startLevel(l)
+        clock.beat = g.startBeat
+        g.update(0.016)
+        val phases = HashSet<Int>()
+        val beats = l.segments.sumOf { it.bars * 4 } + 2.0
+        val steps = (beats * 30).toInt()
+        repeat(steps) {
+            clock.beat += beats / steps; g.update(beats * 60 / clock.bpm / steps)
+            g.boss?.let { phases += it.phase }
+        }
+        assertEquals(setOf(0, 1, 2), phases)
+        assertEquals(State.WON, g.state)
+    }
+
+    @Test fun endlessChaosNeverPicksABannedPair() {
+        val rng = kotlin.random.Random(1)
+        repeat(500) {
+            val c = ChaosRules.pick(rng)
+            val names = c.names.drop(1).toSet()
+            assertFalse(names == setOf("blackout", "sniper"))
+            assertFalse(names == setOf("blackout", "mirror"))
+        }
+    }
+
+    @Test fun nearMissScores() {
+        startRun()
+        g.mode?.end(g); g.mode = null
+        g.player.x = 0.5; g.player.y = 1.0
+        // a shot that passes just beside you
+        g.hazards += Shot(0.5 + 0.045, -0.1, 0.0, 1.0, clock.beat, 0.01)
+        advance(2.5, 400)
+        assertEquals(1, g.stats.nearMisses)
+        assertEquals(0, g.stats.hitsTaken)
+    }
+
+    @Test fun chillHasMoreHealthThanHard() {
+        g.difficulty = Difficulty.CHILL
+        startRun()
+        val chill = g.health
+        g.difficulty = Difficulty.HARD
+        startRun()
+        assertTrue(chill > g.health)
     }
 }

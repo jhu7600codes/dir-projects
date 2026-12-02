@@ -15,7 +15,10 @@ class Haptics(ctx: Context) {
         ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
+    @Volatile var enabled = true
+
     fun on(e: Fx) {
+        if (!enabled) return
         val v = vib ?: return
         if (!v.hasVibrator()) return
         val effect = when (e) {
@@ -26,6 +29,8 @@ class Haptics(ctx: Context) {
             Fx.SLASH -> VibrationEffect.createOneShot(220, 255)
             Fx.DEATH -> VibrationEffect.createWaveform(longArrayOf(0, 300, 80, 400), intArrayOf(0, 255, 0, 255), -1)
             Fx.MODE -> VibrationEffect.createOneShot(30, 180)
+            Fx.NEAR -> VibrationEffect.createOneShot(6, 60)
+            Fx.BOSS -> VibrationEffect.createOneShot(160, 255)
             else -> return
         }
         try { v.vibrate(effect) } catch (_: Exception) {}

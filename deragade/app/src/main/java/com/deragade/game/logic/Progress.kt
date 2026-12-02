@@ -17,9 +17,14 @@ class MemStore : Store {
 }
 
 class Progress(private val s: Store) {
+    var difficulty: Difficulty
+        get() = Difficulty.entries.getOrElse(s.getLong("difficulty", 1).toInt()) { Difficulty.NORMAL }
+        set(v) = s.putLong("difficulty", v.ordinal.toLong())
+    /** endless best for the current difficulty (normal keeps the old key) */
     var bestEndless: Long
-        get() = s.getLong("best", 0)
-        set(v) = s.putLong("best", v)
+        get() = s.getLong(bestKey(difficulty), 0)
+        set(v) = s.putLong(bestKey(difficulty), v)
+    private fun bestKey(d: Difficulty) = if (d == Difficulty.NORMAL) "best" else "best_${d.name.lowercase()}"
     var bestMode: Long
         get() = s.getLong("best_mode", 0)
         set(v) = s.putLong("best_mode", v)
@@ -38,6 +43,38 @@ class Progress(private val s: Store) {
     fun setLevelBest(id: Int, v: Long) = s.putLong("lvl_best_$id", v)
     fun levelFlawless(id: Int) = s.getBool("lvl_flawless_$id", false)
     fun setLevelFlawless(id: Int) = s.putBool("lvl_flawless_$id", true)
+
+    fun levelBeatenOn(id: Int, d: Difficulty) = s.getBool("lvl_${d.name.lowercase()}_$id", false)
+    fun setLevelBeatenOn(id: Int, d: Difficulty) = s.putBool("lvl_${d.name.lowercase()}_$id", true)
+
+    fun dailyBest(day: Long) = s.getLong("daily_$day", 0)
+    fun setDailyBest(day: Long, v: Long) = s.putLong("daily_$day", v)
+    var dailiesPlayed: Long
+        get() = s.getLong("dailies", 0)
+        set(v) = s.putLong("dailies", v)
+
+    // settings
+    var sensitivity: Double
+        get() = s.getLong("sens", 150) / 100.0
+        set(v) = s.putLong("sens", (v * 100).toLong())
+    /** 0 = trackpad (relative drag), 1 = follow finger */
+    var controlStyle: Int
+        get() = s.getLong("ctrl", 0).toInt()
+        set(v) = s.putLong("ctrl", v.toLong())
+    var haptics: Boolean
+        get() = s.getBool("haptics", true)
+        set(v) = s.putBool("haptics", v)
+    var musicVol: Int
+        get() = s.getLong("music_vol", 8).toInt()
+        set(v) = s.putLong("music_vol", v.toLong())
+    var sfxVol: Int
+        get() = s.getLong("sfx_vol", 8).toInt()
+        set(v) = s.putLong("sfx_vol", v.toLong())
+
+    var skin: Int
+        get() = s.getLong("skin", 0).toInt()
+        set(v) = s.putLong("skin", v.toLong())
+    fun skinOpen(k: Skin) = k.unlock == null || Achievements.all.firstOrNull { it.id == k.unlock }?.let { has(it) } == true
 
     fun has(a: Achievement) = s.getBool("ach_${a.id}", false)
     fun unlock(a: Achievement) = s.putBool("ach_${a.id}", true)
@@ -62,11 +99,18 @@ object Achievements {
         Achievement("endless5", "five deep", "reach mode 5 in endless") { g, _ -> inRun(g) && g.kind == RunKind.ENDLESS && g.modeIndex >= 4 },
         Achievement("endless10", "no brakes", "reach mode 10 in endless") { g, _ -> inRun(g) && g.kind == RunKind.ENDLESS && g.modeIndex >= 9 },
         Achievement("bpm200", "overclocked", "survive at 200 bpm") { g, _ -> inRun(g) && g.stats.maxBpm >= 199.0 },
-        Achievement("score10k", "five digits", "score 10,000 in one run") { g, _ -> inRun(g) && g.score >= 10_000 },
-        Achievement("score50k", "big number", "score 50,000 in one run") { g, _ -> inRun(g) && g.score >= 50_000 },
+        Achievement("score10k", "five digits", "score 10,000 in one run (not on chill)") { g, _ -> inRun(g) && g.difficulty != Difficulty.CHILL && g.score >= 10_000 },
+        Achievement("score50k", "big number", "score 50,000 in one run (not on chill)") { g, _ -> inRun(g) && g.difficulty != Difficulty.CHILL && g.score >= 50_000 },
+        Achievement("near20", "close call", "20 near misses in one run") { g, _ -> inRun(g) && g.stats.nearMisses >= 20 },
+        Achievement("boss1", "butchered", "beat the butcher") { _, p -> p.levelsCleared >= 4 },
+        Achievement("boss2", "dethroned", "beat the swarm queen") { _, p -> p.levelsCleared >= 8 },
+        Achievement("boss3", "deragaded", "beat the final boss") { _, p -> p.levelsCleared >= 12 },
+        Achievement("hard", "no chill", "beat any level on hard") { _, p -> Levels.all.any { p.levelBeatenOn(it.id, Difficulty.HARD) } },
+        Achievement("dashless", "who needs dashes", "beat a level without dashing once") { g, _ -> g.state == State.WON && g.kind == RunKind.LEVEL && g.stats.dashes == 0 },
+        Achievement("daily", "daily driver", "play a daily challenge") { _, p -> p.dailiesPlayed >= 1 },
+        Achievement("daily5", "regular", "play 5 daily challenges") { _, p -> p.dailiesPlayed >= 5 },
         Achievement("level1", "first steps", "beat level 1") { _, p -> p.levelsCleared >= 1 },
-        Achievement("level4", "halfway", "beat level 4") { _, p -> p.levelsCleared >= 4 },
-        Achievement("level8", "deragaded", "beat every level") { _, p -> p.levelsCleared >= Levels.all.size },
+        Achievement("level6", "halfway", "beat level 6") { _, p -> p.levelsCleared >= 6 },
         Achievement("flawless", "flawless", "beat a level without getting hit") { _, p -> Levels.all.any { p.levelFlawless(it.id) } },
     )
 }
@@ -84,17 +128,27 @@ class Session(val game: Game, val progress: Progress) {
 
     fun levelOpen(id: Int) = game.cheats.unlockAll || id <= progress.levelsCleared
 
-    fun startEndless() { game.startEndless(); recorded = false; newBest = false }
-    fun startTutorial() { game.startTutorial(); recorded = false; newBest = false }
+    fun startEndless() { prep(); game.startEndless(); recorded = false; newBest = false }
+    fun startTutorial() { prep(); game.startTutorial(); recorded = false; newBest = false }
+    fun startDaily() { prep(); game.startDaily(today()); recorded = false; newBest = false }
+
+    /** yyyymmdd, the daily seed */
+    fun today(): Long {
+        val d = java.time.LocalDate.now()
+        return d.year * 10000L + d.monthValue * 100 + d.dayOfMonth
+    }
+
+    private fun prep() { game.difficulty = progress.difficulty; game.tierBoost = if (progress.difficulty == Difficulty.HARD) 1 else 0 }
     fun startLevel(id: Int) {
         if (!levelOpen(id)) return
-        game.startLevel(Levels.all[id]); recorded = false; newBest = false
+        prep(); game.startLevel(Levels.all[id]); recorded = false; newBest = false
     }
     fun retry() {
         when (game.kind) {
             RunKind.ENDLESS -> startEndless()
             RunKind.TUTORIAL -> startTutorial()
             RunKind.LEVEL -> startLevel(game.level?.id ?: 0)
+            RunKind.DAILY -> startDaily()
         }
     }
     fun hasNextLevel() = game.kind == RunKind.LEVEL && game.state == State.WON &&
@@ -118,11 +172,16 @@ class Session(val game: Game, val progress: Progress) {
                 progress.bestMode = maxOf(progress.bestMode, g.modeIndex.toLong() + 1)
             }
             RunKind.TUTORIAL -> if (g.state == State.WON) progress.tutorialDone = true
+            RunKind.DAILY -> {
+                progress.dailiesPlayed = progress.dailiesPlayed + 1
+                if (g.score > progress.dailyBest(g.dailySeed)) { progress.setDailyBest(g.dailySeed, g.score); newBest = true }
+            }
             RunKind.LEVEL -> {
                 val l = g.level ?: return
                 if (g.state == State.WON) {
                     if (l.id + 1 > progress.levelsCleared) progress.levelsCleared = l.id + 1
                     if (g.stats.hitsTaken == 0) progress.setLevelFlawless(l.id)
+                    progress.setLevelBeatenOn(l.id, g.difficulty)
                 }
                 if (g.score > progress.levelBest(l.id)) { progress.setLevelBest(l.id, g.score); newBest = g.state == State.WON }
             }
@@ -139,4 +198,26 @@ class Session(val game: Game, val progress: Progress) {
             }
         }
     }
+}
+
+enum class Shape { DIAMOND, CIRCLE, TRIANGLE, STAR, SQUARE }
+
+/** shard looks. [unlock] is an achievement id, null = always open. */
+class Skin(val id: Int, val name: String, val color: Int, val shape: Shape, val unlock: String?)
+
+object Skins {
+    val all = listOf(
+        Skin(0, "shard", 0xFFFFF27A.toInt(), Shape.DIAMOND, null),
+        Skin(1, "mint", 0xFF7CFFB0.toInt(), Shape.DIAMOND, "tutorial"),
+        Skin(2, "dot", 0xFF22E5FF.toInt(), Shape.CIRCLE, "perfect10"),
+        Skin(3, "dart", 0xFFFF7A2E.toInt(), Shape.TRIANGLE, "level1"),
+        Skin(4, "block", 0xFFB0A8FF.toInt(), Shape.SQUARE, "clean"),
+        Skin(5, "star", 0xFFFFC23A.toInt(), Shape.STAR, "near20"),
+        Skin(6, "blood", 0xFFFF2E4A.toInt(), Shape.TRIANGLE, "boss1"),
+        Skin(7, "royal", 0xFFFFD700.toInt(), Shape.STAR, "boss2"),
+        Skin(8, "void", 0xFFE040FF.toInt(), Shape.DIAMOND, "boss3"),
+        Skin(9, "ice", 0xFFBFF6FF.toInt(), Shape.SQUARE, "thaw10"),
+        Skin(10, "daily", 0xFF4AF2C8.toInt(), Shape.CIRCLE, "daily5"),
+        Skin(11, "hardcore", 0xFFFFFFFF.toInt(), Shape.STAR, "hard"),
+    )
 }
