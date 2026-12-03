@@ -2,5 +2,8 @@
   "rewrites": [
     { "source": "/s/:id", "destination": "/api/share?id=:id" },
     { "source": "/gemini/:path*", "destination": "/api/gemini?path=:path*" }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ]
 }
