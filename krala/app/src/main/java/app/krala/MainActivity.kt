@@ -77,7 +77,50 @@ class MainActivity : AppCompatActivity() {
             }
             KralaTheme(mode = s.themeMode, dynamic = s.dynamicColor, haptics = s.haptics) {
                 if (locked && s.biometricLock) LockScreen(onUnlock = ::authenticate)
-                else KralaNav(router, attachments::file)
+                else {
+                    var loaded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<AppSettings?>(null) }
+                    LaunchedEffect(Unit) { loaded = settings.current() }
+                    val first = loaded ?: return@KralaTheme
+                    var onboarding by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!first.onboarded) }
+                    KralaNav(router, attachments::file, showOnboarding = onboarding, onOnboarded = {
+                        onboarding = false
+                        lifecycleScope.launch { settings.setOnboarded(); settings.setSeenVersion(BuildConfig.VERSION_CODE) }
+                    })
+                    // after an update: what's new, once
+                    var whatsNew by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(first.onboarded && first.seenVersion < BuildConfig.VERSION_CODE) }
+                    if (whatsNew && !onboarding) androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { whatsNew = false; lifecycleScope.launch { settings.setSeenVersion(BuildConfig.VERSION_CODE) } },
+                        title = { androidx.compose.material3.Text(getString(R.string.whats_new) + " · " + BuildConfig.VERSION_NAME) },
+                        text = { androidx.compose.material3.Text(app.krala.ui.about.WhatsNew.items.joinToString("\n\n") { "• $it" }) },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = { whatsNew = false; lifecycleScope.launch { settings.setSeenVersion(BuildConfig.VERSION_CODE) } }) {
+                                androidx.compose.material3.Text(getString(R.string.nice))
+                            }
+                        },
+                    )
+                    // the app crashed last time: offer to send the report
+                    var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CrashLog.pending(this@MainActivity)) }
+                    crash?.let { report ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { CrashLog.clear(this@MainActivity); crash = null },
+                            title = { androidx.compose.material3.Text(getString(R.string.crash_title)) },
+                            text = { androidx.compose.material3.Text(getString(R.string.crash_body)) },
+                            confirmButton = {
+                                androidx.compose.material3.TextButton(onClick = {
+                                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "krala crash report"); putExtra(Intent.EXTRA_TEXT, report)
+                                    }, null))
+                                    CrashLog.clear(this@MainActivity); crash = null
+                                }) { androidx.compose.material3.Text(getString(R.string.crash_send)) }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { CrashLog.clear(this@MainActivity); crash = null }) {
+                                    androidx.compose.material3.Text(getString(R.string.cancel))
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }

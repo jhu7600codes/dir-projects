@@ -38,12 +38,22 @@ import java.io.File
 @Serializable data class TalkRoute(val chatId: String? = null)
 @Serializable object VoiceRoute
 @Serializable object PluginsRoute
+@Serializable data class KralaKeyRoute(val receive: Boolean = false)
+@Serializable object AboutRoute
 
 private const val DURATION = 320
 
 @Composable
-fun KralaNav(router: IntentRouter, attachmentFile: (String) -> File) {
+fun KralaNav(router: IntentRouter, attachmentFile: (String) -> File, showOnboarding: Boolean = false, onOnboarded: () -> Unit = {}) {
     val nav = rememberNavController()
+    if (showOnboarding) {
+        app.krala.ui.about.Onboarding(
+            onDone = onOnboarded,
+            onImportKey = { onOnboarded(); nav.navigate(KralaKeyRoute(receive = true)) },
+            onProviders = { onOnboarded(); nav.navigate(ProvidersRoute) },
+        )
+        return
+    }
     fun back() { nav.popBackStack() }
     fun openChat(id: String) {
         router.post(Incoming.OpenChat(id))
@@ -85,8 +95,12 @@ fun KralaNav(router: IntentRouter, attachmentFile: (String) -> File) {
                 onAccount = { nav.navigate(AccountRoute) },
                 onVoice = { nav.navigate(VoiceRoute) },
                 onPlugins = { nav.navigate(PluginsRoute) },
+                onKralaKey = { nav.navigate(KralaKeyRoute()) },
+                onAbout = { nav.navigate(AboutRoute) },
             )
         }
+        composable<KralaKeyRoute> { e -> app.krala.ui.transfer.KralaKeyScreen(hiltViewModel(), ::back, e.toRoute<KralaKeyRoute>().receive) }
+        composable<AboutRoute> { app.krala.ui.about.AboutScreen(::back) }
         composable<PluginsRoute> { app.krala.ui.plugins.PluginsScreen(hiltViewModel(), ::back) }
         composable<VoiceRoute> { app.krala.ui.voice.VoiceScreen(hiltViewModel(), ::back, onProviders = { nav.navigate(ProvidersRoute) }) }
         composable<PersonalityRoute> { PersonalityScreen(hiltViewModel(), ::back) }

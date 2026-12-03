@@ -70,6 +70,9 @@ data class AppSettings(
     val thiefJokes: String = "rare",
     /** the krala vercel site: share pages and the backup gemini proxy */
     val kralaSite: String = "",
+    val onboarded: Boolean = false,
+    /** last version whose "what's new" was shown */
+    val seenVersion: Int = 0,
 ) {
     val effectiveSystemPrompt: String get() = withJokes(systemPrompt ?: Personality.DEFAULT_SYSTEM_PROMPT)
 
@@ -143,6 +146,8 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
         val askedNotify = booleanPreferencesKey("asked_notify")
         val thiefJokes = stringPreferencesKey("thief_jokes")
         val kralaSite = stringPreferencesKey("krala_site")
+        val onboarded = booleanPreferencesKey("onboarded")
+        val seenVersion = androidx.datastore.preferences.core.intPreferencesKey("seen_version")
     }
 
     val settings: Flow<AppSettings> = context.store.data
@@ -189,6 +194,8 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
                 randomMessages = p[K.randomMessages] ?: "rare",
                 thiefJokes = p[K.thiefJokes] ?: "rare",
                 kralaSite = p[K.kralaSite] ?: "",
+                onboarded = p[K.onboarded] ?: false,
+                seenVersion = p[K.seenVersion] ?: 0,
             )
         }
 
@@ -246,6 +253,8 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
     suspend fun setTtsEngine(v: String?) = context.store.edit { it.setOrRemove(K.ttsEngine, v); it.remove(K.ttsVoiceEn); it.remove(K.ttsVoiceRu) }
     suspend fun setTtsVoice(russian: Boolean, name: String?) = context.store.edit { it.setOrRemove(if (russian) K.ttsVoiceRu else K.ttsVoiceEn, name) }
     suspend fun setVoiceTuning(rate: Float, pitch: Float) = context.store.edit { it[K.voiceRate] = rate; it[K.voicePitch] = pitch }
+    suspend fun setOnboarded() = context.store.edit { it[K.onboarded] = true }
+    suspend fun setSeenVersion(v: Int) = context.store.edit { it[K.seenVersion] = v }
     suspend fun setKralaSite(v: String) = editSynced { it[K.kralaSite] = v.trim().trimEnd('/') }
     suspend fun setThiefJokes(v: String) = editSynced { it[K.thiefJokes] = v }
     suspend fun setNotifyReplies(v: Boolean) = context.store.edit { it[K.notifyReplies] = v }

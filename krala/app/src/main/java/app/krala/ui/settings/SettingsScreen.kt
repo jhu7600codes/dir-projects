@@ -52,6 +52,8 @@ fun SettingsScreen(
     onAccount: () -> Unit,
     onVoice: () -> Unit = {},
     onPlugins: () -> Unit = {},
+    onKralaKey: () -> Unit = {},
+    onAbout: () -> Unit = {},
 ) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val providers by vm.providers.collectAsStateWithLifecycle()
@@ -227,6 +229,7 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.data)) }
             item {
                 SettingsCard {
+                    SettingRow(stringResource(R.string.krala_key), stringResource(R.string.krala_key_hint), Icons.Rounded.Key, onClick = onKralaKey)
                     SettingRow(stringResource(R.string.backup), stringResource(R.string.backup_hint), Icons.Rounded.Backup, onClick = { backup.launch("krala-backup-${LocalDate.now()}.json") })
                     SettingRow(stringResource(R.string.restore), stringResource(R.string.restore_hint), Icons.Rounded.Restore, onClick = { restore.launch(arrayOf("application/json", "*/*")) })
                     SettingRow(stringResource(R.string.delete_all_chats), null, Icons.Rounded.DeleteSweep, onClick = { confirmDeleteAll = true })
@@ -236,7 +239,7 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.about)) }
             item {
                 SettingsCard {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.clickableWithHaptic(onAbout).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         BreathingLogo(44.dp)
                         Column(Modifier.padding(start = 14.dp)) {
                             Text("krala " + BuildConfig.VERSION_NAME, style = MaterialTheme.typography.titleMedium)
