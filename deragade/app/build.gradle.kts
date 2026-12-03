@@ -11,8 +11,8 @@ android {
         applicationId = "com.deragade.game"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.4.0"
+        versionCode = 6
+        versionName = "0.5.0"
     }
 
     buildTypes {
@@ -32,6 +32,6 @@ android {
 }
 
 dependencies {
-    // no runtime deps on purpose: plain framework canvas + AudioTrack.
-    testImplementation("junit:junit:4.13.2")
+    // the whole game lives in :core. this module is just canvas, AudioTrack, touch and prefs.
+    implementation(project(":core"))
 }

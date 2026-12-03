@@ -6,6 +6,24 @@ interface Store {
     fun putLong(k: String, v: Long)
     fun getBool(k: String, def: Boolean): Boolean
     fun putBool(k: String, v: Boolean)
+    fun getString(k: String, def: String): String
+    fun putString(k: String, v: String)
+}
+
+/** plain text files in the game's own folder (custom levels). names are simple ids. */
+interface Files {
+    fun list(dir: String): List<String>
+    fun read(dir: String, name: String): String?
+    fun write(dir: String, name: String, text: String)
+    fun delete(dir: String, name: String)
+}
+
+class MemFiles : Files {
+    private val m = HashMap<String, String>()
+    override fun list(dir: String) = m.keys.filter { it.startsWith("$dir/") }.map { it.removePrefix("$dir/") }.sorted()
+    override fun read(dir: String, name: String) = m["$dir/$name"]
+    override fun write(dir: String, name: String, text: String) { m["$dir/$name"] = text }
+    override fun delete(dir: String, name: String) { m.remove("$dir/$name") }
 }
 
 class MemStore : Store {
@@ -14,9 +32,12 @@ class MemStore : Store {
     override fun putLong(k: String, v: Long) { m[k] = v }
     override fun getBool(k: String, def: Boolean) = m[k] as? Boolean ?: def
     override fun putBool(k: String, v: Boolean) { m[k] = v }
+    override fun getString(k: String, def: String) = m[k] as? String ?: def
+    override fun putString(k: String, v: String) { m[k] = v }
 }
 
 class Progress(private val s: Store) {
+    val store: Store get() = s
     var difficulty: Difficulty
         get() = Difficulty.entries.getOrElse(s.getLong("difficulty", 1).toInt()) { Difficulty.NORMAL }
         set(v) = s.putLong("difficulty", v.ordinal.toLong())
@@ -116,7 +137,14 @@ object Achievements {
 }
 
 /** glue between a run, saved progress, cheats and achievement popups. */
-class Session(val game: Game, val progress: Progress) {
+class Session(val game: Game, val progress: Progress, files: Files = MemFiles()) {
+    /** your own levels from the creator, saved as json files */
+    val levels = com.deragade.game.editor.LocalLevels(files)
+    /** what a custom run was started from, to verify the saved level when you beat it */
+    private var playing: com.deragade.game.editor.CustomLevel? = null
+    /** set when a custom run ended in a win that verified the level */
+    var justVerified = false
+        private set
     class Toast(val title: String, val body: String) { var t = 0.0 }
 
     val toasts = ArrayDeque<Toast>()
@@ -130,6 +158,14 @@ class Session(val game: Game, val progress: Progress) {
 
     fun startEndless() { prep(); game.startEndless(); recorded = false; newBest = false }
     fun startTutorial() { prep(); game.startTutorial(); recorded = false; newBest = false }
+    fun startCustom(l: com.deragade.game.editor.CustomLevel, from: Double = 0.0, practice: Boolean = false) {
+        prep()
+        playing = l
+        justVerified = false
+        game.startCustom(l, from, practice)
+        recorded = false; newBest = false
+    }
+
     fun startDaily() { prep(); game.startDaily(today()); recorded = false; newBest = false }
 
     /** yyyymmdd, the daily seed */
@@ -149,6 +185,7 @@ class Session(val game: Game, val progress: Progress) {
             RunKind.TUTORIAL -> startTutorial()
             RunKind.LEVEL -> startLevel(game.level?.id ?: 0)
             RunKind.DAILY -> startDaily()
+            RunKind.CUSTOM -> playing?.let { startCustom(it, game.customFrom, game.practice) }
         }
     }
     fun hasNextLevel() = game.kind == RunKind.LEVEL && game.state == State.WON &&
@@ -172,6 +209,19 @@ class Session(val game: Game, val progress: Progress) {
                 progress.bestMode = maxOf(progress.bestMode, g.modeIndex.toLong() + 1)
             }
             RunKind.TUTORIAL -> if (g.state == State.WON) progress.tutorialDone = true
+            RunKind.CUSTOM -> {
+                // beat it from the start, no practice, no cheats: it's verified and can go online
+                val l = playing
+                if (g.state == State.WON && !g.practice && l != null && l.onlineId.isEmpty()) {
+                    val saved = levels.load(l.id)
+                    if (saved != null && !saved.verified && levels.sameContent(saved, l)) {
+                        saved.verified = true
+                        levels.save(saved)
+                        l.verified = true
+                        justVerified = true
+                    }
+                }
+            }
             RunKind.DAILY -> {
                 progress.dailiesPlayed = progress.dailiesPlayed + 1
                 if (g.score > progress.dailyBest(g.dailySeed)) { progress.setDailyBest(g.dailySeed, g.score); newBest = true }

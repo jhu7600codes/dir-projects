@@ -1,6 +1,6 @@
 # deragade
 
-a fast android game: beat-synced hazards from every direction, tag-style obstacle modes that rotate every 16 bars, bosses, and music that's synthesized live.
+a fast android + linux game: beat-synced hazards from every direction, tag-style obstacle modes that rotate every 16 bars, bosses, and music that's synthesized live.
 
 ## controls
 - **move**: drag anywhere. trackpad style by default, or "follow finger" in settings
@@ -20,6 +20,27 @@ a fast android game: beat-synced hazards from every direction, tag-style obstacl
 - **sniper**: laser sights lock where you stand and fire 2 beats later
 - **chaos**: two modes at once at reduced intensity. pairs that were unfair in playtesting are banned
 
+## level creator
+build your own levels, geometry dash style but for dodging:
+- place attacks on a beat timeline: beams, bands, lasers, slashes, blocks from any side, bars, rings, spokes, homing orbs, charges, pickups, screen shake and flashes
+- drop in a whole premade mode (slasher, crown, …) for a number of bars
+- pick bpm, music, color, background and length
+- live arena preview at the cursor, undo/redo, copy/paste bars, play from the cursor
+- "check" finds spots where there's nowhere safe to stand
+- beat your level once from the start to verify it, then upload it
+
+## online levels
+browse recent / popular levels, search, play, like, delete your own uploads. no account, just a creator name. levels are stored in their own `deragade` schema on supabase and the app can only reach them through a few `deragade_*` functions.
+
+## linux
+```
+sudo apt install ./deragade_0.5.0_all.deb   # adds deragade to the app menu
+# or, with any java 17+:
+java -jar deragade.jar
+```
+mouse steers (just move it), click / space / shift dashes, wasd or arrows also move, esc pauses, f11 fullscreen. in the editor: arrows scrub, ctrl+z/y undo/redo, ctrl+c/v copy/paste a bar, delete removes, space previews, p plays from the cursor.
+saves live in `~/.local/share/deragade/`.
+
 ## ways to play
 - **levels**: 12 hand-built levels, every 4th is a boss (the butcher, swarm queen, deragade)
 - **endless**: random modes forever, bpm keeps climbing
@@ -37,8 +58,17 @@ a fast android game: beat-synced hazards from every direction, tag-style obstacl
 ## playtesting
 `./gradlew testDebugUnitTest` runs a bot that plays like a human who never dashes (capped finger speed, reaction delay). it plays every mode, every allowed chaos pair and every level and checks survival rates, plus a fairness check that fails if there's ever a moment with no safe spot anywhere on screen.
 
+## project layout
+- `core/`: the whole game in plain kotlin (logic, drawing through a tiny `Gfx` api, the synth, editor, online client) + tests
+- `app/`: android shell (canvas, AudioTrack, touch)
+- `desktop/`: linux shell (java2d window, javax.sound, mouse/keyboard), jar + deb packaging
+
 ## build
 ```
-./gradlew assembleDebug
+./gradlew :core:test :app:assembleDebug :desktop:packageDeb
+./gradlew :desktop:run          # play on the desktop from source
+java -jar desktop/build/dist/deragade.jar --shots out/   # render screenshots headless
 ```
-apk ends up in `app/build/outputs/apk/debug/`. ci builds it too. the latest build is also kept at `dist/deragade.apk`.
+ci builds all of it. latest builds are kept in `dist/`.
+
+the ui font is chakra petch (sil open font license, `desktop/src/main/resources/fonts/OFL.txt`).

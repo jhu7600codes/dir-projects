@@ -1,4 +1,4 @@
-name: deragade debug apk
+name: deragade builds
 
 on:
   push:
@@ -26,17 +26,27 @@ jobs:
           java-version: "17"
 
       # ubuntu runners ship the android sdk (ANDROID_HOME), and agp fetches the platform it needs.
-      # android-actions/setup-android@v3 broke: it asks sdkmanager for the removed "tools" package.
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: tests (game logic, editor, playtest bot)
+        run: ./gradlew --no-daemon :core:test
 
-      - name: build debug apk
-        run: ./gradlew --no-daemon assembleDebug
+      - name: android apk
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: linux jar + deb
+        run: ./gradlew --no-daemon :desktop:packageDeb
 
       - uses: actions/upload-artifact@v4
         with:
-          name: deragade-debug
+          name: deragade-android
           path: deragade/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deragade-linux
+          path: |
+            deragade/desktop/build/dist/deragade.jar
+            deragade/desktop/build/dist/deragade_*_all.deb
           if-no-files-found: error

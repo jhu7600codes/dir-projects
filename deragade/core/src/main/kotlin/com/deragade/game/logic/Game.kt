@@ -23,7 +23,7 @@ enum class Fx { DASH, PERFECT, HIT, SLASH, DEATH, FREEZE, THAW, PICKUP, KILL, MO
 fun interface FxSink { fun fx(e: Fx) }
 
 enum class State { MENU, COUNTDOWN, PLAY, DEAD, WON }
-enum class RunKind { ENDLESS, LEVEL, TUTORIAL, DAILY }
+enum class RunKind { ENDLESS, LEVEL, TUTORIAL, DAILY, CUSTOM }
 
 /** anything switched on here turns progression off for the run. */
 class Cheats {
@@ -117,6 +117,16 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     var slowUntil = -1.0
     var shake = 0.0
     var hurtT = 0.0           // red flash on the shard after a hit
+    var flashT = 0.0          // full-screen flash (custom level events)
+    var flashColor = 0xFFFFFFFF.toInt()
+    /** custom level being played, with its look */
+    var custom: com.deragade.game.editor.CustomLevel? = null
+        private set
+    /** practice runs (from the editor cursor) can't verify a level */
+    var practice = false
+        private set
+    var customFrom = 0.0
+        private set
     var lastJudge = ""
     var judgeT = 0.0
     var deadT = 0.0
@@ -147,13 +157,13 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     val inRun get() = state == State.COUNTDOWN || state == State.PLAY
     val playerLane get() = laneOf(player.x)
     val totalModes get() = when (kind) {
-        RunKind.LEVEL -> level?.segments?.size ?: 1
+        RunKind.LEVEL, RunKind.CUSTOM -> level?.segments?.size ?: 1
         else -> 0
     }
     /** 0..1 through the level, for the progress bar */
     val levelProgress: Double get() {
         val l = level ?: return 0.0
-        if (kind != RunKind.LEVEL) return 0.0
+        if (kind != RunKind.LEVEL && kind != RunKind.CUSTOM) return 0.0
         val total = l.segments.sumOf { it.bars * 4 }.toDouble()
         val done = l.segments.take(modeIndex).sumOf { it.bars * 4 } + modeBeat.coerceIn(0.0, modeLen.toDouble())
         return (done / total).coerceIn(0.0, 1.0)
@@ -246,6 +256,21 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     fun startEndless() = startRun(RunKind.ENDLESS, null, System.nanoTime())
     fun startLevel(l: LevelDef) = startRun(RunKind.LEVEL, l, l.seed)
     fun startTutorial() = startRun(RunKind.TUTORIAL, null, 1L)
+
+    /** play a level from the creator. [from] > 0 or [practice] = editor test run, never verifies */
+    fun startCustom(lvl: com.deragade.game.editor.CustomLevel, from: Double = 0.0, practice: Boolean = false) {
+        val snap = lvl.copy()
+        val remaining = ((snap.beats - from) / 4.0).let { kotlin.math.ceil(it).toInt() }.coerceAtLeast(1)
+        val def = LevelDef(-1, snap.name, "", snap.bpm, 0.0, snap.id.hashCode().toLong(),
+            listOf(Segment(1 + remaining) { com.deragade.game.editor.CustomMode(snap, from) }))
+        custom = snap
+        this.practice = practice || from > 0
+        customFrom = from
+        startRun(RunKind.CUSTOM, def, def.seed)
+        custom = snap
+        this.practice = practice || from > 0
+        customFrom = from
+    }
     fun startDaily(seed: Long) {
         dailySeed = seed
         startRun(RunKind.DAILY, null, seed)
@@ -262,7 +287,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         infected.fill(0)
         slasher = null; crown = false; jugWarnLane = -1; jugWarnBand = -1.0
         dark = false; mirrorDrag = false; flipY = false
-        bombHolder = -2; hint = ""; boss = null; chaosFactor = 1.0
+        bombHolder = -2; hint = ""; boss = null; chaosFactor = 1.0; flashT = 0.0
     }
 
     private fun startRun(k: RunKind, l: LevelDef?, seed: Long) {
@@ -272,6 +297,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         rng = Random(seed)
         stats = Stats()
         modifier = Modifier.NONE
+        if (k != RunKind.CUSTOM) { custom = null; practice = false; customFrom = 0.0 }
         player.x = 0.5; player.y = aspect * 0.8
         player.dashAnim = 1.0
         dirX = 0.0; dirY = -1.0
@@ -304,19 +330,21 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         RunKind.ENDLESS -> (START_BPM + BPM_STEP * index) * difficulty.bpmMul
         RunKind.DAILY -> (START_BPM + BPM_STEP * index) * difficulty.bpmMul + (if (modifier == Modifier.FAST) 20.0 else 0.0)
         RunKind.LEVEL -> ((level?.bpm ?: START_BPM) + (level?.bpmStep ?: 0.0) * index) * difficulty.bpmMul
+        // custom levels play at exactly the bpm the creator picked
+        RunKind.CUSTOM -> level?.bpm ?: START_BPM
         RunKind.TUTORIAL -> 112.0
     }
 
     private fun lenFor(index: Int): Int = when (kind) {
         RunKind.ENDLESS, RunKind.DAILY -> MODE_BEATS
-        RunKind.LEVEL -> (level?.segments?.getOrNull(index)?.bars ?: 16) * 4
+        RunKind.LEVEL, RunKind.CUSTOM -> (level?.segments?.getOrNull(index)?.bars ?: 16) * 4
         RunKind.TUTORIAL -> 1_000_000
     }
 
     private fun nextMode(): Mode {
         when (kind) {
             RunKind.TUTORIAL -> return TutorialMode()
-            RunKind.LEVEL -> return level!!.segments[modeIndex].make()
+            RunKind.LEVEL, RunKind.CUSTOM -> return level!!.segments[modeIndex].make()
             RunKind.ENDLESS, RunKind.DAILY -> {}
         }
         if (modeIndex % 5 == 4) return ChaosRules.pick(rng)
@@ -543,6 +571,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         shake = (shake - dt * 40).coerceAtLeast(0.0)
         judgeT = (judgeT - dt).coerceAtLeast(0.0)
         hurtT = (hurtT - dt).coerceAtLeast(0.0)
+        flashT = (flashT - dt).coerceAtLeast(0.0)
         nearT = (nearT - dt).coerceAtLeast(0.0)
         if (state == State.DEAD || state == State.WON) { deadT += dt; return }
         if (state == State.MENU || paused) return
@@ -617,7 +646,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
 
     private fun onWholeBeat(b: Int) {
         val mb = b - modeStart.toInt()
-        val isLast = kind == RunKind.LEVEL && modeIndex >= totalModes - 1
+        val isLast = (kind == RunKind.LEVEL || kind == RunKind.CUSTOM) && modeIndex >= totalModes - 1
         // queue the next tempo a bar before the switch so the synth is ready
         if (mb == modeLen - 4 && !isLast) {
             clock.setTempo(tempo(bpmFor(modeIndex + 1)), modeStart + modeLen)

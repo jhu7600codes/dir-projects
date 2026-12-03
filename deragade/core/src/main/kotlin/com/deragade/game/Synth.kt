@@ -1,8 +1,5 @@
 package com.deragade.game
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import com.deragade.game.logic.BeatClock
 import com.deragade.game.logic.Fx
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -23,10 +20,23 @@ import kotlin.random.Random
  * every mode has its own style (drums, bass, chords, lead, groove). a style plays as a
  * song: intro, main groove, drop with lead and sidechain pump, and a short break every 16 bars.
  */
-class Synth : BeatClock {
-    private val sr = 44100
+/** where the synth's samples go: AudioTrack on android, javax.sound on linux. mono 16-bit. */
+interface AudioOut {
+    val sampleRate: Int
+    /** blocks until the samples are queued. returns < 0 on a dead device */
+    fun write(buf: ShortArray, n: Int): Int
+    /** frames the speaker has actually played */
+    fun playedFrames(): Long
+    val playing: Boolean
+    fun start()
+    fun pause()
+    fun resume()
+    fun release()
+}
+
+class Synth(private val out: AudioOut) : BeatClock {
+    private val sr = out.sampleRate
     private val chunk = 256
-    private val track: AudioTrack
     private val thread: Thread
     @Volatile private var running = true
 
@@ -59,10 +69,10 @@ class Synth : BeatClock {
 
     override val beat: Double
         get() {
-            val head = track.playbackHeadPosition.toLong() and 0xffffffffL
+            val head = out.playedFrames()
             val now = System.nanoTime()
             if (head != lastHead) { lastHead = head; lastHeadNs = now }
-            val extra = if (track.playState == AudioTrack.PLAYSTATE_PLAYING)
+            val extra = if (out.playing)
                 min((now - lastHeadNs) * sr / 1e9, sr * 0.04) else 0.0
             val f = head + extra
             synchronized(lock) {
@@ -74,7 +84,7 @@ class Synth : BeatClock {
 
     override val bpm: Double
         get() {
-            val f = track.playbackHeadPosition.toLong() and 0xffffffffL
+            val f = out.playedFrames()
             synchronized(lock) {
                 var s = segs[0]
                 for (x in segs) if (x.frame <= f) s = x else break
@@ -98,14 +108,14 @@ class Synth : BeatClock {
 
     fun sfx(e: Fx) { sfxQ += e }
 
-    fun pause() { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause() }
-    fun resume() { if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play() }
+    fun pause() { if (out.playing) out.pause() }
+    fun resume() { if (!out.playing) out.resume() }
 
     fun release() {
         running = false
-        try { track.pause(); track.flush() } catch (_: Exception) {}
+        try { out.pause() } catch (_: Exception) {}
         thread.join(500)
-        track.release()
+        out.release()
     }
 
     // ------------------------------------------------------------ styles
@@ -404,7 +414,7 @@ class Synth : BeatClock {
                 written++
             }
             voices.removeAll { it.t >= it.len }
-            val r = track.write(buf, 0, chunk)
+            val r = out.write(buf, chunk)
             if (r < 0) break
         }
     }
@@ -429,22 +439,9 @@ class Synth : BeatClock {
     // must stay last: kotlin runs initializers top to bottom, and the audio thread
     // started here touches every field above.
     init {
-        val min = AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_GAME)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-            .setAudioFormat(AudioFormat.Builder()
-                .setSampleRate(sr)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(maxOf(min, chunk * 2 * 4))
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            .build()
         segs += Seg(0, 0.0, writeBpm, false)
         applyStyle("menu", 0)
-        thread = Thread(::run, "deragade-synth").apply { priority = Thread.MAX_PRIORITY; start() }
-        track.play()
+        thread = Thread(::run, "deragade-synth").apply { priority = Thread.MAX_PRIORITY; isDaemon = true; start() }
+        out.start()
     }
 }

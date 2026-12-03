@@ -1,20 +1,19 @@
 package com.deragade.game
 
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
-import android.graphics.RectF
-import android.graphics.Shader
-import android.graphics.Typeface
+import com.deragade.game.gfx.Align
+import com.deragade.game.gfx.Color
+import com.deragade.game.gfx.Font
+import com.deragade.game.gfx.Gfx
+import com.deragade.game.gfx.Paint
+import com.deragade.game.gfx.Path
+import com.deragade.game.gfx.RectF
 import com.deragade.game.logic.Band
 import com.deragade.game.logic.Beam
 import com.deragade.game.logic.Blast
 import com.deragade.game.logic.Box
 import com.deragade.game.logic.Game
+import com.deragade.game.logic.Hazard
+import com.deragade.game.logic.Pickup
 import com.deragade.game.logic.Kind
 import com.deragade.game.logic.LANES
 import com.deragade.game.logic.LANE_W
@@ -53,14 +52,13 @@ class Renderer(private val g: Game) {
     private val orange = Color.rgb(255, 159, 28)
     private val laserCol = Color.rgb(255, 74, 216)
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        textAlign = Paint.Align.CENTER
+    private val fill = Paint()
+    private val glow = Paint().apply { additive = true }
+    private val stroke = Paint(Paint.Style.STROKE)
+    private val text = Paint().apply {
+        font = Font.BODY
+        textAlign = Align.CENTER
     }
-    private val darkPaint = Paint()
     private val rect = RectF()
     private val path = Path()
     private val rnd = Random(1)
@@ -87,12 +85,12 @@ class Renderer(private val g: Game) {
 
     fun alpha(c: Int, a: Float) = Color.argb((a.coerceIn(0f, 1f) * 255).toInt(), Color.red(c), Color.green(c), Color.blue(c))
 
-    fun draw(c: Canvas, dt: Double, showGame: Boolean) {
-        c.drawColor(bg)
+    fun draw(c: Gfx, dt: Double, showGame: Boolean, idleShard: Boolean = true) {
+        c.clear(bg)
         val beat = g.beat
         val frac = (beat - floor(beat)).toFloat()
         val pulse = (1 - frac).let { it * it }
-        val accent = g.mode?.color ?: cyan
+        val accent = g.custom?.accent ?: g.mode?.color ?: cyan
         val inGame = showGame && g.state != State.MENU
 
         if (g.modeSwaps != lastSwaps) { lastSwaps = g.modeSwaps; wipeT = 1f }
@@ -118,11 +116,14 @@ class Renderer(private val g: Game) {
             }
             if (g.state != State.DEAD) drawPlayer(c, beat)
         } else if (!showGame) {
-            drawMenuIdle(c, beat, pulse)
+            drawMenuIdle(c, beat, pulse, idleShard)
         }
         drawParts(c, dt)
         c.restore()
 
+        if (inGame && g.flashT > 0) {
+            fill.color = alpha(g.flashColor, (g.flashT * 1.4).toFloat().coerceAtMost(0.6f)); c.drawRect(0f, 0f, w, h, fill)
+        }
         if (inGame && g.hurtT > 0) {
             stroke.color = alpha(pink, (g.hurtT * 0.9).toFloat()); stroke.strokeWidth = s * 0.05f
             c.drawRect(0f, 0f, w, h, stroke)
@@ -139,8 +140,8 @@ class Renderer(private val g: Game) {
 
     // ------------------------------------------------------------ background
 
-    private fun drawBackground(c: Canvas, beat: Double, pulse: Float, accent: Int, dt: Double) {
-        val style = when (g.mode?.musicStyle) {
+    private fun drawBackground(c: Gfx, beat: Double, pulse: Float, accent: Int, dt: Double, force: Int? = null) {
+        val style = force ?: g.custom?.background ?: when (g.mode?.musicStyle) {
             "slasher", "juggernaut", "boss" -> 1      // rushing streaks
             "crown", "hot potato" -> 2                 // rings from center
             "freeze", "blackout", "tutorial" -> 3     // starfield
@@ -198,7 +199,7 @@ class Renderer(private val g: Game) {
         }
     }
 
-    private fun drawMenuIdle(c: Canvas, beat: Double, pulse: Float) {
+    private fun drawMenuIdle(c: Gfx, beat: Double, pulse: Float, shard: Boolean) {
         // a few soft blocks drift down behind the menu, the shard bobs at the bottom
         val t = beat.toFloat()
         for (i in 0 until 6) {
@@ -208,6 +209,7 @@ class Renderer(private val g: Game) {
             fill.color = alpha(pink, 0.08f)
             c.drawRect(st[0] * w - size, y - size, st[0] * w + size, y + size, fill)
         }
+        if (!shard) return
         val r = s * 0.035f
         val x = w / 2 + sin(t * PI.toFloat() / 4) * s * 0.05f
         val y = h * 0.9f + sin(t * PI.toFloat()) * s * 0.01f
@@ -217,7 +219,7 @@ class Renderer(private val g: Game) {
 
     // ------------------------------------------------------------ arena
 
-    private fun drawLanes(c: Canvas, beat: Double, pulse: Float, accent: Int) {
+    private fun drawLanes(c: Gfx, beat: Double, pulse: Float, accent: Int) {
         val laneW = (LANE_W * s).toFloat()
         for (l in 0 until LANES) {
             val x0 = l * laneW
@@ -225,36 +227,25 @@ class Renderer(private val g: Game) {
                 2 -> { fill.color = alpha(green, 0.16f + pulse * 0.08f); c.drawRect(x0, 0f, x0 + laneW, h, fill) }
                 1 -> { fill.color = alpha(green, if ((beat * 4).toInt() % 2 == 0) 0.14f else 0.03f); c.drawRect(x0, 0f, x0 + laneW, h, fill) }
             }
-            if (g.jugWarnLane >= 0 && (l == g.jugWarnLane || l == g.jugWarnLane + 1)) {
-                fill.color = alpha(orange, if ((beat * 6).toInt() % 2 == 0) 0.22f else 0.06f)
-                c.drawRect(x0, 0f, x0 + laneW, h, fill)
-            }
-        }
-        if (g.jugWarnBand >= 0) {
-            fill.color = alpha(orange, if ((beat * 6).toInt() % 2 == 0) 0.22f else 0.06f)
-            c.drawRect(0f, Y(g.jugWarnBand), w, Y(g.jugWarnBand + 0.3), fill)
         }
         stroke.strokeWidth = 2f
         stroke.color = alpha(accent, 0.08f + pulse * 0.1f)
         for (l in 1 until LANES) c.drawLine(l * laneW, 0f, l * laneW, h, stroke)
     }
 
-    private fun drawDark(c: Canvas, pulse: Float) {
+    private fun drawDark(c: Gfx, pulse: Float) {
         // pitch black except a small light around you, and the whole arena flashes on each beat
         val a = (0.95f - pulse * 0.75f).coerceIn(0f, 1f)
         val p = g.player
-        val dark = Color.argb((a * 255).toInt(), 0, 0, 0)
-        darkPaint.shader = RadialGradient(X(p.x), Y(p.y), s * 0.24f,
-            intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, dark), floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, w, h, darkPaint)
+        c.darkness(X(p.x), Y(p.y), s * 0.24f, a)
     }
 
     /**
      * [afterDark]: second pass over a blackout. the big telegraphed stuff (beams, bands, lasers,
      * blasts, spokes, rings) is drawn fully so it's always readable, small debris only as faint outlines.
      */
-    private fun drawHazards(c: Canvas, beat: Double, afterDark: Boolean) {
-        for (hz in g.hazards) when (hz) {
+    private fun drawHazards(c: Gfx, beat: Double, afterDark: Boolean, list: List<Hazard> = g.hazards) {
+        for (hz in list) when (hz) {
             is Beam -> {
                 val x0 = X(hz.lane * LANE_W)
                 val x1 = X((hz.lane + 1) * LANE_W)
@@ -302,9 +293,9 @@ class Renderer(private val g: Game) {
                     val gapDeg = Math.toDegrees(hz.gapWidth).toFloat()
                     val start = Math.toDegrees(hz.gapAngle).toFloat() + gapDeg / 2
                     stroke.color = alpha(pink, 0.3f); stroke.strokeWidth = (hz.thick * s).toFloat() * 2f
-                    c.drawArc(rect, start, 360f - gapDeg, false, stroke)
+                    c.drawArc(rect, start, 360f - gapDeg, stroke)
                     stroke.color = pink; stroke.strokeWidth = (hz.thick * s).toFloat()
-                    c.drawArc(rect, start, 360f - gapDeg, false, stroke)
+                    c.drawArc(rect, start, 360f - gapDeg, stroke)
                 }
             }
             is Spokes -> {
@@ -326,6 +317,13 @@ class Renderer(private val g: Game) {
                 }
             }
             is Box -> {
+                if (hz.kind == Kind.RAM && beat < hz.spawn) {
+                    // a charge that hasn't started yet: flash the stripe it's about to run down
+                    fill.color = alpha(orange, if ((beat * 6).toInt() % 2 == 0) 0.24f else 0.07f)
+                    if (hz.vy != 0.0) c.drawRect(X(hz.x0), 0f, X(hz.x0 + hz.w), h, fill)
+                    else c.drawRect(0f, Y(hz.y0), w, Y(hz.y0 + hz.h), fill)
+                    continue
+                }
                 val y = hz.y(beat); val bx = hz.x(beat)
                 rect.set(X(bx), Y(y), X(bx + hz.w), Y(y + hz.h))
                 if (afterDark) {
@@ -341,10 +339,19 @@ class Renderer(private val g: Game) {
                     glow.color = alpha(pink, 0.18f)
                     c.drawRect(rect.left - 6, rect.top - 6, rect.right + 6, rect.bottom + 6, glow)
                     fill.color = pink; c.drawRect(rect, fill)
-                    // inner core so blocks read as solid, not just colored squares
-                    fill.color = alpha(Color.WHITE, 0.35f)
-                    val inset = minOf(rect.width(), rect.height()) * 0.3f
-                    if (inset > 2) c.drawRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, fill)
+                    // bevel: a lit facet on the top-left half and a dark rim, so blocks read as solid chunks
+                    val m = minOf(rect.width(), rect.height())
+                    if (m > 6) {
+                        path.reset()
+                        path.moveTo(rect.left, rect.top); path.lineTo(rect.right, rect.top); path.lineTo(rect.left, rect.bottom); path.close()
+                        fill.color = alpha(Color.WHITE, 0.22f); c.drawPath(path, fill)
+                        val inset = m * 0.28f
+                        fill.color = alpha(Color.rgb(60, 0, 25), 0.55f)
+                        c.drawRect(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset, fill)
+                        fill.color = alpha(Color.WHITE, 0.9f)
+                        c.drawRect(rect.left + inset * 1.5f, rect.top + inset * 1.5f, rect.right - inset * 1.5f, rect.bottom - inset * 1.5f, fill)
+                    }
+                    stroke.color = Color.rgb(120, 10, 50); stroke.strokeWidth = 2f; c.drawRect(rect, stroke)
                 }
             }
             is Shot -> {
@@ -367,7 +374,7 @@ class Renderer(private val g: Game) {
     }
 
     /** beam/band: telegraph shrinks in, then the solid zone with an energy line. */
-    private fun zone(c: Canvas, x0: Float, y0: Float, x1: Float, y1: Float, warning: Boolean, active: Boolean,
+    private fun zone(c: Gfx, x0: Float, y0: Float, x1: Float, y1: Float, warning: Boolean, active: Boolean,
                      beat: Double, start: Double, warn: Double, col: Int, vertical: Boolean) {
         if (warning) {
             val t = ((beat - (start - warn)) / warn).toFloat()
@@ -385,9 +392,9 @@ class Renderer(private val g: Game) {
         }
     }
 
-    private fun drawPickups(c: Canvas, beat: Double) {
+    private fun drawPickups(c: Gfx, beat: Double) {
         text.textSize = s * 0.04f
-        text.textAlign = Paint.Align.CENTER
+        text.textAlign = Align.CENTER
         for (p in g.pickups) {
             val left = p.spawn + p.life - beat
             if (left < 2 && (beat * 8).toInt() % 2 == 0) continue
@@ -405,12 +412,12 @@ class Renderer(private val g: Game) {
         }
     }
 
-    private fun drawShape(c: Canvas, x: Float, y: Float, r: Float, color: Int, shape: Shape, spin: Float = 0f) {
+    private fun drawShape(c: Gfx, x: Float, y: Float, r: Float, color: Int, shape: Shape, spin: Float = 0f) {
         path.reset()
         when (shape) {
             Shape.DIAMOND -> { path.moveTo(x, y - r * 1.3f); path.lineTo(x + r, y); path.lineTo(x, y + r * 1.3f); path.lineTo(x - r, y); path.close() }
-            Shape.CIRCLE -> path.addCircle(x, y, r * 1.05f, Path.Direction.CW)
-            Shape.SQUARE -> { path.addRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f, Path.Direction.CW) }
+            Shape.CIRCLE -> path.addCircle(x, y, r * 1.05f)
+            Shape.SQUARE -> { path.addRect(x - r * 0.9f, y - r * 0.9f, x + r * 0.9f, y + r * 0.9f) }
             Shape.TRIANGLE -> { path.moveTo(x, y - r * 1.3f); path.lineTo(x + r * 1.1f, y + r * 0.8f); path.lineTo(x - r * 1.1f, y + r * 0.8f); path.close() }
             Shape.STAR -> {
                 for (k in 0 until 10) {
@@ -426,7 +433,7 @@ class Renderer(private val g: Game) {
         c.drawPath(path, fill)
     }
 
-    private fun bomb(c: Canvas, x: Float, y: Float, beat: Double) {
+    private fun bomb(c: Gfx, x: Float, y: Float, beat: Double) {
         val r = s * 0.022f
         fill.color = Color.rgb(30, 30, 36); c.drawCircle(x, y, r, fill)
         stroke.color = orange; stroke.strokeWidth = 3f; c.drawCircle(x, y, r, stroke)
@@ -434,7 +441,7 @@ class Renderer(private val g: Game) {
         c.drawCircle(x + r * 0.7f, y - r * 1.1f, r * 0.35f, fill)
     }
 
-    private fun drawDecoys(c: Canvas, beat: Double) {
+    private fun drawDecoys(c: Gfx, beat: Double) {
         val r = s * 0.026f
         for ((i, d) in g.decoys.withIndex()) {
             val x = X(d.x); val y = Y(d.y)
@@ -444,7 +451,7 @@ class Renderer(private val g: Game) {
         }
     }
 
-    private fun drawSwarm(c: Canvas) {
+    private fun drawSwarm(c: Gfx) {
         val col = Color.rgb(255, 194, 58)
         for (b in g.swarm) {
             val x = X(b.x); val y = Y(b.y); val r = s * 0.02f
@@ -459,7 +466,7 @@ class Renderer(private val g: Game) {
         }
     }
 
-    private fun drawBoss(c: Canvas, beat: Double) {
+    private fun drawBoss(c: Gfx, beat: Double) {
         val b = g.boss ?: return
         val x = X(b.x); val y = Y(b.y); val r = s * (0.09f + 0.01f * (1 - ((beat % 1).toFloat())))
         val col = if (b.hurtT > 0 && (beat * 10).toInt() % 2 == 0) Color.WHITE else b.color
@@ -485,7 +492,7 @@ class Renderer(private val g: Game) {
         for (k in 0 until b.phase) c.drawLine(x - r * 0.9f + k * r * 0.5f, y - r * 0.9f, x - r * 0.3f + k * r * 0.5f, y - r * 0.2f, stroke)
     }
 
-    private fun drawSlasher(c: Canvas, beat: Double) {
+    private fun drawSlasher(c: Gfx, beat: Double) {
         val sl = g.slasher ?: return
         if (g.boss != null) return // the butcher draws itself
         val x = X(sl.x); val y = Y(sl.y); val r = s * 0.05f
@@ -499,7 +506,7 @@ class Renderer(private val g: Game) {
     }
 
     /** damage lives on the shard: health ring, cracks, slash scars, red flash. */
-    private fun drawPlayer(c: Canvas, beat: Double) {
+    private fun drawPlayer(c: Gfx, beat: Double) {
         val p = g.player
         val x = X(p.x); val y = Y(p.y); val r = (p.r * s).toFloat()
         val skinCol = skin.color
@@ -530,7 +537,7 @@ class Renderer(private val g: Game) {
         val seg = 360f / max
         for (i in 0 until max) {
             stroke.color = if (i < hp) alpha(cyan, 0.85f) else alpha(Color.WHITE, 0.08f)
-            c.drawArc(rect, -90f + i * seg + 6f, seg - 12f, false, stroke)
+            c.drawArc(rect, -90f + i * seg + 6f, seg - 12f, stroke)
         }
 
         // beat ring: shrinks onto the shard, lands exactly on the beat
@@ -544,7 +551,7 @@ class Renderer(private val g: Game) {
             c.drawLine(x + hx * r * 2.9f, y + hy * r * 2.9f, x + hx * r * 3.9f, y + hy * r * 3.9f, stroke)
         }
         if (g.mirrorDrag) {
-            text.textAlign = Paint.Align.CENTER
+            text.textAlign = Align.CENTER
             text.textSize = s * 0.04f; text.color = Color.rgb(74, 242, 200)
             c.drawText(if (g.flipY) "<> ^v" else "<>", x, y + r * 5.2f, text)
         }
@@ -599,18 +606,18 @@ class Renderer(private val g: Game) {
             val bx = x + r * 2.2f; val by = y - r * 2.2f
             bomb(c, bx, by, beat)
             val left = ceil(g.bombFuse - beat).toInt().coerceAtLeast(0)
-            text.textAlign = Paint.Align.CENTER
+            text.textAlign = Align.CENTER
             text.textSize = s * 0.035f; text.color = if (left <= 2) pink else orange
             c.drawText("$left", bx, by - r * 1.4f, text)
         }
         if (p.frozen) {
             fill.color = alpha(Color.rgb(170, 240, 255), 0.55f)
             c.drawRect(x - r * 2, y - r * 2, x + r * 2, y + r * 2, fill)
-            text.textAlign = Paint.Align.CENTER
+            text.textAlign = Align.CENTER
             text.textSize = s * 0.04f; text.color = Color.WHITE
             c.drawText("tap x${p.frozenTaps}", x, y - r * 3.2f, text)
         }
-        text.textAlign = Paint.Align.CENTER
+        text.textAlign = Align.CENTER
         if (g.judgeT > 0 && g.lastJudge.isNotEmpty()) {
             text.textSize = s * 0.045f; text.color = alpha(yellow, (g.judgeT / 0.4).toFloat())
             c.drawText(g.lastJudge, x, y + r * 4.2f, text)
@@ -637,7 +644,7 @@ class Renderer(private val g: Game) {
         }
     }
 
-    private fun drawParts(c: Canvas, dt: Double) {
+    private fun drawParts(c: Gfx, dt: Double) {
         for (b in g.bursts) repeat(b.count) {
             val a = rnd.nextDouble() * PI * 2
             val v = (0.2 + rnd.nextDouble() * 0.8) * b.power * s
@@ -671,10 +678,10 @@ class Renderer(private val g: Game) {
 
     // ------------------------------------------------------------ hud
 
-    private fun drawHud(c: Canvas, accent: Int) {
+    private fun drawHud(c: Gfx, accent: Int) {
         val top = s * 0.1f
         if (g.state == State.COUNTDOWN) {
-            text.textAlign = Paint.Align.CENTER
+            text.textAlign = Align.CENTER
             text.textSize = s * 0.25f; text.color = alpha(Color.WHITE, 0.8f)
             c.drawText("${g.countdown}", w / 2, h * 0.45f, text)
             text.textSize = s * 0.06f; text.color = accent
@@ -698,18 +705,19 @@ class Renderer(private val g: Game) {
         }
         g.boss?.let { b ->
             // boss bar: drains as you survive
-            val bw = w * 0.6f; val bx = (w - bw) / 2; val by = top + s * 0.17f
+            val bw = w * 0.6f; val bx = (w - bw) / 2; val by = h - s * 0.1f
             fill.color = alpha(Color.WHITE, 0.1f); c.drawRect(bx, by, bx + bw, by + s * 0.018f, fill)
             fill.color = b.color; c.drawRect(bx, by, bx + bw * b.life.toFloat(), by + s * 0.018f, fill)
-            text.textAlign = Paint.Align.CENTER; text.textSize = s * 0.035f; text.color = b.color
+            text.textAlign = Align.CENTER; text.textSize = s * 0.035f; text.color = b.color
             c.drawText(b.name, w / 2, by - s * 0.012f, text)
         }
-        text.textAlign = Paint.Align.LEFT
+        text.textAlign = Align.LEFT
         text.textSize = s * 0.06f; text.color = Color.WHITE
         c.drawText("${g.score}", s * 0.04f, top, text)
         text.textSize = s * 0.035f; text.color = alpha(Color.WHITE, 0.5f)
         val where = when (g.kind) {
             RunKind.LEVEL -> "${g.modeIndex + 1}/${g.totalModes} "
+            RunKind.CUSTOM -> ""
             RunKind.ENDLESS, RunKind.DAILY -> "#${g.modeIndex + 1} "
             RunKind.TUTORIAL -> ""
         }
@@ -717,7 +725,7 @@ class Renderer(private val g: Game) {
         if (g.combo > 1) { text.color = skin.color; c.drawText("x${g.combo}", s * 0.04f, top + s * 0.095f, text) }
         if (g.magnet > 0) { text.color = yellow; c.drawText("magnet ${g.magnet}", s * 0.04f, top + s * 0.14f, text) }
         if (g.cheats.any) { text.color = alpha(pink, 0.7f); c.drawText("cheats on", s * 0.04f, top + s * 0.185f, text) }
-        text.textAlign = Paint.Align.CENTER
+        text.textAlign = Align.CENTER
 
         if (g.hint.isNotEmpty()) {
             text.textSize = s * 0.042f; text.color = Color.WHITE
@@ -743,13 +751,37 @@ class Renderer(private val g: Game) {
         }
     }
 
+    /**
+     * the editor's live preview: background, lanes, the given hazards and pickups at [beat].
+     * call [layout] with the preview's size first (it keeps the real game's arena shape).
+     */
+    fun drawPreview(c: Gfx, beat: Double, hazards: List<Hazard>, pickups: List<Pickup>, accent: Int, bg: Int) {
+        c.clear(bg(accent))
+        val frac = (beat - floor(beat)).toFloat()
+        val pulse = (1 - frac).let { it * it }
+        drawBackground(c, beat, pulse, accent, 0.0, bg)
+        stroke.strokeWidth = 2f
+        stroke.color = alpha(accent, 0.08f + pulse * 0.1f)
+        val laneW = (LANE_W * s).toFloat()
+        for (l in 1 until LANES) c.drawLine(l * laneW, 0f, l * laneW, h, stroke)
+        drawHazards(c, beat, false, hazards.filter { !it.gone(beat, g.aspect) })
+        text.textSize = s * 0.04f
+        text.textAlign = Align.CENTER
+        for (p in pickups) {
+            val col = when (p.type) { Power.SHIELD -> cyan; Power.SLOWMO -> Color.rgb(180, 140, 255); Power.MAGNET -> yellow; Power.CURE -> green }
+            stroke.color = col; stroke.strokeWidth = 3f; c.drawCircle(X(p.x), Y(p.y), s * 0.035f, stroke)
+        }
+    }
+
+    private fun bg(accent: Int) = Color.rgb(9 + Color.red(accent) / 40, 8 + Color.green(accent) / 40, 18 + Color.blue(accent) / 40)
+
     /** centered text, wrapped on spaces. */
-    fun wrap(c: Canvas, str: String, cx: Float, y0: Float, maxW: Float) {
+    fun wrap(c: Gfx, str: String, cx: Float, y0: Float, maxW: Float) {
         var y = y0
         var line = ""
         for (word in str.split(" ")) {
             val next = if (line.isEmpty()) word else "$line $word"
-            if (text.measureText(next) > maxW && line.isNotEmpty()) {
+            if (c.measureText(next, text) > maxW && line.isNotEmpty()) {
                 c.drawText(line, cx, y, text); y += text.textSize * 1.3f; line = word
             } else line = next
         }
