@@ -107,6 +107,14 @@ class AuthRepository @Inject constructor(
         const val REDIRECT = "krala://auth-callback"
     }
 
+    /** emails a reset link; tapping it opens krala signed in, then [recovering] asks for a new password */
+    suspend fun resetPassword(email: String) {
+        client().auth.resetPasswordForEmail(email.trim(), redirectUrl = REDIRECT)
+    }
+
+    /** true after a password reset link was opened: the app asks for the new password */
+    val recovering = MutableStateFlow(false)
+
     suspend fun changePassword(newPassword: String) {
         client().auth.updateUser { password = newPassword }
     }

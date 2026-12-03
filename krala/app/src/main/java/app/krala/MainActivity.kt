@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     @Inject lateinit var router: IntentRouter
     @Inject lateinit var attachments: AttachmentStore
     @Inject lateinit var supabase: SupabaseHolder
+    @Inject lateinit var auth: app.krala.data.sync.AuthRepository
 
     private var ready by mutableStateOf(false)
     private var locked by mutableStateOf(false)
@@ -97,6 +98,18 @@ class MainActivity : AppCompatActivity() {
                                 androidx.compose.material3.Text(getString(R.string.nice))
                             }
                         },
+                    )
+                    // opened from a password reset email: pick the new password right away
+                    val recovering by auth.recovering.collectAsState()
+                    if (recovering) app.krala.ui.account.PasswordDialog(
+                        getString(R.string.set_new_password), body = getString(R.string.set_new_password_body), confirmTwice = true,
+                        onDone = { p ->
+                            lifecycleScope.launch {
+                                val ok = runCatching { auth.changePassword(p) }.isSuccess
+                                android.widget.Toast.makeText(this@MainActivity, getString(if (ok) R.string.password_changed else R.string.password_change_failed), android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        onDismiss = { auth.recovering.value = false },
                     )
                     // the app crashed last time: offer to send the report
                     var crash by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(CrashLog.pending(this@MainActivity)) }
@@ -187,7 +200,10 @@ class MainActivity : AppCompatActivity() {
                 val text = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty()
                 if (text.isNotBlank()) router.post(Incoming.Share(text, emptyList()))
             }
-            Intent.ACTION_VIEW -> if (intent.data?.scheme == "krala") supabase.client?.handleDeeplinks(intent)
+            Intent.ACTION_VIEW -> if (intent.data?.scheme == "krala") {
+                val recovery = intent.data?.toString()?.contains("type=recovery") == true
+                supabase.client?.handleDeeplinks(intent, onSessionSuccess = { if (recovery) auth.recovering.value = true })
+            }
         }
         intent.getStringExtra(EXTRA_OPEN_CHAT)?.let { router.post(Incoming.OpenChat(it)) }
     }

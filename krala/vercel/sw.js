@@ -1,6 +1,6 @@
 // offline shell: the app opens without a connection, chats live in indexeddb
-const CACHE = "krala-v1";
-const SHELL = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icon-192.png"];
+const CACHE = "krala-v2";
+const SHELL = ["/", "/app.js", "/style.css", "/manifest.webmanifest", "/icon-192.png", "/vendor/supabase.js"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

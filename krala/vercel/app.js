@@ -35,6 +35,9 @@ const all = (s) => tx(s, "readonly", (o) => o.getAll());
 const put = (s, v) => tx(s, "readwrite", (o) => o.put(v));
 const del = (s, k) => tx(s, "readwrite", (o) => o.delete(k));
 const byChat = (chatId) => tx("messages", "readonly", (o) => o.index("chatId").getAll(chatId));
+const get = (s, k) => tx(s, "readonly", (o) => o.get(k));
+// every local change bumps updatedAt; sync pushes the rows where updatedAt > syncedAt
+async function save(store, obj) { obj.updatedAt = Date.now(); await put(store, obj); Sync.soon(); return obj; }
 async function kvGet(key, fallback) { const r = await tx("kv", "readonly", (o) => o.get(key)); return r ? r.value : fallback; }
 const kvSet = (key, value) => put("kv", { key, value });
 
@@ -87,6 +90,7 @@ function splitThink(c) {
 }
 const draws = (t) => [...t.matchAll(/<\s*draw\s*>([\s\S]*?)(<\s*\/\s*draw\s*>|$)/gi)].map((m) => m[1].trim()).filter(Boolean);
 const noDraw = (t) => t.replace(/<\s*draw\s*>[\s\S]*?(<\s*\/\s*draw\s*>|$)/gi, "").trim();
+const seedOf = (id) => [...String(id)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 1e6, 7);
 const drawUrl = (p, seed) => "https://image.pollinations.ai/prompt/" + encodeURIComponent(p.slice(0, 900)) + "?width=1024&height=1024&nologo=true&seed=" + seed;
 
 // ---------------------------------------------------------------- providers
@@ -178,7 +182,7 @@ async function load() {
   if (!S.providers) { S.providers = [providerFromPreset(PRESETS[0])]; await saveProviders(); }
   S.plugins = await kvGet("plugins", []);
   S.memory = (await all("memory")).filter((m) => !m.deleted);
-  S.chats = (await all("chats")).sort((a, b) => b.updatedAt - a.updatedAt);
+  S.chats = (await all("chats")).filter((c) => !c.deleted).sort((a, b) => b.updatedAt - a.updatedAt);
   applyTheme();
 }
 function providerFromPreset(p) { return { id: p.id === "krala-free" ? p.id : uid(), presetId: p.id, name: p.name, baseUrl: p.baseUrl, apiKey: p.key || "", models: p.models.slice(), model: p.models[0], contextSize: p.contextSize, headers: {} }; }
@@ -324,7 +328,7 @@ function renderMessages() {
     }
     if (m.live && !m.content && !m.reasoning) { const dots = document.createElement("div"); dots.className = "dots"; dots.innerHTML = "<span></span><span></span><span></span>"; d.appendChild(dots); }
     const body = document.createElement("div"); body.innerHTML = markdown(noDraw(m.content || "")); d.appendChild(body);
-    (m.images || []).forEach((u) => { const img = document.createElement("img"); img.className = "drawn"; img.src = u; img.alt = "drawing"; img.loading = "lazy"; d.appendChild(img); });
+    (m.images || draws(m.content || "").slice(0, 2).map((d, i) => drawUrl(d, seedOf(m.id) + i))).forEach((u) => { const img = document.createElement("img"); img.className = "drawn"; img.src = u; img.alt = "drawing"; img.loading = "lazy"; d.appendChild(img); });
     if (m.error) { const e = document.createElement("div"); e.className = "err"; e.textContent = m.error; d.appendChild(e); }
     if (!m.live) {
       const a = document.createElement("div"); a.className = "actions";
@@ -351,9 +355,10 @@ async function openChat(id) {
   if (S.busy) return;
   await maybeWriteNotes();
   S.current = S.chats.find((c) => c.id === id) || null; S.incognito = false;
-  S.messages = S.current ? (await byChat(id)).sort((a, b) => a.createdAt - b.createdAt) : [];
+  S.messages = S.current ? await chatMessages(id) : [];
   renderAll();
 }
+const chatMessages = async (id) => (await byChat(id)).filter((m) => !m.deleted && !m.hidden).sort((a, b) => a.createdAt - b.createdAt);
 async function newChat(incognito) { await maybeWriteNotes(); S.current = null; S.messages = []; S.incognito = !!incognito; renderAll(); $("input").focus(); }
 
 // ---------------------------------------------------------------- sending
@@ -397,12 +402,12 @@ async function send(text) {
   const now = Date.now();
   if (!S.current) {
     S.current = { id: uid(), title: text.replace(/\s+/g, " ").split(" ").slice(0, 6).join(" ").slice(0, 42).toLowerCase(), createdAt: now, updatedAt: now, incognito: S.incognito, providerId: null, model: null };
-    S.chats.unshift(S.current); if (!S.incognito) await put("chats", S.current);
+    S.current.titleAuto = true; S.chats.unshift(S.current); if (!S.incognito) await save("chats", S.current);
   }
   const first = !S.messages.some((m) => m.role === "user");
   const msg = { id: uid(), chatId: S.current.id, role: "user", content: text, createdAt: now };
   if (first) msg.prefix = block({ memory: S.current.incognito ? "" : memoryText(S.current.id), system: systemPrompt(S.current), instructions: S.settings.instructions || "" });
-  S.messages.push(msg); if (!S.current.incognito) await put("messages", msg);
+  S.messages.push(msg); if (!S.current.incognito) await save("messages", msg);
   await generate();
 }
 
@@ -436,15 +441,16 @@ async function generate() {
   }
   const m = S.live; S.live = null; delete m.live;
   if (lastErr) m.error = (m.content ? "stopped: " : "") + lastErr.message;
-  if (m.content || m.error || (m.images && m.images.length)) { S.messages.push(m); if (!S.current.incognito) await put("messages", m); }
-  S.current.updatedAt = Date.now(); if (!S.current.incognito) await put("chats", S.current);
+  m.status = lastErr ? "error" : "done";
+  if (m.content || m.error || (m.images && m.images.length)) { S.messages.push(m); if (!S.current.incognito) await save("messages", m); }
+  S.current.lastMessageAt = Date.now(); S.current.updatedAt = Date.now(); if (!S.current.incognito) await save("chats", S.current);
   S.chats.sort((a, b) => b.updatedAt - a.updatedAt);
   S.busy = false; S.ctrl = null; setStars("idle"); renderAll();
 }
 async function regenerate() {
   if (S.busy) return;
   const i = S.messages.map((m) => m.role).lastIndexOf("assistant"); if (i < 0) return;
-  const [old] = S.messages.splice(i, 1); await del("messages", old.id);
+  const [old] = S.messages.splice(i, 1); old.deleted = true; if (!S.current.incognito) await save("messages", old);
   await generate();
 }
 
@@ -459,8 +465,9 @@ async function maybeWriteNotes() {
   complete(p, p.model || p.models[0], [{ role: "system", content: rules }, { role: "user", content: "chat name: " + c.title + "\n--- chat ---\n" + transcript + "\n--- end ---" }])
     .then(async (notes) => {
       notes = stripTags(notes); if (!notes) return;
-      const e = { id: "chat:" + snapshot.id, kind: "chat", chatId: snapshot.id, chatName: snapshot.title, notes, updatedAt: Date.now(), createdAt: Date.now() };
-      await put("memory", e); S.memory = S.memory.filter((m) => m.id !== e.id).concat(e);
+      const old = await get("memory", "chat:" + snapshot.id);
+      const e = { ...(old || {}), id: "chat:" + snapshot.id, kind: "chat", chatId: snapshot.id, chatName: snapshot.title, notes, archivedInto: null, deleted: false, pinned: false, createdAt: (old && old.createdAt) || Date.now() };
+      await save("memory", e); S.memory = S.memory.filter((m) => m.id !== e.id).concat(e);
       snapshot.notesAt = snapshot.updatedAt; const live = S.chats.find((x) => x.id === snapshot.id); if (live) { live.notesAt = snapshot.updatedAt; await put("chats", live); }
     }).catch(() => {});
 }
@@ -482,12 +489,12 @@ async function importKey(key) {
   let chats = 0;
   for (const c of b.conversations || []) {
     if (c.deleted || c.incognito) continue;
-    await put("chats", { id: c.id, title: c.title, pinned: c.pinned, createdAt: c.createdAt, updatedAt: c.lastMessageAt || c.updatedAt, providerId: c.providerId, model: c.model, systemPrompt: c.systemPrompt, notesAt: c.updatedAt });
+    await put("chats", { id: c.id, title: c.title, titleAuto: c.titleAuto, pinned: c.pinned, createdAt: c.createdAt, updatedAt: c.updatedAt, lastMessageAt: c.lastMessageAt, providerId: c.providerId, model: c.model, systemPrompt: c.systemPrompt, notesAt: c.updatedAt });
     chats++;
   }
   for (const msg of b.messages || []) {
     if (msg.deleted || msg.hidden || msg.status === "error") continue;
-    await put("messages", { id: msg.id, chatId: msg.conversationId, role: msg.role, content: msg.content, prefix: msg.hiddenPrefix || undefined, model: msg.model, providerName: msg.providerName, createdAt: msg.createdAt });
+    await put("messages", { id: msg.id, chatId: msg.conversationId, role: msg.role, content: msg.content, prefix: msg.hiddenPrefix || undefined, attachments: msg.attachments, status: msg.status, model: msg.model, providerName: msg.providerName, createdAt: msg.createdAt, updatedAt: msg.updatedAt });
   }
   for (const e of b.memory || []) if (!e.deleted) await put("memory", { ...e });
   const provs = (b.providers || []).filter((p) => !p.deleted).sort((a, c) => a.priority - c.priority).map((p) => {
@@ -527,7 +534,7 @@ function settingsDialog() {
     "<label><input type='checkbox' id='gp' style='width:auto'> gemini through krala's proxy (google blocks some countries and vpns)</label>" +
     "<div class='row'><button class='btn danger' id='wipe'>delete everything in this browser</button><button class='btn ghost' id='close'>close</button><button class='btn' id='save'>save</button></div>",
     (b) => {
-      const list = b.querySelector("#plist");
+      const list = b.querySelector("#plist"); const removed = [];
       const draw = () => {
         list.innerHTML = "";
         p.forEach((x, i) => {
@@ -537,7 +544,7 @@ function settingsDialog() {
           const k = c.querySelector(".pk"); k.value = x.apiKey || ""; k.oninput = () => (x.apiKey = k.value.trim());
           const pm = c.querySelector(".pm"); pm.value = x.model || ""; pm.oninput = () => (x.model = pm.value.trim());
           c.querySelector(".up").onclick = () => { if (i > 0) { p.splice(i - 1, 0, p.splice(i, 1)[0]); draw(); } };
-          c.querySelector(".rm").onclick = () => { p.splice(i, 1); draw(); };
+          c.querySelector(".rm").onclick = () => { removed.push({ ...p[i], deleted: true }); p.splice(i, 1); draw(); };
           list.appendChild(c);
         });
       };
@@ -563,7 +570,10 @@ function settingsDialog() {
         S.settings.jokes = b.querySelector("#jk").value;
         S.settings.theme = b.querySelector("#th").value;
         S.settings.geminiProxy = b.querySelector("#gp").checked;
-        await saveSettings(); await saveProviders(); applyTheme(); closeDialog(); renderAll(); toast("saved");
+        const now = Date.now(); p.forEach((x, i) => { x.updatedAt = now; x.priority = i; });
+        if (removed.length) { const t = await kvGet("providerTombstones", []); removed.forEach((x) => { x.updatedAt = now; t.push(x); }); await kvSet("providerTombstones", t); }
+        S.settings.updatedAt = now;
+        await saveSettings(); await saveProviders(); applyTheme(); Sync.soon(500); closeDialog(); renderAll(); toast("saved");
       };
       b.querySelector("#k-go").onclick = async () => {
         const btn = b.querySelector("#k-go"); btn.disabled = true; btn.textContent = "importing…";
@@ -586,13 +596,13 @@ function memoryDialog() {
       c.innerHTML = "<div class='t'></div><div class='s' style='white-space:pre-wrap'></div><div class='row'><button class='btn danger'>forget</button></div>";
       c.querySelector(".t").textContent = m.pinned ? "📌 pinned" : m.kind === "archive" ? "archive" : m.chatName;
       c.querySelector(".s").textContent = m.notes.slice(0, 600);
-      c.querySelector("button").onclick = async () => { m.deleted = true; await put("memory", m); S.memory = S.memory.filter((x) => x !== m); c.remove(); };
+      c.querySelector("button").onclick = async () => { m.deleted = true; await save("memory", m); S.memory = S.memory.filter((x) => x !== m); c.remove(); };
       ml.appendChild(c);
     });
     b.querySelector("#pin-go").onclick = async () => {
       const v = b.querySelector("#pin").value.trim(); if (!v) return;
       const e = { id: "pin:" + uid(), kind: "chat", chatId: null, chatName: "pinned", notes: v, pinned: true, createdAt: Date.now(), updatedAt: Date.now() };
-      await put("memory", e); S.memory.push(e); memoryDialog();
+      await save("memory", e); S.memory.push(e); memoryDialog();
     };
     b.querySelector("#close").onclick = closeDialog;
   });
@@ -607,7 +617,7 @@ function modelDialog() {
     b.querySelector("#ok").onclick = async () => {
       const o = opts[+b.querySelector("#mm").value];
       if (!S.current) { toast("send a message first, then pick a model for this chat"); closeDialog(); return; }
-      S.current.providerId = o[0] || null; S.current.model = o[1] || null; await put("chats", S.current); closeDialog(); renderHeader();
+      S.current.providerId = o[0] || null; S.current.model = o[1] || null; if (!S.current.incognito) await save("chats", S.current); closeDialog(); renderHeader();
     };
   });
 }
@@ -617,15 +627,309 @@ function chatMenu() {
   dialog("<h2></h2><label>name</label><input id='nm'><div class='row'><button class='btn ghost' id='pin'></button><button class='btn ghost' id='exp'>export .md</button><button class='btn danger' id='rm'>delete</button><button class='btn' id='ok'>save</button></div>", (b) => {
     b.querySelector("h2").textContent = c.title || "chat"; b.querySelector("#nm").value = c.title || "";
     b.querySelector("#pin").textContent = c.pinned ? "unpin" : "pin";
-    b.querySelector("#pin").onclick = async () => { c.pinned = !c.pinned; await put("chats", c); closeDialog(); renderList(); };
-    b.querySelector("#ok").onclick = async () => { c.title = b.querySelector("#nm").value.trim() || c.title; await put("chats", c); closeDialog(); renderAll(); };
+    b.querySelector("#pin").onclick = async () => { c.pinned = !c.pinned; if (!c.incognito) await save("chats", c); closeDialog(); renderList(); };
+    b.querySelector("#ok").onclick = async () => { c.title = b.querySelector("#nm").value.trim() || c.title; c.titleAuto = false; if (!c.incognito) await save("chats", c); closeDialog(); renderAll(); };
     b.querySelector("#exp").onclick = () => {
       const md = "# " + c.title + "\n\n" + S.messages.map((m) => "**" + (m.role === "user" ? "you" : "krala") + "**  \n" + noDraw(m.content || "")).join("\n\n");
       const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown" })); a.download = (c.title || "krala-chat") + ".md"; a.click();
     };
     b.querySelector("#rm").onclick = async () => {
-      for (const m of S.messages) await del("messages", m.id);
-      await del("chats", c.id); S.chats = S.chats.filter((x) => x !== c); closeDialog(); newChat();
+      if (!c.incognito) { for (const m of S.messages) { m.deleted = true; await save("messages", m); } c.deleted = true; await save("chats", c); } S.chats = S.chats.filter((x) => x !== c); closeDialog(); newChat();
+    };
+  });
+}
+
+
+// ---------------------------------------------------------------- account + live sync (same tables as the app)
+
+const SUPABASE_URL = "https://xapllhxqppdaeprsyfix.supabase.co";
+const SUPABASE_KEY = "sb_publishable_x4gytLbwd9aXbagPRrJT7Q_-D3B8YUI";
+
+// "sync keys": the app encrypts provider keys with your passphrase (pbkdf2 210k + aes-gcm, "k1:" + b64(salt|iv|ct))
+const b64 = { enc: (u8) => btoa(String.fromCharCode(...u8)), dec: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) };
+async function passKey(pass, salt) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pass), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function passDecrypt(enc, pass) {
+  try {
+    if (!enc || !pass || !enc.startsWith("k1:")) return null;
+    const raw = b64.dec(enc.slice(3));
+    const k = await passKey(pass, raw.slice(0, 16));
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(16, 28) }, k, raw.slice(28)));
+  } catch (_) { return null; }
+}
+async function passEncrypt(plain, pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await passKey(pass, salt), new TextEncoder().encode(plain)));
+  const out = new Uint8Array(28 + ct.length); out.set(salt); out.set(iv, 16); out.set(ct, 28);
+  return "k1:" + b64.enc(out);
+}
+
+const Sync = {
+  client: null, user: null, timer: null, running: false, again: false, channel: null, lastAt: 0, error: null,
+  init() {
+    if (!window.supabase) return;
+    this.client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit", storageKey: "krala-auth" } });
+    this.client.auth.onAuthStateChange((ev, session) => {
+      const u = session && session.user && session.user.email ? session.user : null;
+      const changed = (u && u.id) !== (this.user && this.user.id);
+      this.user = u;
+      if (ev === "PASSWORD_RECOVERY") setTimeout(recoveryDialog, 300);
+      if (changed) { this.live(); if (u) this.soon(200); }
+      renderSyncDot();
+    });
+  },
+  soon(ms = 2500) { if (!this.user) return; clearTimeout(this.timer); this.timer = setTimeout(() => this.run(), ms); },
+  async run() {
+    if (!this.user) return;
+    if (this.running) { this.again = true; return; }
+    this.running = true; renderSyncDot();
+    try {
+      const uid = this.user.id;
+      if ((await kvGet("syncUser", null)) !== uid) {
+        // another account (or the first sync here): everything local is new to it
+        for (const st of ["chats", "messages", "memory"]) for (const r of await all(st)) if (r.syncedAt) { r.syncedAt = 0; await put(st, r); }
+        for (const t of ["conversations", "messages", "memory_entries", "providers", "plugins"]) await kvSet("cur:" + t, 0);
+        await kvSet("settingsPushed", 0); await kvSet("settingsPulled", 0); await kvSet("syncUser", uid);
+      }
+      await this.push(uid);
+      const changed = await this.pull();
+      this.lastAt = Date.now(); this.error = null;
+      if (changed) await this.refresh();
+    } catch (e) { this.error = e.message || String(e); console.warn("sync failed", e); }
+    this.running = false; renderSyncDot();
+    if (this.again) { this.again = false; this.soon(500); }
+  },
+  async up(table, rows) {
+    for (let i = 0; i < rows.length; i += 200) {
+      const { error } = await this.client.from(table).upsert(rows.slice(i, i + 200), { onConflict: "user_id,id" });
+      if (error) throw new Error(table + ": " + error.message);
+    }
+  },
+  async markSynced(store, rows) {
+    const d = await db();
+    await new Promise((res) => {
+      const t = d.transaction(store, "readwrite"); const o = t.objectStore(store);
+      rows.forEach((r) => { const g = o.get(r.id); g.onsuccess = () => { const x = g.result; if (x) { x.syncedAt = Math.max(x.syncedAt || 0, r.updatedAt || 0); o.put(x); } }; });
+      t.oncomplete = res; t.onerror = res;
+    });
+  },
+  async push(uid) {
+    const dirty = (rows) => rows.filter((r) => !r.incognito && (r.updatedAt || 0) > (r.syncedAt || 0));
+    const chats = dirty(await all("chats"));
+    await this.up("conversations", chats.map((c) => ({
+      id: c.id, user_id: uid, title: c.title || "new chat", title_auto: !!c.titleAuto, pinned: !!c.pinned, provider_id: c.providerId || null,
+      model: c.model || null, system_prompt: c.systemPrompt || null, created_at: c.createdAt, updated_at: c.updatedAt,
+      last_message_at: c.lastMessageAt || c.updatedAt, deleted: !!c.deleted,
+    })));
+    await this.markSynced("chats", chats);
+    const incog = new Set((await all("chats")).filter((c) => c.incognito).map((c) => c.id));
+    const msgs = dirty(await all("messages")).filter((m) => !incog.has(m.chatId));
+    await this.up("messages", msgs.map((m) => ({
+      id: m.id, user_id: uid, conversation_id: m.chatId, role: m.role, content: m.content || "", hidden_prefix: m.prefix || null,
+      attachments: m.attachments || "[]", status: m.status || (m.error ? "error" : "done"), error: m.error || null, provider_name: m.providerName || null,
+      model: m.model || null, created_at: m.createdAt, updated_at: m.updatedAt || m.createdAt, deleted: !!m.deleted, sources: m.sources || null,
+      reasoning: m.reasoning || null, variant_group: m.variantGroup || null, hidden: !!m.hidden,
+    })));
+    await this.markSynced("messages", msgs);
+    const mem = dirty(await all("memory"));
+    await this.up("memory_entries", mem.map((e) => ({
+      id: e.id, user_id: uid, kind: e.kind || "chat", chat_id: e.chatId || null, chat_name: e.chatName || "", notes: e.notes || "",
+      archived_into: e.archivedInto || null, pinned: !!e.pinned, created_at: e.createdAt, updated_at: e.updatedAt, deleted: !!e.deleted,
+    })));
+    await this.markSynced("memory", mem);
+    // providers live in one list; push the ones changed since the last push, plus removed ones
+    const pushedAt = await kvGet("providersPushed", 0);
+    const pass = await kvGet("syncPass", "");
+    const tomb = await kvGet("providerTombstones", []);
+    const provs = S.providers.concat(tomb).filter((p) => (p.updatedAt || 0) > pushedAt && p.id !== "krala-free-local");
+    if (provs.length) {
+      const rows = [];
+      for (const p of provs) {
+        const secrets = JSON.stringify({ apiKey: p.apiKey || "", headers: p.headers || {} });
+        rows.push({
+          id: p.id, user_id: uid, name: p.name, base_url: p.baseUrl, models: JSON.stringify(p.models || []), default_model: p.model || null,
+          context_size: p.contextSize || 32000, priority: p.priority || 0, enabled: p.enabled !== false, preset_id: p.presetId || null,
+          supports_vision: !!p.supportsVision, key_cipher: pass && !p.deleted ? await passEncrypt(secrets, pass) : (p.keyCipher || null),
+          created_at: p.createdAt || p.updatedAt, updated_at: p.updatedAt, deleted: !!p.deleted,
+        });
+      }
+      await this.up("providers", rows);
+      await kvSet("providersPushed", Math.max(...provs.map((p) => p.updatedAt))); await kvSet("providerTombstones", []);
+    }
+    const sAt = S.settings.updatedAt || 0;
+    if (sAt > (await kvGet("settingsPushed", 0))) {
+      const raw = await kvGet("remoteSettings", {});
+      const data = { ...raw, systemPrompt: S.settings.systemPrompt || null, systemPromptIsDefault: !S.settings.systemPrompt, customInstructions: S.settings.instructions || "", thiefJokes: S.settings.jokes || "rare" };
+      const { error } = await this.client.from("user_settings").upsert({ user_id: uid, data: JSON.stringify(data), updated_at: sAt }, { onConflict: "user_id" });
+      if (error) throw new Error("settings: " + error.message);
+      await kvSet("remoteSettings", data); await kvSet("settingsPushed", sAt); await kvSet("settingsPulled", sAt);
+    }
+  },
+  async pullTable(table, apply) {
+    let cur = await kvGet("cur:" + table, 0), n = 0;
+    for (;;) {
+      const { data, error } = await this.client.from(table).select("*").gt("updated_at", cur).order("updated_at", { ascending: true }).limit(500);
+      if (error) throw new Error(table + ": " + error.message);
+      if (!data.length) break;
+      n += await apply(data);
+      cur = data[data.length - 1].updated_at; await kvSet("cur:" + table, cur);
+      if (data.length < 500) break;
+    }
+    return n;
+  },
+  async pull() {
+    let n = 0;
+    const newer = async (store, r) => { const l = await get(store, r.id); return !l || r.updated_at > (l.updatedAt || 0) ? (l || {}) : null; };
+    n += await this.pullTable("conversations", async (rows) => {
+      let k = 0;
+      for (const r of rows) {
+        const l = await newer("chats", r); if (!l) continue;
+        await put("chats", { ...l, id: r.id, title: r.title, titleAuto: r.title_auto, pinned: r.pinned, providerId: r.provider_id, model: r.model, systemPrompt: r.system_prompt,
+          createdAt: r.created_at, updatedAt: r.updated_at, lastMessageAt: r.last_message_at, deleted: r.deleted, syncedAt: r.updated_at }); k++;
+      }
+      return k;
+    });
+    n += await this.pullTable("messages", async (rows) => {
+      let k = 0;
+      for (const r of rows) {
+        const l = await newer("messages", r); if (!l) continue;
+        await put("messages", { id: r.id, chatId: r.conversation_id, role: r.role, content: r.content, prefix: r.hidden_prefix || undefined, attachments: r.attachments,
+          status: r.status === "streaming" ? "stopped" : r.status, error: r.error || undefined, providerName: r.provider_name, model: r.model, reasoning: r.reasoning || undefined,
+          sources: r.sources, variantGroup: r.variant_group, hidden: r.hidden, createdAt: r.created_at, updatedAt: r.updated_at, deleted: r.deleted, syncedAt: r.updated_at }); k++;
+      }
+      return k;
+    });
+    n += await this.pullTable("memory_entries", async (rows) => {
+      let k = 0;
+      for (const r of rows) {
+        const l = await newer("memory", r); if (!l) continue;
+        await put("memory", { id: r.id, kind: r.kind, chatId: r.chat_id, chatName: r.chat_name, notes: r.notes, archivedInto: r.archived_into, pinned: r.pinned,
+          createdAt: r.created_at, updatedAt: r.updated_at, deleted: r.deleted, syncedAt: r.updated_at }); k++;
+      }
+      return k;
+    });
+    n += await this.pullTable("plugins", async (rows) => {
+      const map = new Map(S.plugins.map((p) => [p.id, p]));
+      rows.forEach((r) => { const l = map.get(r.id); if (!l || r.updated_at > (l.updatedAt || 0)) map.set(r.id, { id: r.id, name: r.name, description: r.description, instructions: r.instructions, web: r.web, enabled: r.enabled, createdAt: r.created_at, updatedAt: r.updated_at, deleted: r.deleted }); });
+      S.plugins = [...map.values()].filter((p) => !p.deleted); await kvSet("plugins", S.plugins);
+      return rows.length;
+    });
+    const pass = await kvGet("syncPass", "");
+    n += await this.pullTable("providers", async (rows) => {
+      let k = 0;
+      for (const r of rows) {
+        const i = S.providers.findIndex((p) => p.id === r.id); const l = i >= 0 ? S.providers[i] : null;
+        if (l && r.updated_at <= (l.updatedAt || 0)) continue;
+        if (r.deleted) { if (i >= 0) S.providers.splice(i, 1); k++; continue; }
+        let sec = null; if (r.key_cipher && pass) { try { sec = JSON.parse(await passDecrypt(r.key_cipher, pass) || "null"); } catch (_) {} }
+        let models = []; try { models = JSON.parse(r.models); } catch (_) {}
+        const p = { ...(l || {}), id: r.id, presetId: r.preset_id, name: r.name, baseUrl: r.base_url, models, model: r.default_model || models[0] || "",
+          contextSize: r.context_size, priority: r.priority, enabled: r.enabled, supportsVision: r.supports_vision, keyCipher: r.key_cipher, createdAt: r.created_at, updatedAt: r.updated_at,
+          apiKey: sec ? sec.apiKey || "" : (l ? l.apiKey : (r.preset_id === "krala-free" ? "free" : "")), headers: sec ? sec.headers || {} : (l ? l.headers : {}) };
+        if (i >= 0) S.providers[i] = p; else S.providers.push(p);
+        k++;
+      }
+      if (k) {
+        // the starter "krala free" made in this browser goes away once the account's own copy arrives
+        S.providers = S.providers.filter((p) => p.updatedAt || !S.providers.some((q) => q !== p && q.updatedAt && q.baseUrl === p.baseUrl));
+        S.providers.sort((a, b) => (a.priority || 0) - (b.priority || 0)); await saveProviders();
+      }
+      return k;
+    });
+    const { data, error } = await this.client.from("user_settings").select("*");
+    if (!error && data && data[0] && data[0].updated_at > (await kvGet("settingsPulled", 0))) {
+      let d = {}; try { d = JSON.parse(data[0].data); } catch (_) {}
+      if (d.systemPromptIsDefault) S.settings.systemPrompt = null; else if (d.systemPrompt) S.settings.systemPrompt = d.systemPrompt;
+      if (d.customInstructions != null) S.settings.instructions = d.customInstructions;
+      if (d.thiefJokes) S.settings.jokes = d.thiefJokes;
+      await saveSettings(); await kvSet("remoteSettings", d); await kvSet("settingsPulled", data[0].updated_at); await kvSet("settingsPushed", data[0].updated_at);
+    }
+    return n;
+  },
+  async refresh() {
+    S.memory = (await all("memory")).filter((m) => !m.deleted);
+    S.chats = (await all("chats")).filter((c) => !c.deleted).sort((a, b) => b.updatedAt - a.updatedAt);
+    if (S.current && !S.current.incognito) {
+      const fresh = S.chats.find((c) => c.id === S.current.id);
+      if (!fresh) { if (!S.busy) { S.current = null; S.messages = []; } }
+      else if (!S.busy) { S.current = fresh; S.messages = await chatMessages(fresh.id); }
+      else { this.again = true; }
+    }
+    renderAll();
+  },
+  live() {
+    if (this.channel) { this.client.removeChannel(this.channel); this.channel = null; }
+    if (!this.user) return;
+    const uid = this.user.id; const ch = this.client.channel("krala-web-" + uid);
+    ["conversations", "messages", "memory_entries", "providers", "user_settings", "plugins"].forEach((t) =>
+      ch.on("postgres_changes", { event: "*", schema: "public", table: t, filter: "user_id=eq." + uid }, () => this.soon(1200)));
+    ch.subscribe(); this.channel = ch;
+  },
+};
+
+function renderSyncDot() {
+  const b = $("open-account"); if (!b) return;
+  b.textContent = Sync.user ? (Sync.running ? "syncing…" : Sync.error ? "sync error" : "synced") : "account";
+  b.classList.toggle("warn", !!(Sync.user && Sync.error));
+}
+const friendlyAuth = (e) => {
+  const m = (e && e.message) || String(e);
+  if (/invalid login/i.test(m)) return "wrong email or password";
+  if (/already registered/i.test(m)) return "that email already has an account, sign in instead";
+  if (/email not confirmed/i.test(m)) return "confirm your email first (check the inbox and spam)";
+  if (/rate limit/i.test(m)) return "too many emails for now, try again in an hour";
+  return m;
+};
+function accountDialog() {
+  if (!Sync.client) { toast("accounts couldn't load, check your connection"); return; }
+  if (!Sync.user) {
+    dialog("<h2>account</h2><p class='hint'>sign in with the same account as the app: chats, memory, plugins and settings stay in sync live on every device.</p>" +
+      "<label>email</label><input id='em' type='email' autocomplete='username'><label>password</label><input id='pw' type='password' autocomplete='current-password'>" +
+      "<div class='row'><button class='btn ghost' id='forgot'>forgot password</button><button class='btn ghost' id='up'>create account</button><button class='btn' id='in'>sign in</button></div>", (b) => {
+      const em = () => b.querySelector("#em").value.trim(), pw = () => b.querySelector("#pw").value;
+      const go = async (fn) => { b.querySelectorAll("button").forEach((x) => (x.disabled = true)); try { await fn(); } catch (e) { toast(friendlyAuth(e)); } b.querySelectorAll("button").forEach((x) => (x.disabled = false)); };
+      b.querySelector("#in").onclick = () => go(async () => { const { error } = await Sync.client.auth.signInWithPassword({ email: em(), password: pw() }); if (error) throw error; closeDialog(); toast("signed in, syncing"); });
+      b.querySelector("#up").onclick = () => go(async () => {
+        if (pw().length < 6) throw new Error("password needs 6 characters or more");
+        const { data, error } = await Sync.client.auth.signUp({ email: em(), password: pw(), options: { emailRedirectTo: location.origin } }); if (error) throw error;
+        closeDialog(); toast(data.session ? "account made, syncing" : "check your email to confirm, then sign in");
+      });
+      b.querySelector("#forgot").onclick = () => go(async () => {
+        if (!em().includes("@")) throw new Error("type your email first");
+        const { error } = await Sync.client.auth.resetPasswordForEmail(em(), { redirectTo: location.origin }); if (error) throw error;
+        toast("sent a reset link to " + em() + " (check spam too)");
+      });
+    });
+    return;
+  }
+  dialog("<h2>account</h2><p></p><p class='hint' id='st'></p>" +
+    "<h3>sync keys</h3><p class='hint'>if the app has “sync keys” on, type the same passphrase here and your api keys come along. it never leaves this browser.</p>" +
+    "<input id='pp' type='password' placeholder='sync passphrase' autocomplete='off'><div class='row'><button class='btn ghost' id='ppgo'>use passphrase</button></div>" +
+    "<div class='row'><button class='btn danger' id='out'>sign out</button><button class='btn ghost' id='pwd'>change password</button><button class='btn' id='now'>sync now</button></div>", async (b) => {
+    b.querySelector("p").textContent = "signed in as " + Sync.user.email;
+    b.querySelector("#st").textContent = Sync.error ? "last sync failed: " + Sync.error : Sync.lastAt ? "synced " + new Date(Sync.lastAt).toLocaleTimeString() + ", live" : "syncing…";
+    b.querySelector("#pp").value = await kvGet("syncPass", "");
+    b.querySelector("#ppgo").onclick = async () => {
+      const v = b.querySelector("#pp").value; await kvSet("syncPass", v);
+      // pull providers again so the keys get decrypted
+      await kvSet("cur:providers", 0); S.providers.forEach((p) => (p.updatedAt = 0)); Sync.soon(100); toast(v ? "passphrase saved, getting your keys" : "passphrase removed");
+    };
+    b.querySelector("#now").onclick = () => { Sync.soon(10); closeDialog(); };
+    b.querySelector("#pwd").onclick = recoveryDialog;
+    b.querySelector("#out").onclick = async () => { await Sync.client.auth.signOut(); closeDialog(); toast("signed out. your chats stay in this browser"); };
+  });
+}
+function recoveryDialog() {
+  dialog("<h2>set a new password</h2><p class='hint'>you're signed in. pick a new password (6+ characters).</p><input id='a' type='password' autocomplete='new-password' placeholder='new password'><input id='b2' type='password' autocomplete='new-password' placeholder='repeat it' style='margin-top:8px'><div class='row'><button class='btn' id='ok'>save</button></div>", (b) => {
+    b.querySelector("#ok").onclick = async () => {
+      const a = b.querySelector("#a").value;
+      if (a.length < 6) return toast("6 characters or more");
+      if (a !== b.querySelector("#b2").value) return toast("the two don't match");
+      const { error } = await Sync.client.auth.updateUser({ password: a });
+      if (error) return toast(friendlyAuth(error));
+      closeDialog(); toast("password changed");
     };
   });
 }
@@ -641,6 +945,9 @@ function chatMenu() {
   $("search").oninput = renderList;
   $("open-settings").onclick = () => { closeDrawer(); settingsDialog(); };
   $("open-memory").onclick = () => { closeDrawer(); memoryDialog(); };
+  $("open-account").onclick = () => { closeDrawer(); accountDialog(); };
+  Sync.init(); renderSyncDot();
+  setInterval(() => { if (document.visibilityState === "visible") Sync.soon(10); }, 120000);
   $("model-btn").onclick = modelDialog;
   $("chat-more").onclick = chatMenu;
   const input = $("input");
@@ -656,7 +963,7 @@ function chatMenu() {
     const t = input.value; input.value = ""; grow(); send(t);
   };
   addEventListener("pagehide", () => { maybeWriteNotes(); });
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") maybeWriteNotes(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") maybeWriteNotes(); else Sync.soon(300); });
   if (S.chats.length) await openChat(S.chats[0].id); else renderAll();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   if (!(await kvGet("welcomed", false))) {

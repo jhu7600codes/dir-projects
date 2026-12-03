@@ -129,6 +129,7 @@
     <string name="forget_everything">забыть всё</string>
     <string name="forget_everything_body">удалятся все записи памяти и архив. чаты останутся.</string>
     <string name="forget_everything_q">забыть всё?</string>
+    <string name="forgot_password">забыл пароль? пришли ссылку на почту</string>
     <string name="gemini_proxy">gemini в россии</string>
     <string name="gemini_proxy_always">всегда через прокси (работает, даже если google блокирует твой vpn)</string>
     <string name="gemini_proxy_auto">авто: прокси, когда ip кралы российский</string>
@@ -231,6 +232,7 @@
     <string name="open_in_krala">открыть</string>
     <string name="open_source">открытый код</string>
     <string name="password">пароль</string>
+    <string name="password_change_failed">не получилось сменить пароль, попробуй ещё раз в аккаунте</string>
     <string name="password_changed">пароль изменён</string>
     <string name="password_hint">от 6 символов</string>
     <string name="paste">вставить</string>
@@ -290,6 +292,7 @@
     <string name="reply">ответить</string>
     <string name="reply_failed">ответ не пришёл</string>
     <string name="reset_default">вернуть как было</string>
+    <string name="reset_sent">отправила ссылку для сброса на %1$s. открой её на этом телефоне (проверь спам).</string>
     <string name="restore">восстановить из файла</string>
     <string name="restore_done">восстановлено: чатов %1$d, сообщений %2$d, записей памяти %3$d</string>
     <string name="restore_hint">сливает копию с текущими данными, новее побеждает</string>
@@ -300,6 +303,8 @@
     <string name="searching_web">ищу в интернете…</string>
     <string name="send">отправить</string>
     <string name="send_on_enter">enter отправляет</string>
+    <string name="set_new_password">новый пароль</string>
+    <string name="set_new_password_body">ты открыл ссылку для сброса и уже вошёл. придумай новый пароль.</string>
     <string name="settings">настройки</string>
     <string name="share">поделиться</string>
     <string name="share_link">поделиться ссылкой</string>
@@ -420,6 +425,7 @@
     <string name="web_search_body">включается в меню + в поле ввода. крала ищет, читает первые страницы и отвечает по ним, сайты видны под ответом.</string>
     <string name="web_search_off">выключить поиск</string>
     <string name="web_searx_hint">адрес своего сервера</string>
+    <string name="web_sync_hint">работает и в крале для веба: войди там с тем же аккаунтом</string>
     <string name="whats_new">что нового</string>
     <string name="widget_description">спроси кралу что угодно прямо с рабочего стола</string>
     <string name="widget_hint">спроси кралу…</string>

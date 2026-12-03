@@ -25,6 +25,8 @@ import app.krala.ui.settings.BackTopBar
 /** what's new in this version: shown here and once after an update */
 object WhatsNew {
     val items = listOf(
+        "forgot your password? account → forgot password sends a reset link",
+        "krala for web on pc and iphone, with the same account and live sync",
         "krala key: move everything to another phone or the web app without an account",
         "a proper welcome on first launch, this about screen, and crash reports you can send",
         "drawings, reminders, answer variants, pinned facts, the bubble widget and quick reply",
