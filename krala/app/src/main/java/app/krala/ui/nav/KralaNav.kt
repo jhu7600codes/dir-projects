@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
@@ -46,13 +47,22 @@ private const val DURATION = 320
 @Composable
 fun KralaNav(router: IntentRouter, attachmentFile: (String) -> File, showOnboarding: Boolean = false, onOnboarded: () -> Unit = {}) {
     val nav = rememberNavController()
+    // onboarding can ask for a screen, but the nav graph only exists once NavHost below is shown
+    var pending by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     if (showOnboarding) {
         app.krala.ui.about.Onboarding(
             onDone = onOnboarded,
-            onImportKey = { onOnboarded(); nav.navigate(KralaKeyRoute(receive = true)) },
-            onProviders = { onOnboarded(); nav.navigate(ProvidersRoute) },
+            onImportKey = { pending = "key"; onOnboarded() },
+            onProviders = { pending = "providers"; onOnboarded() },
         )
         return
+    }
+    LaunchedEffect(pending) {
+        when (pending) {
+            "key" -> nav.navigate(KralaKeyRoute(receive = true))
+            "providers" -> nav.navigate(ProvidersRoute)
+        }
+        pending = null
     }
     fun back() { nav.popBackStack() }
     fun openChat(id: String) {
