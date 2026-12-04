@@ -210,7 +210,8 @@ fun clamp01(v: Double) = max(0.0, min(1.0, v))
 
 /** per-run numbers, used by achievements and the results screen. */
 class Stats {
-    var perfects = 0
+    var perfects = 0      // unused since the dash lost its beat timing; kept so old saves/tests read
+    var phased = 0        // hazards dashed straight through
     var maxCombo = 0
     var dashes = 0
     var dragDist = 0.0

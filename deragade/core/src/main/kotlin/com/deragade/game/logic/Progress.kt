@@ -108,8 +108,8 @@ object Achievements {
 
     val all: List<Achievement> = listOf(
         Achievement("tutorial", "warmed up", "finish the tutorial") { _, p -> p.tutorialDone },
-        Achievement("perfect10", "on beat", "10 perfect dashes in one run") { g, _ -> inRun(g) && g.stats.perfects >= 10 },
-        Achievement("combo32", "metronome", "hit a x32 combo") { g, _ -> inRun(g) && g.stats.maxCombo >= 32 },
+        Achievement("perfect10", "phase shift", "dash through 10 hazards in one run") { g, _ -> inRun(g) && g.stats.phased >= 10 },
+        Achievement("combo32", "hair's breadth", "x16 combo of near misses and phase-throughs") { g, _ -> inRun(g) && g.stats.maxCombo >= 16 },
         Achievement("clean", "untouchable", "clear a mode without getting hit") { g, _ -> inRun(g) && g.stats.cleanModes >= 1 && g.kind != RunKind.TUTORIAL },
         Achievement("slasher", "still in one piece", "clear slasher without a single slash") { g, _ -> inRun(g) && "slasher" in g.stats.clearedClean },
         Achievement("swarm25", "kingmaker", "lead 25 swarm into the red in one run") { g, _ -> inRun(g) && g.stats.kills >= 25 },

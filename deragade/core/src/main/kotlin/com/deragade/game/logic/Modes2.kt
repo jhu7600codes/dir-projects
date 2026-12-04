@@ -132,9 +132,9 @@ class TutorialMode : Mode("tutorial", "", 0xFF22E5FF.toInt()) {
 
     private val hints = listOf(
         "drag anywhere to move",
-        "dash: tap with a second finger while you move, or double-tap. it's optional, but it scores",
-        "dash ON the beat (when the ring closes) for a perfect",
-        "red hurts. just step out of the beams before they fire",
+        "dash: tap with a second finger or double-tap (space / click on pc, a button on vita). short burst, then a quick cooldown",
+        "while dashing you're invincible. dash straight through the red beam",
+        "red hurts when you're not dashing. step out of the beams before they fire",
         "grab the power-up",
         "that's it. modes swap every 16 bars and it keeps speeding up",
     )
@@ -147,7 +147,7 @@ class TutorialMode : Mode("tutorial", "", 0xFF22E5FF.toInt()) {
         g.hint = hints[s]
         baseline = when (s) {
             1 -> g.stats.dashes
-            2 -> g.stats.perfects
+            2 -> g.stats.phased
             else -> 0
         }
         beams = 0
@@ -159,7 +159,7 @@ class TutorialMode : Mode("tutorial", "", 0xFF22E5FF.toInt()) {
         when (step) {
             0 -> if (g.stats.dragDist > 0.8) setStep(g, 1)
             1 -> if (g.stats.dashes - baseline >= 4) setStep(g, 2)
-            2 -> if (g.stats.perfects - baseline >= 4) setStep(g, 3)
+            2 -> if (g.stats.phased - baseline >= 1) setStep(g, 3)
             3 -> if (beams >= 6 && g.hazards.isEmpty()) setStep(g, 4)
             4 -> if (g.pickups.isEmpty()) setStep(g, 5)
             5 -> if (g.beat - stepBeat > 8) g.win()
@@ -167,6 +167,8 @@ class TutorialMode : Mode("tutorial", "", 0xFF22E5FF.toInt()) {
     }
 
     override fun onBeat(g: Game, mb: Int) {
+        // step 2: a beam right on you every 4 beats until you dash through one
+        if (step == 2 && mb % 4 == 0) g.beam(g.playerLane, 2.0, 1.0)
         if (step == 3 && mb % 2 == 0 && beams < 6) {
             g.beam(g.playerLane, 2.0, 0.5)
             beams++

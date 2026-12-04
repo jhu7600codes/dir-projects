@@ -45,9 +45,11 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         const val REGEN_BEATS = 24      // 6 bars clean = +1 segment
         const val PERFECT_WINDOW = 0.13 // seconds either side of a beat
         const val GRAZE = 2.4           // near miss = within this many player radii
-        const val DASH_IFRAMES = 0.16
-        const val DASH_SLIDE = 0.08
-        const val DASH_DIST = 0.28      // a bit more than one lane
+        // jsab-style dash: a quick burst you can pass through hazards with, then a short cooldown
+        const val DASH_IFRAMES = 0.24
+        const val DASH_SLIDE = 0.1
+        const val DASH_DIST = 0.3       // a bit more than one lane
+        const val DASH_COOLDOWN = 0.42
         const val SCAR_HEAL_BEATS = 16
         const val FREEZE_TAPS = 4
         const val SLOW_FACTOR = 0.6
@@ -205,32 +207,29 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         stats.dragDist += hypot(p.x - ox, p.y - oy)
     }
 
-    /** burst along the direction you're moving. */
+    /** seconds until the next dash is ready (0 = ready) */
+    var dashCooldown = 0.0
+        private set
+    /** where the shard was during the current dash, for the afterimages */
+    val afterimages = ArrayList<DoubleArray>()
+
+    /** burst along the direction you're moving. invincible while it lasts, then a short cooldown. */
     fun dash() {
         if (!inRun || paused) return
         if (player.frozen) { mash(); return }
+        if (dashCooldown > 0 && magnet <= 0) return
         val p = player
         p.dashFrom = p.x; p.dashFromY = p.y
         p.dashTo = (p.x + dirX * DASH_DIST).coerceIn(p.r, 1 - p.r)
         p.dashToY = (p.y + dirY * DASH_DIST).coerceIn(p.r, aspect - p.r)
         p.dashAnim = 0.0
         player.iframes = DASH_IFRAMES
+        // overdrive (the "M" pickup) skips the cooldown for a few dashes
+        if (magnet > 0) { magnet--; dashCooldown = 0.08 } else dashCooldown = DASH_COOLDOWN
+        afterimages.clear()
         if (state != State.PLAY) return
         stats.dashes++
-        if (magnet > 0 || onBeat()) {
-            if (magnet > 0) magnet--
-            combo = min(combo + 1, 64)
-            stats.perfects++
-            stats.maxCombo = max(stats.maxCombo, combo)
-            score += 20L * combo
-            lastJudge = "perfect"
-            judgeT = 0.4
-            sink.fx(Fx.PERFECT)
-        } else {
-            combo = 0
-            lastJudge = ""
-            sink.fx(Fx.DASH)
-        }
+        sink.fx(Fx.DASH)
     }
 
     fun onBeat(): Boolean = beatOffsetSec() <= PERFECT_WINDOW
@@ -303,7 +302,7 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
         dirX = 0.0; dirY = -1.0
         player.iframes = 0.0; player.invuln = 0.0; player.frozenTaps = 0
         score = 0; combo = 0; health = maxHealth; slashHits = 0
-        shield = false; magnet = 0; slowUntil = -1.0; shake = 0.0; hurtT = 0.0
+        shield = false; magnet = 0; slowUntil = -1.0; shake = 0.0; hurtT = 0.0; dashCooldown = 0.0; afterimages.clear()
         paused = false
         bag.clear()
         modeIndex = if (k == RunKind.ENDLESS) cheats.startMode else 0
@@ -458,6 +457,9 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
     private fun graze(h: Hazard) {
         h.touched = true
         stats.nearMisses++
+        // combo is a chain of near misses and phase-throughs without getting hit
+        combo = min(combo + 1, 99)
+        stats.maxCombo = max(stats.maxCombo, combo)
         score += 25L * (1 + combo / 4)
         nearT = 0.5
         bursts += Burst(player.x, player.y, 0xFFFFFFFF.toInt(), 8, 0.35)
@@ -578,6 +580,9 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
 
         val p = player
         p.iframes = (p.iframes - dt).coerceAtLeast(0.0)
+        dashCooldown = (dashCooldown - dt).coerceAtLeast(0.0)
+        if (p.dashAnim < 1.0 || p.iframes > 0) { afterimages += doubleArrayOf(p.x, p.y); if (afterimages.size > 8) afterimages.removeAt(0) }
+        else if (afterimages.isNotEmpty()) afterimages.removeAt(0)
         p.invuln = (p.invuln - dt).coerceAtLeast(0.0)
         if (p.dashAnim < 1.0) {
             p.dashAnim = min(1.0, p.dashAnim + dt / DASH_SLIDE)
@@ -614,7 +619,18 @@ class Game(private val clock: BeatClock, private val sink: FxSink = FxSink {}, s
             h.step(dt, bps, p.x, p.y)
         }
         for (h in hazards) {
-            if (h.hits(p.x, p.y, p.r, b)) {
+            if (h.hits(p.x, p.y, p.r, b) && p.iframes > 0 && !h.touched && h.kind != Kind.RAM) {
+                // dashed straight through it
+                h.touched = true
+                stats.phased++
+                combo = min(combo + 1, 99)
+                stats.maxCombo = max(stats.maxCombo, combo)
+                score += 40L * (1 + combo / 4)
+                lastJudge = "phased"
+                judgeT = 0.45
+                bursts += Burst(p.x, p.y, 0xFFFFFFFF.toInt(), 12, 0.5)
+                sink.fx(Fx.PERFECT)
+            } else if (h.hits(p.x, p.y, p.r, b)) {
                 h.touched = true
                 if (!p.safe) lastHitBy = h::class.simpleName ?: "?"
                 damage(h.kind); if (state != State.PLAY) return

@@ -39,16 +39,13 @@ class DesktopPlatform(root: File) : Platform {
 }
 
 /**
- * the game is portrait. on a wide window it's drawn in a centered 9:16 column,
- * the sides get the background color.
+ * the game fills the window. wide windows (the default) get the landscape layout.
  */
 class Viewport {
     var x = 0f; var y = 0f; var w = 540f; var h = 960f
     fun fit(winW: Int, winH: Int) {
-        h = winH.toFloat()
-        w = minOf(winW.toFloat(), h * 0.5625f)
-        x = (winW - w) / 2f
-        y = 0f
+        // the whole window: landscape lays the arena on its side, the menus sit in a centered column
+        w = winW.toFloat(); h = winH.toFloat(); x = 0f; y = 0f
     }
     fun mx(px: Int) = px - x
     fun my(py: Int) = py - y
@@ -74,7 +71,7 @@ class Window {
     private var fullscreen = false
 
     fun start() {
-        canvas.preferredSize = Dimension(540, 960)
+        canvas.preferredSize = Dimension(960, 540)
         canvas.background = Color(9, 8, 18)
         canvas.ignoreRepaint = true
         canvas.focusTraversalKeysEnabled = false
@@ -202,7 +199,7 @@ object Screenshots {
         val platform = DesktopPlatform(tmp)
         val host = GameHost(platform).also { it.mouseMode = true }
         val gfx = Java2DGfx(loadDisplayFont())
-        val w = 540; val h = 960
+        val w = 960; val h = 540
         host.layout(w, h)
         fun shot(name: String, seconds: Double, before: () -> Unit = {}) {
             before()

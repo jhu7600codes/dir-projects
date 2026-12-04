@@ -137,7 +137,7 @@ class EditorScreen(private val ui: Ui) {
         checking = true
         say("checking...")
         Thread {
-            val bad = runCatching { Fairness.check(l, ui.r.h / ui.r.w.toDouble()) }.getOrDefault(emptyList())
+            val bad = runCatching { Fairness.check(l, (maxOf(ui.r.w, ui.r.h) / minOf(ui.r.w, ui.r.h)).toDouble().coerceAtLeast(1.2)) }.getOrDefault(emptyList())
             ui.post {
                 checking = false
                 unsafe = bad
@@ -221,7 +221,7 @@ class EditorScreen(private val ui: Ui) {
 
         // --- top bar
         val tb = s * 0.13f
-        kit.fill.color = kit.bg; c.drawRect(0f, 0f, w, tb, kit.fill)
+        kit.fill.color = kit.bg; c.drawRect(-kit.ox, 0f, w + kit.ox, tb, kit.fill)
         kit.iconButton(c, s * 0.07f, tb / 2, s * 0.045f, Art.Icon.BACK, Color.WHITE) { close(); ui.go(Screen.CREATE, back = true) }
         val nameR = RectF(s * 0.14f, tb * 0.18f, w * 0.5f, tb * 0.82f)
         kit.chip(c, nameR, l.name, l.accent) { ui.go(Screen.LEVEL_SETTINGS) }
@@ -234,11 +234,18 @@ class EditorScreen(private val ui: Ui) {
         kit.iconButton(c, bx + step * 4.5f, tb / 2, s * 0.04f, Art.Icon.CHECK, if (l.verified) kit.yellow else kit.gold, active = l.verified) { test() }
 
         // --- preview (same shape as the real arena)
-        val aspect = (ui.r.h / ui.r.w).toDouble().coerceAtLeast(1.2)
+        val aspect = (maxOf(ui.r.w, ui.r.h) / minOf(ui.r.w, ui.r.h)).toDouble().coerceAtLeast(1.2)
         val ph = h * 0.42f
-        var pw = (ph / aspect).toFloat()
-        var phh = ph
-        if (pw > w * 0.9f) { pw = w * 0.9f; phh = (pw * aspect).toFloat() }
+        var pw: Float
+        var phh: Float
+        if (ui.landscape) {
+            // the arena lies on its side in landscape, so the preview does too
+            pw = w * 0.96f; phh = (pw / aspect).toFloat()
+            if (phh > ph) { phh = ph; pw = (ph * aspect).toFloat() }
+        } else {
+            pw = (ph / aspect).toFloat(); phh = ph
+            if (pw > w * 0.9f) { pw = w * 0.9f; phh = (pw * aspect).toFloat() }
+        }
         pv.set((w - pw) / 2, tb + s * 0.01f, (w + pw) / 2, tb + s * 0.01f + phh)
         drawPreview(c, l, aspect)
 
@@ -281,18 +288,21 @@ class EditorScreen(private val ui: Ui) {
         val (hz, pk) = previewAt(l, cursor, aspect)
         preview.drawPreview(c, cursor, hz, pk, l.accent, l.background)
 
-        val ps = pv.width()
+        val ps = minOf(pv.width(), pv.height())
+        val rot = preview.rotated
         // chunks running here
         val chunks = l.events.filter { it.type == EvType.CHUNK && cursor >= it.beat && cursor < it.beat + it.len * 4 }
         for ((i, ch) in chunks.withIndex()) {
             kit.fill.color = kit.alpha(EvType.CHUNK.color, 0.25f)
-            c.drawRect(0f, i * ps * 0.08f, ps, (i + 1) * ps * 0.08f, kit.fill)
-            kit.label(c, "mode: ${Palette.chunkName(ch.count)} (${ch.len.toInt()} bars)", ps / 2, i * ps * 0.08f + ps * 0.055f, ps * 0.045f, Color.WHITE)
+            c.drawRect(0f, i * ps * 0.08f, pv.width(), (i + 1) * ps * 0.08f, kit.fill)
+            kit.label(c, "mode: ${Palette.chunkName(ch.count)} (${ch.len.toInt()} bars)", pv.width() / 2, i * ps * 0.08f + ps * 0.055f, ps * 0.045f, Color.WHITE)
         }
         // selected event handle
         sel?.let { e ->
             if (e.type.positional) {
-                val x = (e.x * ps).toFloat(); val y = (e.y * aspect * ps).toFloat()
+                val wx = (e.x * ps).toFloat(); val wy = (e.y * aspect * ps).toFloat()
+                val x = if (rot) pv.width() - wy else wx
+                val y = if (rot) wx else wy
                 kit.stroke.color = Color.WHITE; kit.stroke.strokeWidth = 3f
                 c.drawCircle(x, y, ps * 0.05f, kit.stroke)
                 c.drawLine(x - ps * 0.08f, y, x - ps * 0.03f, y, kit.stroke); c.drawLine(x + ps * 0.03f, y, x + ps * 0.08f, y, kit.stroke)
@@ -307,8 +317,9 @@ class EditorScreen(private val ui: Ui) {
 
         // touching the preview: place with a tool, pick, or drag the selected thing
         kit.dragArea(RectF(pv)) { x, y, end ->
-            val wx = ((x - pv.left) / pv.width()).toDouble().coerceIn(0.0, 1.0)
-            val wy = ((y - pv.top) / pv.height()).toDouble().coerceIn(0.0, 1.0)
+            // screen -> arena fractions (the landscape preview is the arena turned on its side)
+            val wx = (if (preview.rotated) (y - pv.top) / pv.height() else (x - pv.left) / pv.width()).toDouble().coerceIn(0.0, 1.0)
+            val wy = (if (preview.rotated) (pv.right - x) / pv.width() else (y - pv.top) / pv.height()).toDouble().coerceIn(0.0, 1.0)
             val e = sel
             if (moveStart == null) {
                 // finger just landed

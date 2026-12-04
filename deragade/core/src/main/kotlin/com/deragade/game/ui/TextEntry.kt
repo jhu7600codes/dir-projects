@@ -31,7 +31,7 @@ class TextEntry(val title: String, initial: String, val max: Int, val onDone: (S
 
     fun draw(c: Gfx, kit: Kit) {
         val w = kit.w; val h = kit.h; val s = kit.s
-        kit.fill.color = kit.alpha(Color.BLACK, 0.85f); c.drawRect(0f, 0f, w, h, kit.fill)
+        kit.fill.color = kit.alpha(Color.BLACK, 0.85f); c.drawRect(-kit.ox, 0f, w + kit.ox, h, kit.fill)
         // swallow touches behind the modal
         kit.tap(RectF(0f, 0f, w, h)) {}
         kit.label(c, title, w / 2, h * 0.2f, s * 0.06f, Color.WHITE)

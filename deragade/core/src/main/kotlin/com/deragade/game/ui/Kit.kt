@@ -14,6 +14,8 @@ import com.deragade.game.gfx.RectF
  */
 class Kit {
     var w = 1f; var h = 1f; var s = 1f
+    /** how far the menu column sits from the screen's left edge (landscape), for full-width strips */
+    var ox = 0f
 
     val fill = Paint()
     val stroke = Paint(Paint.Style.STROKE)
@@ -33,7 +35,7 @@ class Kit {
     class Hit(val r: RectF, val tap: (() -> Unit)?, val drag: ((Float, Float, Boolean) -> Unit)? = null, val deferTap: Boolean = false)
     val hits = ArrayList<Hit>()
 
-    fun begin(w: Float, h: Float) { this.w = w; this.h = h; this.s = w; hits.clear() }
+    fun begin(w: Float, h: Float, s: Float = w, ox: Float = 0f) { this.w = w; this.h = h; this.s = s; this.ox = ox; hits.clear() }
 
     fun alpha(c: Int, a: Float) = Art.alpha(c, a)
 
@@ -100,7 +102,7 @@ class Kit {
     }
 
     fun header(c: Gfx, title: String, sub: String = "", back: (() -> Unit)?) {
-        fill.color = bg; c.drawRect(0f, 0f, w, s * 0.27f, fill)
+        fill.color = bg; c.drawRect(-ox, 0f, w + ox, s * 0.27f, fill)
         label(c, title, w / 2, s * 0.17f, s * 0.085f, Color.WHITE)
         stroke.color = alpha(cyan, 0.35f); stroke.strokeWidth = 2f
         c.drawLine(w * 0.3f, s * 0.2f, w * 0.7f, s * 0.2f, stroke)

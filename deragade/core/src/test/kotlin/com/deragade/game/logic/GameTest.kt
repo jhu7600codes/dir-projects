@@ -40,14 +40,19 @@ class GameTest {
         clock.beat = target
     }
 
-    @Test fun dashOnTheBeatIsPerfect() {
+    @Test fun dashHasAShortCooldownAndNoBeatTiming() {
         startRun()
-        clock.beat = g.startBeat + 1.01
+        clock.beat = g.startBeat + 1.5   // off the beat on purpose: timing doesn't matter any more
         g.dash()
-        assertEquals(1, g.combo)
-        clock.beat = g.startBeat + 1.5
+        assertTrue(g.player.iframes > 0)
+        assertTrue(g.dashCooldown > 0)
+        val left = g.dashCooldown
+        g.dash()                          // still cooling down: nothing happens
+        assertEquals(left, g.dashCooldown, 1e-9)
+        repeat(40) { g.update(1 / 60.0) }
+        assertEquals(0.0, g.dashCooldown, 1e-9)
         g.dash()
-        assertEquals(0, g.combo)
+        assertTrue(g.dashCooldown > 0)
     }
 
     @Test fun twoSlashesKillEvenAtFullHealth() {
@@ -161,11 +166,12 @@ class GameTest {
         repeat(6) { g.drag(0.1, 0.0); g.drag(-0.1, 0.0) }
         g.update(0.001)
         assertEquals(1, tut.step)
-        repeat(4) { clock.beat += 0.5; g.dash() }
+        repeat(4) { clock.beat += 0.5; repeat(30) { g.update(1 / 60.0) }; g.dash() }
         g.update(0.001)
         assertEquals(2, tut.step)
-        repeat(4) { clock.beat = kotlin.math.floor(clock.beat) + 1.0; g.update(0.001); g.dash() }
-        g.update(0.001)
+        // a beam comes every few beats: keep dashing until one gets phased through
+        var tries = 0
+        while (tut.step == 2 && tries++ < 4000) { clock.beat += 0.005; g.update(0.005 * 60 / clock.bpm); g.dash() }
         assertEquals(3, tut.step)
         // stand still and eat the beams: health bottoms out at 1, never dies
         advance(30.0, 3000)
@@ -266,7 +272,7 @@ class GameTest {
         clock.beat = g.startBeat
         session.update(0.016)
         g.score = 999_999
-        g.stats.perfects = 50
+        g.stats.phased = 50
         session.update(0.016)
         assertTrue(session.toasts.isEmpty())
         assertTrue(Achievements.all.none { progress.has(it) })

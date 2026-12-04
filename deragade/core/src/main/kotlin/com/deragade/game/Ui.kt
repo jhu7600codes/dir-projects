@@ -72,9 +72,13 @@ class Ui(
 
     fun toast(title: String, body: String = "") { session.toasts += Session.Toast(title, body) }
 
-    private val w get() = r.w
+    /** landscape screens show the menus as a centered column, the arena still fills everything */
+    val landscape get() = r.w > r.h
+    private val w get() = if (landscape) minOf(r.w, r.h * 0.5625f * 1.45f) else r.w
     private val h get() = r.h
-    private val s get() = r.s
+    private val s get() = if (landscape) r.h * 0.5625f else r.w
+    /** left edge of the menu column */
+    val offX get() = (r.w - w) / 2
     private val scrolls get() = screen in setOf(Screen.LEVELS, Screen.ACHIEVEMENTS, Screen.SKINS, Screen.CREATE, Screen.ONLINE)
 
     /** true when the game itself should see touches (a live, unpaused run) */
@@ -139,11 +143,12 @@ class Ui(
     // ------------------------------------------------------------ input
 
     /** true when the ui ate the touch */
-    fun down(x: Float, y: Float): Boolean {
+    fun down(sx: Float, y: Float): Boolean {
         if (gameInput) {
-            if (x > w - s * 0.16f && y < s * 0.16f) { pause(); return true }
+            if (sx > r.w - s * 0.16f && y < s * 0.16f) { pause(); return true }
             return false
         }
+        val x = sx - offX
         if (screen == Screen.TITLE && entry == null && logo.contains(x, y)) {
             logoTaps++
             if (logoTaps >= 7 && !p.cheatsUnlocked) {
@@ -164,7 +169,8 @@ class Ui(
         return true
     }
 
-    fun move(x: Float, y: Float) {
+    fun move(sx: Float, y: Float) {
+        val x = sx - offX
         if (kotlin.math.hypot(x - downX, y - downY) > s * 0.025f) dragged = true
         val d = dragging
         if (d != null) { if (dragged) d(x, y, false); return }
@@ -173,7 +179,8 @@ class Ui(
         lastY = y
     }
 
-    fun up(x: Float, y: Float) {
+    fun up(sx: Float, y: Float) {
+        val x = sx - offX
         val d = dragging
         if (d != null) {
             // drag areas always get their end call, so they can tell a tap from a drag themselves
@@ -202,11 +209,11 @@ class Ui(
 
     fun draw(c: Gfx, beat: Double, dt: Double) {
         while (true) { (posted.poll() ?: break)() }
-        kit.begin(w, h)
+        kit.begin(w, h, s, offX)
         slideT = (slideT - dt.toFloat() * 4.5f).coerceAtLeast(0f)
         val off = slideT * slideT * w * 0.22f * slideDir
         c.save()
-        if (off != 0f) c.translate(off, 0f)
+        c.translate(offX + off, 0f)
         when (screen) {
             Screen.TITLE -> title(c, beat)
             Screen.LEVELS -> levels(c)
@@ -222,9 +229,12 @@ class Ui(
             Screen.ONLINE_DETAIL -> online.drawDetail(c)
         }
         c.restore()
-        if (slideT > 0) { kit.fill.color = kit.alpha(Color.BLACK, slideT * 0.5f); c.drawRect(0f, 0f, w, h, kit.fill) }
+        if (slideT > 0) { kit.fill.color = kit.alpha(Color.BLACK, slideT * 0.5f); c.drawRect(0f, 0f, r.w, h, kit.fill) }
+        c.save()
+        c.translate(offX, 0f)
         entry?.let { if (it.done) entry = null else it.draw(c, kit) }
         toasts(c)
+        c.restore()
     }
 
     // ------------------------------------------------------------ title
@@ -470,7 +480,7 @@ class Ui(
 
     private fun game(c: Gfx) {
         if (g.inRun) {
-            val px = w - s * 0.09f; val py = s * 0.08f
+            val px = r.w - offX - s * 0.09f; val py = s * 0.08f
             kit.fill.color = kit.alpha(Color.WHITE, 0.6f)
             c.drawRect(px - s * 0.022f, py - s * 0.03f, px - s * 0.008f, py + s * 0.03f, kit.fill)
             c.drawRect(px + s * 0.008f, py - s * 0.03f, px + s * 0.022f, py + s * 0.03f, kit.fill)
@@ -482,7 +492,7 @@ class Ui(
 
     private fun pauseMenu(c: Gfx) {
         kit.fill.color = kit.alpha(Color.BLACK, 0.78f)
-        c.drawRect(0f, 0f, w, h, kit.fill)
+        c.drawRect(-offX, 0f, w + offX, h, kit.fill)
         Art.logo(c, w / 2, h * 0.18f, s * 0.07f, 0.5)
         kit.label(c, "paused", w / 2, h * 0.3f, s * 0.07f, Color.WHITE)
         val left = w * 0.14f; val right = w * 0.86f
@@ -496,7 +506,7 @@ class Ui(
 
     private fun results(c: Gfx) {
         kit.fill.color = kit.alpha(Color.BLACK, (g.deadT * 1.5).toFloat().coerceAtMost(0.72f))
-        c.drawRect(0f, 0f, w, h, kit.fill)
+        c.drawRect(-offX, 0f, w + offX, h, kit.fill)
         val won = g.state == State.WON
         val head = when {
             won && g.kind == RunKind.TUTORIAL -> "you're ready"

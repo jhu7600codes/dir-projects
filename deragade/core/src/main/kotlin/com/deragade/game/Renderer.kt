@@ -72,12 +72,38 @@ class Renderer(private val g: Game) {
     private var wasDead = false
     private val stars = Array(60) { floatArrayOf(rnd.nextFloat(), rnd.nextFloat(), 0.3f + rnd.nextFloat()) }
 
+    /** landscape screens run the arena turned 90 degrees: hazards that "fall" in the logic come from the right */
+    var rotated = false; private set
+    /** arena size in pixels in world orientation (before the rotation) */
+    private var aw = 1f
+    private var ah = 1f
+
     fun layout(width: Int, height: Int) {
         w = width.toFloat()
         h = height.toFloat()
-        s = w
+        rotated = w > h
+        s = if (rotated) h else w
+        aw = s
+        ah = if (rotated) w else h
         padTop = h
-        g.aspect = (padTop / s).toDouble()
+        g.aspect = (ah / s).toDouble()
+    }
+
+    private fun worldBegin(c: Gfx) { c.save(); if (rotated) { c.translate(w, 0f); c.rotate(90f, 0f, 0f) } }
+    fun toScreenX(wx: Float, wy: Float) = if (rotated) w - wy else wx
+    fun toScreenY(wx: Float, wy: Float) = if (rotated) wx else wy
+
+    // text inside the arena is drawn upright after the world pass, at the right screen spot
+    private class WText(val s: String, val x: Float, val y: Float, val dx: Float, val dy: Float, val size: Float, val color: Int)
+    private val wtexts = ArrayList<WText>()
+    private fun wtext(str: String, x: Float, y: Float, dx: Float, dy: Float, size: Float, color: Int) { wtexts += WText(str, x, y, dx, dy, size, color) }
+    private fun flushWorldText(c: Gfx) {
+        text.textAlign = Align.CENTER
+        for (t in wtexts) {
+            text.textSize = t.size; text.color = t.color
+            c.drawText(t.s, toScreenX(t.x, t.y) + t.dx, toScreenY(t.x, t.y) + t.dy, text)
+        }
+        wtexts.clear()
     }
 
     private fun X(x: Double) = (x * s).toFloat()
@@ -103,6 +129,7 @@ class Renderer(private val g: Game) {
 
         drawBackground(c, beat, pulse, if (inGame) accent else cyan, dt)
         if (inGame) {
+            worldBegin(c)
             drawLanes(c, beat, pulse, accent)
             drawHazards(c, beat, afterDark = false)
             drawPickups(c, beat)
@@ -110,15 +137,20 @@ class Renderer(private val g: Game) {
             drawSwarm(c)
             drawBoss(c, beat)
             drawSlasher(c, beat)
+            c.restore()
             if (g.dark) {
                 drawDark(c, pulse)
-                drawHazards(c, beat, afterDark = true)
+                worldBegin(c); drawHazards(c, beat, afterDark = true); c.restore()
             }
+            worldBegin(c)
             if (g.state != State.DEAD) drawPlayer(c, beat)
-        } else if (!showGame) {
-            drawMenuIdle(c, beat, pulse, idleShard)
+            drawParts(c, dt)
+            c.restore()
+            flushWorldText(c)
+        } else {
+            if (!showGame) drawMenuIdle(c, beat, pulse, idleShard)
+            drawParts(c, dt)
         }
-        drawParts(c, dt)
         c.restore()
 
         if (inGame && g.flashT > 0) {
@@ -224,20 +256,20 @@ class Renderer(private val g: Game) {
         for (l in 0 until LANES) {
             val x0 = l * laneW
             when (g.infected[l]) {
-                2 -> { fill.color = alpha(green, 0.16f + pulse * 0.08f); c.drawRect(x0, 0f, x0 + laneW, h, fill) }
-                1 -> { fill.color = alpha(green, if ((beat * 4).toInt() % 2 == 0) 0.14f else 0.03f); c.drawRect(x0, 0f, x0 + laneW, h, fill) }
+                2 -> { fill.color = alpha(green, 0.16f + pulse * 0.08f); c.drawRect(x0, 0f, x0 + laneW, ah, fill) }
+                1 -> { fill.color = alpha(green, if ((beat * 4).toInt() % 2 == 0) 0.14f else 0.03f); c.drawRect(x0, 0f, x0 + laneW, ah, fill) }
             }
         }
         stroke.strokeWidth = 2f
         stroke.color = alpha(accent, 0.08f + pulse * 0.1f)
-        for (l in 1 until LANES) c.drawLine(l * laneW, 0f, l * laneW, h, stroke)
+        for (l in 1 until LANES) c.drawLine(l * laneW, 0f, l * laneW, ah, stroke)
     }
 
     private fun drawDark(c: Gfx, pulse: Float) {
         // pitch black except a small light around you, and the whole arena flashes on each beat
         val a = (0.95f - pulse * 0.75f).coerceIn(0f, 1f)
         val p = g.player
-        c.darkness(X(p.x), Y(p.y), s * 0.24f, a)
+        c.darkness(toScreenX(X(p.x), Y(p.y)), toScreenY(X(p.x), Y(p.y)), s * 0.24f, a)
     }
 
     /**
@@ -250,13 +282,13 @@ class Renderer(private val g: Game) {
                 val x0 = X(hz.lane * LANE_W)
                 val x1 = X((hz.lane + 1) * LANE_W)
                 val col = if (hz.kind == Kind.SLASH) Color.rgb(255, 60, 80) else pink
-                zone(c, x0, 0f, x1, h, hz.warning(beat), hz.active(beat), beat, hz.start, hz.warn, col, vertical = true)
+                zone(c, x0, 0f, x1, ah, hz.warning(beat), hz.active(beat), beat, hz.start, hz.warn, col, vertical = true)
                 if (hz.kind == Kind.SLASH && hz.active(beat)) {
                     stroke.color = Color.WHITE; stroke.strokeWidth = 6f
-                    c.drawLine(x0, 0f, x1, h, stroke)
+                    c.drawLine(x0, 0f, x1, ah, stroke)
                 }
             }
-            is Band -> zone(c, 0f, Y(hz.y0), w, Y(hz.y0 + hz.h), hz.warning(beat), hz.active(beat), beat, hz.start, hz.warn, pink, vertical = false)
+            is Band -> zone(c, 0f, Y(hz.y0), aw, Y(hz.y0 + hz.h), hz.warning(beat), hz.active(beat), beat, hz.start, hz.warn, pink, vertical = false)
             is Laser -> {
                 val x0 = X(hz.ax); val y0 = Y(hz.ay)
                 val x1 = X(hz.ax + hz.dx * 3); val y1 = Y(hz.ay + hz.dy * 3)
@@ -320,8 +352,8 @@ class Renderer(private val g: Game) {
                 if (hz.kind == Kind.RAM && beat < hz.spawn) {
                     // a charge that hasn't started yet: flash the stripe it's about to run down
                     fill.color = alpha(orange, if ((beat * 6).toInt() % 2 == 0) 0.24f else 0.07f)
-                    if (hz.vy != 0.0) c.drawRect(X(hz.x0), 0f, X(hz.x0 + hz.w), h, fill)
-                    else c.drawRect(0f, Y(hz.y0), w, Y(hz.y0 + hz.h), fill)
+                    if (hz.vy != 0.0) c.drawRect(X(hz.x0), 0f, X(hz.x0 + hz.w), ah, fill)
+                    else c.drawRect(0f, Y(hz.y0), aw, Y(hz.y0 + hz.h), fill)
                     continue
                 }
                 val y = hz.y(beat); val bx = hz.x(beat)
@@ -408,7 +440,7 @@ class Renderer(private val g: Game) {
             }
             glow.color = alpha(col, 0.25f); c.drawCircle(x, y, r * 1.8f, glow)
             stroke.color = col; stroke.strokeWidth = 4f; c.drawCircle(x, y, r, stroke)
-            text.color = col; c.drawText(label, x, y + text.textSize * 0.35f, text)
+            wtext(label, x, y, 0f, text.textSize * 0.35f, text.textSize, col)
         }
     }
 
@@ -514,6 +546,12 @@ class Renderer(private val g: Game) {
             stroke.color = alpha(Color.WHITE, (1 - p.dashAnim).toFloat() * 0.6f); stroke.strokeWidth = r * 1.4f
             c.drawLine(X(p.dashFrom), Y(p.dashFromY), x, y, stroke)
         }
+        // dash afterimages: fading copies along the dash path
+        val ai = g.afterimages
+        for ((i, pos) in ai.withIndex()) {
+            val a = (i + 1f) / (ai.size + 1f)
+            drawShape(c, X(pos[0]), Y(pos[1]), r * (0.5f + 0.4f * a), alpha(skinCol, 0.35f * a), skin.shape)
+        }
         trail.addLast(x to y)
         while (trail.size > 10) trail.removeFirst()
         trail.forEachIndexed { i, (tx, ty) ->
@@ -540,20 +578,25 @@ class Renderer(private val g: Game) {
             c.drawArc(rect, -90f + i * seg + 6f, seg - 12f, stroke)
         }
 
-        // beat ring: shrinks onto the shard, lands exactly on the beat
+        // dash ring: fills back up while the dash recharges, faint when it's ready
         if (g.state == State.PLAY) {
-            val f = (beat - floor(beat)).toFloat()
-            val ring = r * (2.6f + (1 - f) * 3.5f)
-            stroke.color = alpha(Color.WHITE, 0.06f + f * 0.3f); stroke.strokeWidth = 3f
-            c.drawCircle(x, y, ring, stroke)
+            val ringR = r * 2.9f
+            rect.set(x - ringR, y - ringR, x + ringR, y + ringR)
+            if (g.dashCooldown > 0) {
+                val f = 1f - (g.dashCooldown / Game.DASH_COOLDOWN).toFloat().coerceIn(0f, 1f)
+                stroke.color = alpha(Color.WHITE, 0.45f); stroke.strokeWidth = 3f
+                c.drawArc(rect, -90f, 360f * f, stroke)
+            } else {
+                stroke.color = alpha(skinCol, 0.18f); stroke.strokeWidth = 2f
+                c.drawCircle(x, y, ringR, stroke)
+            }
             val hx = g.dirX.toFloat(); val hy = g.dirY.toFloat()
             stroke.color = alpha(skinCol, 0.5f); stroke.strokeWidth = r * 0.25f
             c.drawLine(x + hx * r * 2.9f, y + hy * r * 2.9f, x + hx * r * 3.9f, y + hy * r * 3.9f, stroke)
         }
         if (g.mirrorDrag) {
             text.textAlign = Align.CENTER
-            text.textSize = s * 0.04f; text.color = Color.rgb(74, 242, 200)
-            c.drawText(if (g.flipY) "<> ^v" else "<>", x, y + r * 5.2f, text)
+            wtext(if (g.flipY) "<> ^v" else "<>", x, y, 0f, r * 5.2f, s * 0.04f, Color.rgb(74, 242, 200))
         }
 
         val blink = p.invuln > 0 && (beat * 8).toInt() % 2 == 0
@@ -573,7 +616,9 @@ class Renderer(private val g: Game) {
                 drawShape(c, x + o, y, r, alpha(Color.CYAN, 0.6f), skin.shape)
             }
             val col = if (g.hurtT > 0.3 || p.iframes > 0) Color.WHITE else body
-            drawShape(c, x, y, r, col, skin.shape)
+            // jsab-style: the shard shrinks while dashing
+            val dr = if (p.iframes > 0) r * 0.62f else r
+            drawShape(c, x, y, dr, col, skin.shape)
             c.restore()
             // a crack for every lost segment (up to 3 drawn)
             stroke.color = Color.argb(220, 20, 10, 20); stroke.strokeWidth = r * 0.14f
@@ -607,24 +652,20 @@ class Renderer(private val g: Game) {
             bomb(c, bx, by, beat)
             val left = ceil(g.bombFuse - beat).toInt().coerceAtLeast(0)
             text.textAlign = Align.CENTER
-            text.textSize = s * 0.035f; text.color = if (left <= 2) pink else orange
-            c.drawText("$left", bx, by - r * 1.4f, text)
+            wtext("$left", x, y, r * 2.2f, -r * 3.6f, s * 0.035f, if (left <= 2) pink else orange)
         }
         if (p.frozen) {
             fill.color = alpha(Color.rgb(170, 240, 255), 0.55f)
             c.drawRect(x - r * 2, y - r * 2, x + r * 2, y + r * 2, fill)
             text.textAlign = Align.CENTER
-            text.textSize = s * 0.04f; text.color = Color.WHITE
-            c.drawText("tap x${p.frozenTaps}", x, y - r * 3.2f, text)
+            wtext("tap x${p.frozenTaps}", x, y, 0f, -r * 3.2f, s * 0.04f, Color.WHITE)
         }
         text.textAlign = Align.CENTER
         if (g.judgeT > 0 && g.lastJudge.isNotEmpty()) {
-            text.textSize = s * 0.045f; text.color = alpha(yellow, (g.judgeT / 0.4).toFloat())
-            c.drawText(g.lastJudge, x, y + r * 4.2f, text)
+            wtext(g.lastJudge, x, y, 0f, r * 4.6f, s * 0.045f, alpha(yellow, (g.judgeT / 0.45).toFloat()))
         }
         if (g.nearT > 0) {
-            text.textSize = s * 0.04f; text.color = alpha(Color.WHITE, (g.nearT / 0.5).toFloat())
-            c.drawText("close!", x, y - r * 4.5f - (0.5f - g.nearT.toFloat()) * s * 0.06f, text)
+            wtext("close!", x, y, 0f, -r * 4.5f - (0.5f - g.nearT.toFloat()) * s * 0.06f, s * 0.04f, alpha(Color.WHITE, (g.nearT / 0.5).toFloat()))
         }
     }
 
@@ -723,7 +764,7 @@ class Renderer(private val g: Game) {
         }
         c.drawText("$where${g.mode?.name ?: ""}  ${g.bpm.toInt()}bpm", s * 0.04f, top + s * 0.05f, text)
         if (g.combo > 1) { text.color = skin.color; c.drawText("x${g.combo}", s * 0.04f, top + s * 0.095f, text) }
-        if (g.magnet > 0) { text.color = yellow; c.drawText("magnet ${g.magnet}", s * 0.04f, top + s * 0.14f, text) }
+        if (g.magnet > 0) { text.color = yellow; c.drawText("overdrive ${g.magnet}", s * 0.04f, top + s * 0.14f, text) }
         if (g.cheats.any) { text.color = alpha(pink, 0.7f); c.drawText("cheats on", s * 0.04f, top + s * 0.185f, text) }
         text.textAlign = Align.CENTER
 
@@ -763,14 +804,14 @@ class Renderer(private val g: Game) {
         stroke.strokeWidth = 2f
         stroke.color = alpha(accent, 0.08f + pulse * 0.1f)
         val laneW = (LANE_W * s).toFloat()
-        for (l in 1 until LANES) c.drawLine(l * laneW, 0f, l * laneW, h, stroke)
+        worldBegin(c)
+        for (l in 1 until LANES) c.drawLine(l * laneW, 0f, l * laneW, ah, stroke)
         drawHazards(c, beat, false, hazards.filter { !it.gone(beat, g.aspect) })
-        text.textSize = s * 0.04f
-        text.textAlign = Align.CENTER
         for (p in pickups) {
             val col = when (p.type) { Power.SHIELD -> cyan; Power.SLOWMO -> Color.rgb(180, 140, 255); Power.MAGNET -> yellow; Power.CURE -> green }
             stroke.color = col; stroke.strokeWidth = 3f; c.drawCircle(X(p.x), Y(p.y), s * 0.035f, stroke)
         }
+        c.restore()
     }
 
     private fun bg(accent: Int) = Color.rgb(9 + Color.red(accent) / 40, 8 + Color.green(accent) / 40, 18 + Color.blue(accent) / 40)

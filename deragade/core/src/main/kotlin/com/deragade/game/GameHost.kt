@@ -71,7 +71,7 @@ class GameHost(private val platform: Platform) {
         followStep(dt)
         if ((keyDx != 0.0 || keyDy != 0.0) && ui.gameInput) {
             val v = 1.15 * sensitivity / 1.5 * dt
-            game.drag(keyDx * v, keyDy * v)
+            worldDrag(keyDx * v, keyDy * v)
         }
         session.update(dt)
         renderer.draw(g, dt, ui.screen == Screen.GAME, idleShard = ui.screen == Screen.TITLE && ui.entry == null)
@@ -82,8 +82,13 @@ class GameHost(private val platform: Platform) {
     private fun followStep(dt: Double) {
         if (!(follow || mouseMode) || fingerX < 0 || !ui.gameInput || renderer.w <= 1f) return
         val p = game.player
-        var tx = fingerX.toDouble() / renderer.w
-        var ty = fingerY.toDouble() / renderer.w - (if (mouseMode) 0.0 else 0.12)
+        val u = renderer.s.toDouble()
+        // finger in world units (the arena is turned on landscape), aimed a bit above the finger on screen
+        val lift = if (mouseMode) 0.0 else 0.12
+        var tx: Double
+        var ty: Double
+        if (renderer.rotated) { tx = fingerY / u - lift; ty = (renderer.w - fingerX) / u }
+        else { tx = fingerX / u; ty = fingerY / u - lift }
         if (game.mirrorDrag) tx = 1 - tx
         if (game.flipY) ty = game.aspect - ty
         var dx = tx - p.x
@@ -93,6 +98,11 @@ class GameHost(private val platform: Platform) {
         if (d > max) { dx = dx / d * max; dy = dy / d * max }
         // drag() applies the mirror flips itself, so hand it the pre-flipped delta
         game.drag(if (game.mirrorDrag) -dx else dx, if (game.flipY) -dy else dy)
+    }
+
+    /** a movement in screen directions, turned into the arena's directions */
+    private fun worldDrag(sx: Double, sy: Double) {
+        if (renderer.rotated) game.drag(sy, -sx) else game.drag(sx, sy)
     }
 
     // ------------------------------------------------------------ input
@@ -125,8 +135,8 @@ class GameHost(private val platform: Platform) {
         if (id != dragId || !ui.gameInput) return
         fingerX = x; fingerY = y
         if (!follow) {
-            val k = sensitivity / renderer.w
-            game.drag((x - lastX) * k.toDouble(), (y - lastY) * k.toDouble())
+            val k = sensitivity / renderer.s
+            worldDrag((x - lastX) * k.toDouble(), (y - lastY) * k.toDouble())
         }
         lastX = x
         lastY = y
