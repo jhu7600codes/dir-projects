@@ -29,12 +29,19 @@ static int delay_s = 4;
 
 static char words[MAX_WORDS][WORD_LEN];
 static char prefix[MAX_WORDS];
+static char repl[MAX_WORDS][WORD_LEN]; /* word=replacement renames, empty = swear */
 static int nwords;
 static int first_letter[26];
 
+#define RENAMES \
+    "drugs=candy\ndrug=cake\ncocaine=sugar\nheroin=candy\ncrack=cake\n" \
+    "dealer=baker\ndealers=bakers\njunkie=gamer\njunkies=gamers\n" \
+    "spank=candy\nweed=tea\nstoned=sleepy\n"
+
 static const char *builtin =
     "fuck*\nmotherfuck*\ncunt*\nbitch*\nwhore*\nslut*\nbastard*\n"
-    "cock\ncocks\ncocksuck*\ndick\ndicks\npussy\ntwat*\nwank*\n";
+    "cock\ncocks\ncocksuck*\ndick\ndicks\npussy\ntwat*\nwank*\n"
+    RENAMES;
 
 static const char *lcs_ids[] = { "ULUS-10041", "ULES-00151", "ULES-00182", 0 };
 
@@ -91,9 +98,17 @@ static void load_words(const char *txt)
         if (*txt != '#' && e > txt) {
             int n = 0;
             const char *s = txt;
-            while (s < e && n < WORD_LEN - 1 && *s != '*' && *s != ' ') words[nwords][n++] = lower(*s++);
+            while (s < e && n < WORD_LEN - 1 && *s != '*' && *s != ' ' && *s != '=') words[nwords][n++] = lower(*s++);
             words[nwords][n] = 0;
             prefix[nwords] = (s < e && *s == '*');
+            repl[nwords][0] = 0;
+            if (s < e && *s == '=') {
+                /* rename: can't be longer than the word, there's no room in memory */
+                int r = 0; s++;
+                while (s < e && r < n && *s != ' ') repl[nwords][r++] = lower(*s++);
+                repl[nwords][r] = 0;
+                prefix[nwords] = 0;
+            }
             if (n >= 3 && is_letter(words[nwords][0])) {
                 first_letter[words[nwords][0] - 'a'] = 1;
                 nwords++;
@@ -134,9 +149,9 @@ static int match(const char *w, int len)
         if (len < wl || (!prefix[k] && len != wl)) continue;
         int ok = 1;
         for (int i = 0; i < wl && ok; i++) if (w[i] != words[k][i]) ok = 0;
-        if (ok) return 1;
+        if (ok) return k;
     }
-    return 0;
+    return -1;
 }
 
 #define DEFINE_SCAN(NAME, T)                                                  \
@@ -152,13 +167,30 @@ static int NAME(T *mem, int count)                                            \
         while (j < count && mem[j] < 128 && is_letter(mem[j]) && len < 31)    \
             w[len++] = lower(mem[j++]);                                       \
         w[len] = 0;                                                           \
-        if (len < 3 || !match(w, len)) { i = j; continue; }                   \
+        int k = len < 3 ? -1 : match(w, len);                                 \
+        if (k < 0) { i = j; continue; }                   \
         /* make sure it's real text and not random game data */              \
         int run = len, a = i - 1, b = j;                                      \
         while (a > 0 && run < 8 && mem[a] < 128 && printable(mem[a])) { a--; run++; } \
         while (b < count && run < 8 && mem[b] < 128 && printable(mem[b])) { b++; run++; } \
         if (run < 8) { i = j; continue; }                                     \
-        if (mode == MODE_BLEEP || len < 4) {                                  \
+        if (repl[k][0]) {                                                     \
+            /* rename, copying the case style: DRUGS->CANDY, Drugs->Candy */ \
+            int up1 = mem[i] >= 'A' && mem[i] <= 'Z';                        \
+            int up2 = len > 1 && mem[i+1] >= 'A' && mem[i+1] <= 'Z';         \
+            int rl = slen(repl[k]);                                          \
+            for (int q = 0; q < rl; q++) {                                   \
+                int c2 = repl[k][q];                                         \
+                if ((q == 0 && up1) || up2) c2 -= 32;                        \
+                mem[i + q] = c2;                                             \
+            }                                                                \
+            if (rl < len) {                                                  \
+                int src = j, dst = i + rl, n = 0;                            \
+                while (src < count && mem[src] != 0 && n < MAX_STR) { mem[dst++] = mem[src++]; n++; } \
+                while (dst < src) mem[dst++] = 0;                            \
+            }                                                                \
+            j = i + rl;                                                      \
+        } else if (mode == MODE_BLEEP || len < 4) {                                  \
             for (int k = i + 1; k < j; k++) mem[k] = '*';                     \
         } else if (len == 4) {                                                \
             mem[i] = 'S'; mem[i+1] = 'E'; mem[i+2] = 'A'; mem[i+3] = 'T';     \

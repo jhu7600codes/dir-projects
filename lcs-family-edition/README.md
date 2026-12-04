@@ -10,7 +10,7 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 | strong swearing (text) | plugin replaces it live in memory (SEAT / CHAIR / bleep) | v1.0, untested on real vita |
 | mild swearing ("shit" etc) | keep it, rarely is fine | done (allowed list) |
 | swearing in voice lines | can't really cut it, leave as is | won't fix |
-| drugs | rename mentions in text | todo |
+| drugs | plugin renames them: drugs->candy, cocaine->sugar, dealer->baker... (edit `ms0:/LFH/words.txt`) | done, untested on real vita |
 | strip club | retexture into a karaoke restaurant (yuzao style) | todo |
 | everything else | chair | todo |
 | hookers | remove from spawning or chair | todo |

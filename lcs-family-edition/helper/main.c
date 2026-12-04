@@ -76,7 +76,11 @@ static void setup_folders(void)
             fputs("# words to replace, one per line. word* = anything starting with it\n"
                   "# mild stuff like shit, damn, hell, crap is left alone on purpose\n"
                   "fuck*\nmotherfuck*\ncunt*\nbitch*\nwhore*\nslut*\nbastard*\n"
-                  "cock\ncocks\ncocksuck*\ndick\ndicks\npussy\ntwat*\nwank*\n", f);
+                  "cock\ncocks\ncocksuck*\ndick\ndicks\npussy\ntwat*\nwank*\n"
+                  "# renames: word=new word (new word can't be longer)\n"
+                  "drugs=candy\ndrug=cake\ncocaine=sugar\nheroin=candy\ncrack=cake\n"
+                  "dealer=baker\ndealers=bakers\njunkie=gamer\njunkies=gamers\n"
+                  "spank=candy\nweed=tea\nstoned=sleepy\n", f);
             fclose(f);
         }
     }
