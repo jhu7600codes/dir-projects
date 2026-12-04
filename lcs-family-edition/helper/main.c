@@ -26,6 +26,8 @@ static int mode = 0, scan8 = 0;
 static char status[128] = "";
 static char appdir[256] = "";
 
+static void native_last(void);
+
 static int exists(const char *p) { struct stat st; return stat(p, &st) == 0; }
 
 static int count_files(const char *dir)
@@ -125,6 +127,7 @@ static void install_plugin(void)
         fprintf(g, "%s%s\n", need_nl ? "\n" : "", PLUGIN_LINE);
         fclose(g);
     }
+    native_last();
     strcpy(status, "plugin installed! check it's on in adrenaline");
 }
 
@@ -243,6 +246,49 @@ static int copy_tree(const char *src, const char *dst)
     return n;
 }
 
+#define NATIVE_LINE "ms0:/seplugins/gta_native.prx 1"
+
+/* cheat device has to load before nativeres, so nativeres always goes last */
+static void native_last(void)
+{
+    static char keep[4096], native[256];
+    keep[0] = native[0] = 0;
+    FILE *f = fopen("ms0:/seplugins/game.txt", "r");
+    if (!f) return;
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, "gta_native.prx")) { strncpy(native, line, sizeof native - 1); continue; }
+        if (strlen(keep) + strlen(line) + 2 < sizeof keep) strcat(keep, line);
+    }
+    fclose(f);
+    if (!native[0]) return;
+    size_t k = strlen(keep);
+    if (k && keep[k - 1] != '\n') strcat(keep, "\n");
+    native[strcspn(native, "\r\n")] = 0;
+    f = fopen("ms0:/seplugins/game.txt", "w");
+    if (!f) return;
+    fprintf(f, "%s%s\n", keep, native);
+    fclose(f);
+}
+
+static void install_nativeres(void)
+{
+    char src[300];
+    snprintf(src, sizeof src, "%sgta_native.prx", appdir);
+    FILE *in = fopen(src, "rb");
+    if (!in) { strcpy(status, "gta_native.prx missing in LFH folder"); return; }
+    FILE *out = fopen("ms0:/seplugins/gta_native.prx", "wb");
+    if (!out) { fclose(in); strcpy(status, "couldn't write to seplugins"); return; }
+    char buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
+    fclose(in);
+    fclose(out);
+    if (!line_in_gametxt("gta_native.prx")) add_gametxt_line(NATIVE_LINE);
+    native_last();
+    strcpy(status, "nativeres in! force high memory must be OFF");
+}
+
 static void install_cheatdevice(void)
 {
     char src[300];
@@ -251,6 +297,7 @@ static void install_cheatdevice(void)
     int n = copy_tree(src, "ms0:/PSP/PLUGINS/cheatdevice_remastered");
     if (n <= 0) { strcpy(status, "cheat device files missing in LFH folder"); return; }
     if (!line_in_gametxt("cdr_compat_loader.prx")) add_gametxt_line(CDR_LINE);
+    native_last();
     strcpy(status, "cheat device in! turn on force high memory, then L+UP");
 }
 
@@ -272,7 +319,8 @@ static void last_log_lines(char out[3][64])
 static void draw(int sel)
 {
     static const char *items[] = { "text mode", "also scan 8-bit text", "install plugin",
-                                   "install save (free roam)", "install cheat device", "save settings",
+                                   "install save (free roam)", "install cheat device", "install nativeres (hd)",
+                                   "save settings",
                                    "clear log", "exit" };
     char log[3][64];
     last_log_lines(log);
@@ -283,7 +331,7 @@ static void draw(int sel)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("  lcs family edition, now with chairs\n\n");
 
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 9; i++) {
         pspDebugScreenSetTextColor(i == sel ? 0xFF00FFFF : 0xFFFFFFFF);
         printf(" %s %-22s", i == sel ? ">" : " ", items[i]);
         if (i == 0) printf("< %-5s >", modes[mode]);
@@ -294,6 +342,7 @@ static void draw(int sel)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("\n  plugin in game.txt : %-3s\n", plugin_in_gametxt() ? "yes" : "no");
     printf("  cheat device       : %-3s   (in-game: L + UP)\n", line_in_gametxt("cdr_compat_loader.prx") ? "yes" : "no");
+    printf("  nativeres (hd)     : %-3s   (force high memory OFF)\n", line_in_gametxt("gta_native.prx") ? "yes" : "no");
     printf("  radio stul songs   : %d   (SAVEDATA/ULUS10041CUSTOMTRACKS)\n", count_files("ms0:/PSP/SAVEDATA/ULUS10041CUSTOMTRACKS"));
     printf("  chair voice lines  : %d   (needs pc, see readme)\n", count_files("ms0:/LFH/chair"));
     printf("\n  chair = fuck -> SEAT, longer swears -> CHAIR\n");
@@ -333,8 +382,8 @@ int main(int argc, char *argv[])
         unsigned int press = pad.Buttons & ~old;
         old = pad.Buttons;
 
-        if (press & PSP_CTRL_UP) sel = (sel + 7) % 8;
-        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 8;
+        if (press & PSP_CTRL_UP) sel = (sel + 8) % 9;
+        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 9;
         if (press & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) {
             int d = (press & PSP_CTRL_RIGHT) ? 1 : 2;
             if (sel == 0) mode = (mode + d) % 3;
@@ -346,9 +395,10 @@ int main(int argc, char *argv[])
             if (sel == 2) install_plugin();
             if (sel == 3) install_save();
             if (sel == 4) install_cheatdevice();
-            if (sel == 5) save_config();
-            if (sel == 6) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
-            if (sel == 7) break;
+            if (sel == 5) install_nativeres();
+            if (sel == 6) save_config();
+            if (sel == 7) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
+            if (sel == 8) break;
         }
     }
     sceKernelExitGame();
