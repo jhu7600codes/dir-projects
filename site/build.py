@@ -21,7 +21,7 @@ from collections import defaultdict
 HERE = os.path.dirname(os.path.abspath(__file__))
 DL_EXT = re.compile(r"\.(apk|apks|xapk|aab|deb|ipa|vpk|zip|exe|msi|dmg|appimage|tar\.gz|tgz|7z|gmd|jar|whl)$", re.I)
 SKIP_DL = re.compile(r"(gradle-wrapper\.jar$|/build/|/node_modules/|/\.gradle/)")
-SKIP_TOP = {".github", ".gitignore", ".gitattributes"}
+SKIP_TOP = {".github", ".gitignore", ".gitattributes", "site", ".vercel"}
 MAX_DIFF_FILE = 60_000
 MAX_DIFF_TOTAL = 400_000
 

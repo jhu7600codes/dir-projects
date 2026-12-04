@@ -39,6 +39,21 @@ function bar(a, d) {
 const extOf = n => (n.match(/\.(tar\.gz|[a-z0-9]+)$/i) || [, ""])[1].toLowerCase();
 const branchOpts = (cur) => D.branches.map(b => `<option value="${esc(b.name)}"${b.name === cur ? " selected" : ""}>${esc(b.name)}${b.name === D.meta.default ? " (default)" : ""}</option>`).join("");
 
+// ---------- platform icons ----------
+const ICONS = {
+  android: '<path d="M4.5 17a7.5 7.5 0 0 1 15 0z" fill="#3ddc84"/><path d="M8 10.6 6.3 7.8M16 10.6l1.7-2.8" stroke="#3ddc84" stroke-width="1.6" stroke-linecap="round"/><circle cx="9.3" cy="14" r="1" fill="var(--icon-hole)"/><circle cx="14.7" cy="14" r="1" fill="var(--icon-hole)"/>',
+  ios: '<path d="M15.6 7.6c-1.4 0-2.4.8-3.4.8s-1.9-.8-3.2-.8c-2 0-4 1.7-4 5 0 3.6 2.6 8 4.4 8 1 0 1.5-.6 2.8-.6s1.7.6 2.8.6c1.4 0 2.8-2.3 3.4-4.1-2-.8-2.6-3.9-.5-5.3-.8-1.1-1.8-1.6-2.3-1.6z" fill="currentColor"/><path d="M12.3 6.8c0-1.9 1.4-3.4 3-3.6.1 1.9-1.3 3.5-3 3.6z" fill="currentColor"/>',
+  linux: '<ellipse cx="12" cy="12.5" rx="6" ry="8.5" fill="currentColor"/><ellipse cx="12" cy="15" rx="3.8" ry="5.2" fill="var(--icon-hole)"/><circle cx="10.2" cy="7.6" r="1.1" fill="var(--icon-hole)"/><circle cx="13.8" cy="7.6" r="1.1" fill="var(--icon-hole)"/><path d="M10.6 9.4h2.8L12 11z" fill="#e8a317"/><ellipse cx="8.6" cy="21" rx="2.4" ry="1.1" fill="#e8a317"/><ellipse cx="15.4" cy="21" rx="2.4" ry="1.1" fill="#e8a317"/>',
+  vita: '<rect x="1" y="7" width="22" height="10" rx="5" fill="#4b7bd8"/><rect x="7" y="8.6" width="10" height="6.8" rx=".6" fill="var(--icon-hole)"/><circle cx="4.1" cy="12" r="1.1" fill="var(--icon-hole)"/><circle cx="19.9" cy="12" r="1.1" fill="var(--icon-hole)"/>',
+  python: '<path d="M11.9 2.5c-4.5 0-4.2 2-4.2 2v2.1h4.3v.6H5.9S3 6.9 3 11.4s2.5 4.4 2.5 4.4H7v-2.1s-.1-2.5 2.5-2.5h4.3s2.4 0 2.4-2.3V5s.4-2.5-4.3-2.5z" fill="#3776ab"/><circle cx="9.6" cy="4.6" r=".9" fill="var(--icon-hole)"/><path d="M12.1 21.5c4.5 0 4.2-2 4.2-2v-2.1H12v-.6h6.1s2.9.3 2.9-4.2-2.5-4.4-2.5-4.4H17v2.1s.1 2.5-2.5 2.5h-4.3s-2.4 0-2.4 2.3V19s-.4 2.5 4.3 2.5z" fill="#f2c434"/><circle cx="14.4" cy="19.4" r=".9" fill="var(--icon-hole)"/>',
+  web: '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="4" ry="9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 9h17M3.5 15h17" stroke="currentColor" stroke-width="1.4"/>',
+  "gd level": '<rect x="3" y="3" width="18" height="18" rx="2" fill="#f5c400"/><rect x="7.5" y="7.5" width="9" height="9" fill="#22b14c"/><rect x="10" y="10" width="4" height="4" fill="#f5c400"/>',
+  code: '<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+};
+const icon = (k, size = 16) => `<svg class="pi" width="${size}" height="${size}" viewBox="0 0 24 24" role="img" aria-label="${esc(k)}"><title>${esc(k)}</title>${ICONS[k] || ICONS.code}</svg>`;
+const icons = (kinds, size) => `<span class="pis">${kinds.map(k => icon(k, size)).join("")}</span>`;
+const extKind = n => /\.(apk|apks|xapk|aab)$/i.test(n) ? "android" : /iphoneos|\.ipa$/i.test(n) ? "ios" : /\.vpk$/i.test(n) ? "vita" : /\.gmd$/i.test(n) ? "gd level" : /\.(deb|appimage|tar\.gz)$/i.test(n) ? "linux" : /\.whl$/i.test(n) ? "python" : "code";
+
 // ---------- markdown ----------
 function renderMd(txt, sha, base) {
   const html = DOMPurify.sanitize(marked.parse(txt, { gfm: true }));
@@ -142,8 +157,8 @@ V.projects = () => {
   if (sortBy === "dl") ps = [...ps].sort((a, b) => (b.downloads.length + b.releases.length) - (a.downloads.length + a.releases.length));
   set(`<h1>projects</h1>
     <p class="sub">${D.projects.length} projects from ${D.branches.length} branches, ${nDl} downloads. if a project is on several branches, the newest one is shown.</p>
-    <div class="filters">${kinds.map(k => `<button class="chip${k === kindFilter ? " on" : ""}" data-k="${esc(k)}">${esc(k)}</button>`).join("")}
-    <span class="sp"></span><label class="small muted">sort <select class="chip" id="sort"><option value="date">updated</option><option value="name">name</option><option value="dl">downloads</option></select></label></div>
+    <div class="filters">${kinds.map(k => `<button class="chip${k === kindFilter ? " on" : ""}" data-k="${esc(k)}">${k === "all" ? "" : icon(k, 14)}${esc(k)}</button>`).join("")}</div>
+    <div class="row sortrow"><span class="sp"></span><label class="small muted">sort <select class="chip" id="sort"><option value="date">updated</option><option value="name">name</option><option value="dl">downloads</option></select></label></div>
     <div class="panel"><ul class="list plist">${ps.map(card).join("")}</ul></div>`);
   $app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { kindFilter = b.dataset.k; V.projects(); });
   const s = $app.querySelector("#sort"); s.value = sortBy; s.onchange = () => { sortBy = s.value; V.projects(); };
@@ -151,11 +166,10 @@ V.projects = () => {
 function card(p) {
   const n = p.downloads.length + p.releases.reduce((m, r) => m + r.assets.length, 0);
   const first = p.downloads.find(d => d.branch === p.branch) || p.releases[0]?.assets[0];
-  return `<li><div class="t"><a href="#/p/${enc(p.name)}">${esc(p.title)}</a>${p.version ? ` <span class="muted small mono">${esc(p.version)}</span>` : ""}
+  return `<li>${icons(p.kinds, 18)}<div class="t"><a class="nm" href="#/p/${enc(p.name)}">${esc(p.title)}</a>${p.version ? ` <span class="muted small mono">${esc(p.version)}</span>` : ""}
     <div class="small muted desc">${esc(p.desc || "no readme")}</div></div>
-    <span class="small muted kinds">${p.kinds.map(esc).join(", ")}</span>
     <span class="small muted upd">${ago(p.date)}</span>
-    <span class="dl">${first ? `<a class="small" href="${esc(first.url)}" download>${esc(first.name)}</a>${n > 1 ? ` <span class="small muted">+${n - 1}</span>` : ""}` : ""}</span></li>`;
+    <span class="dl">${first ? `<a class="small" href="${esc(first.url)}" download title="${esc(first.name)}"><span class="dlname">${esc(first.name)}</span><span class="dlbtn">↓ ${esc(extOf(first.name))}</span></a>${n > 1 ? ` <span class="small muted more">+${n - 1}</span>` : ""}` : ""}</span></li>`;
 }
 function dlButton(d, pri) {
   return `<a class="btn${pri ? " pri" : ""}" href="${esc(d.url)}" download>↓ ${esc(d.name)} <small>${fmtSize(d.size)}</small></a>`;
@@ -166,11 +180,11 @@ V.project = async (name, tab) => {
   const main = p.downloads.filter(d => d.branch === p.branch);
   const other = p.downloads.filter(d => d.branch !== p.branch);
   const vers = p.versions.filter(v => !v.same);
-  set(`<div class="hero"><div class="row" style="gap:14px"><div><h1>${esc(p.title)}</h1><div class="row">${p.kinds.map(k => `<span class="tag acc">${esc(k)}</span>`).join("")}${p.version ? `<span class="tag">v${esc(p.version)}</span>` : ""}
+  set(`<div class="hero"><div class="row" style="gap:14px"><div><h1>${esc(p.title)}</h1><div class="row">${p.kinds.map(k => `<span class="tag kind">${icon(k, 13)}${esc(k)}</span>`).join("")}${p.version ? `<span class="tag">v${esc(p.version)}</span>` : ""}
       <span class="muted small">updated ${ago(p.date)} on <a href="#/log/${enc(p.branch)}">${esc(p.branch)}</a></span></div></div></div>
-      <div class="row"><a class="btn" href="#/tree/${enc(p.branch)}/${enc(p.name)}">browse files</a><a class="btn" href="${gh(`/tree/${p.sha}/${encPath(p.name)}`)}" target="_blank" rel="noopener">github ↗</a></div></div>
+      <div class="row hbtns"><a class="btn" href="#/tree/${enc(p.branch)}/${enc(p.name)}">browse files</a><a class="btn" href="${gh(`/tree/${p.sha}/${encPath(p.name)}`)}" target="_blank" rel="noopener">github ↗</a></div></div>
     ${p.desc ? `<p class="sub">${esc(p.desc)}</p>` : ""}
-    ${main.length || p.releases.length ? `<div class="row" style="margin-bottom:22px">${main.map((d, i) => dlButton(d, i === 0)).join("")}${(p.releases[0]?.assets || []).slice(0, 3).map(a => dlButton(a, !main.length)).join("")}</div>` : ""}
+    ${main.length || p.releases.length ? `<div class="row dls" style="margin-bottom:22px">${main.map((d, i) => dlButton(d, i === 0)).join("")}${(p.releases[0]?.assets || []).slice(0, 3).map(a => dlButton(a, !main.length)).join("")}</div>` : ""}
     <div class="two"><div>
       <div class="filters"><a class="chip${tab !== "commits" ? " on" : ""}" href="#/p/${enc(p.name)}">readme</a><a class="chip${tab === "commits" ? " on" : ""}" href="#/p/${enc(p.name)}/commits">commits · ${p.commits.length}</a></div>
       <div id="pmain" class="panel"><div class="loading">loading…</div></div></div>
@@ -210,7 +224,7 @@ V.downloads = () => {
   const list = all.filter(d => dlFilter === "all" || extOf(d.name) === dlFilter).sort((a, b) => b.date - a.date);
   set(`<h1>downloads</h1><p class="sub">everything built: dist/ folders, loose apk/deb/vpk files and release assets, from every branch.</p>
     <div class="filters">${exts.map(e => `<button class="chip${e === dlFilter ? " on" : ""}" data-e="${esc(e)}">${e === "all" ? "all" : "." + esc(e)}</button>`).join("")}</div>
-    <div class="panel"><ul class="list">${list.map(d => `<li><div class="t"><a href="${esc(d.url)}" download>${esc(d.name)}</a>
+    <div class="panel"><ul class="list dlist">${list.map(d => `<li>${icon(extKind(d.name), 18)}<div class="t"><a href="${esc(d.url)}" download>${esc(d.name)}</a>
       <div class="small muted"><a href="#/p/${enc(d.project)}">${esc(d.project)}</a> · ${esc(d.branch)} · ${ago(d.date)}${d.latest ? "" : " · older build"}</div></div>
       <span class="tag">.${esc(extOf(d.name))}</span><span class="small muted mono">${fmtSize(d.size)}</span>
       <a class="btn" href="${esc(d.url)}" download>↓</a></li>`).join("")}</ul></div>`);

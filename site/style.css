@@ -2,7 +2,7 @@
   --bg:#111;--bg2:#161616;--bg3:#1f1f1f;--line:#2c2c2c;--fg:#ddd;--mut:#8a8a8a;
   --acc:#5b9bd5;--acc2:#7fb3e0;--ok:#3fb950;--bad:#f85149;--warn:#d29922;
   --add-bg:rgba(63,185,80,.13);--del-bg:rgba(248,81,73,.13);--hunk:rgba(91,155,213,.10);
-  --r:4px;--mono:ui-monospace,"JetBrains Mono","Fira Code",Menlo,Consolas,monospace;
+  --r:4px;--icon-hole:var(--bg2);--mono:ui-monospace,"JetBrains Mono","Fira Code",Menlo,Consolas,monospace;
   color-scheme:dark;
 }
 :root[data-theme="light"]{
@@ -28,6 +28,7 @@ button,input,select{font:inherit;color:inherit}
 .logo{font-weight:700;color:var(--fg);font-family:var(--mono);font-size:15px}
 .logo:hover{text-decoration:none}
 nav{display:flex;gap:4px;flex-wrap:wrap}
+nav::-webkit-scrollbar,.filters::-webkit-scrollbar{display:none}
 nav a{color:var(--mut);padding:4px 8px}
 nav a:hover{color:var(--fg)}
 nav a.on{color:var(--fg);text-decoration:underline;text-underline-offset:4px}
@@ -80,12 +81,20 @@ select.chip{padding:2px 6px;border-color:var(--line);background:var(--bg2)}
 .plist li{flex-wrap:nowrap}
 .plist .desc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .plist .t{min-width:0}
-.plist .kinds{width:110px;flex:none}
 .plist .upd{width:70px;flex:none;text-align:right}
 .plist .dl{width:210px;flex:none;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:800px){.plist .kinds,.plist .dl{display:none}}
+.plist .dlbtn{display:none}
+
+/* platform icons */
+.pi{display:inline-block;vertical-align:-3px;flex:none}
+.pis{display:inline-flex;gap:3px;flex:none;width:40px;justify-content:flex-start}
+.chip .pi{margin-right:5px;vertical-align:-2px}
+.tag.kind{display:inline-flex;align-items:center;gap:4px;color:var(--fg)}
+.dlist li>.pi{flex:none}
+.sortrow{margin:-8px 0 12px}
 
 .two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.two>*{min-width:0}
 @media (max-width:900px){.two{grid-template-columns:1fr}}
 .side>*{margin-bottom:16px}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px;padding:14px}
@@ -152,9 +161,58 @@ details.collapse>summary::-webkit-details-marker{display:none}
 .hit mark{background:color-mix(in srgb,var(--acc) 35%,transparent);color:inherit;border-radius:3px}
 
 @media (max-width:640px){
-  .top{padding:10px 16px;gap:10px}
-  .tools{margin-left:0;width:100%}
-  #q{flex:1;width:auto;max-width:none}
-  main{padding:18px 16px 50px}
-  .md{padding:16px}
+  /* header: logo + theme on top, nav scrolls sideways, search full width */
+  .top{padding:10px 16px 8px;gap:8px}
+  .logo{order:1;margin-right:auto}
+  .tools{order:2;margin-left:0;flex:1 1 100%;order:3}
+  #theme{order:2;position:absolute;top:8px;right:16px;height:30px}
+  .top{position:relative}
+  nav{order:2;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;margin:0 -16px;padding:0 12px;scrollbar-width:none}
+  nav a{padding:8px 10px;white-space:nowrap}
+  #q{flex:1;width:auto;max-width:none;padding:9px 11px;font-size:16px}
+  main{padding:16px 12px 50px}
+  .foot{padding:16px 12px}
+  h1{font-size:19px}
+
+  /* filters scroll sideways instead of wrapping into a wall */
+  .filters{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 14px;padding:0 12px;scrollbar-width:none}
+  .chip{white-space:nowrap;padding:6px 11px;border-color:var(--line)}
+  .sortrow{margin:-6px 0 10px}
+
+  /* project rows: icons | name + 2-line desc | download button */
+  .plist li{align-items:flex-start;padding:12px;gap:10px}
+  .plist .pis{width:auto;flex-direction:column;gap:4px;padding-top:2px}
+  .plist .nm{font-size:15px}
+  .plist .desc{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .plist .upd{display:none}
+  .plist .dl{width:auto;align-self:center}
+  .plist .dlname,.plist .more{display:none}
+  .plist .dlbtn{display:inline-block;border:1px solid var(--line);background:var(--bg3);border-radius:var(--r);padding:7px 10px;color:var(--fg);font-size:13px;white-space:nowrap}
+  .plist .dl a:hover{text-decoration:none}
+
+  /* lists: bigger tap targets */
+  .list li{padding:11px 12px}
+  .list .t{min-width:0}
+  .ft li{padding:10px 12px}
+
+  /* project page */
+  .hero{flex-direction:column;align-items:stretch;gap:10px}
+  .hbtns{display:grid;grid-template-columns:1fr 1fr}
+  .hbtns .btn,.dls .btn{justify-content:center;padding:10px 12px}
+  .dls{display:grid;grid-template-columns:1fr;gap:8px}
+  .md{padding:14px}
+  .md h1{font-size:20px}
+  .side{margin-top:4px}
+
+  /* downloads list: keep name + button, drop the extension tag */
+  .dlist .tag{display:none}
+  .dlist .btn{padding:8px 12px}
+
+  /* commits / branches */
+  .clist .msg{min-width:0}
+  .list li .btn{padding:7px 10px}
+  select.br{width:100%}
+  .row>select.br{flex:1 1 100%}
+  .diff td{font-size:12px}
+  .kv{grid-template-columns:1fr}
 }
