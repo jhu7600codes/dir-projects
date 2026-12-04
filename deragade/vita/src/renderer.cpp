@@ -14,8 +14,20 @@ Renderer::Renderer(Game& game) : g(game) {
 }
 
 void Renderer::layout(int width, int height) {
-    w = float(width); h = float(height); s = w;
-    g.setAspect(double(h) / s);
+    w = float(width); h = float(height);
+    rotated = w > h;
+    s = rotated ? h : w;
+    aw = s; ah = rotated ? w : h;
+    g.setAspect(double(ah) / s);
+}
+
+void Renderer::flushWorldText(Gfx& c) {
+    text.textAlign = Align::CENTER;
+    for (auto& t : wtexts) {
+        text.textSize = t.size; text.color = t.color;
+        c.drawText(t.s, toScreenX(t.x, t.y) + t.dx, toScreenY(t.x, t.y) + t.dy, text);
+    }
+    wtexts.clear();
 }
 
 void Renderer::draw(Gfx& c, double dt, bool showGame, bool idleShard) {
@@ -33,6 +45,7 @@ void Renderer::draw(Gfx& c, double dt, bool showGame, bool idleShard) {
     if (g.shake > 0) c.translate(float((rnd.nextDouble() - 0.5) * g.shake * 2), float((rnd.nextDouble() - 0.5) * g.shake * 2));
     drawBackground(c, beat, pulse, inGame ? accent : cyan, -1);
     if (inGame) {
+        worldBegin(c);
         drawLanes(c, beat, pulse, accent);
         drawHazards(c, beat, false, g.hazards);
         drawPickups(c, beat);
@@ -40,10 +53,17 @@ void Renderer::draw(Gfx& c, double dt, bool showGame, bool idleShard) {
         drawSwarm(c);
         drawBoss(c, beat);
         drawSlasher(c, beat);
-        if (g.dark) { drawDark(c, pulse); drawHazards(c, beat, true, g.hazards); }
+        c.restore();
+        if (g.dark) { drawDark(c, pulse); worldBegin(c); drawHazards(c, beat, true, g.hazards); c.restore(); }
+        worldBegin(c);
         if (g.state != State::DEAD) drawPlayer(c, beat);
-    } else if (!showGame) drawMenuIdle(c, beat, pulse, idleShard);
-    drawParts(c, dt);
+        drawParts(c, dt);
+        c.restore();
+        flushWorldText(c);
+    } else {
+        if (!showGame) drawMenuIdle(c, beat, pulse, idleShard);
+        drawParts(c, dt);
+    }
     c.restore();
 
     if (inGame && g.flashT > 0) { fill.color = alpha(g.flashColor, std::min(0.6f, float(g.flashT * 1.4))); c.drawRect(0, 0, w, h, fill); }
@@ -125,16 +145,17 @@ void Renderer::drawLanes(Gfx& c, double beat, float pulse, Color accent) {
     float laneW = float(LANE_W * s);
     for (int l = 0; l < LANES; l++) {
         float x0 = l * laneW;
-        if (g.infected[l] == 2) { fill.color = alpha(green, 0.16f + pulse * 0.08f); c.drawRect(x0, 0, x0 + laneW, h, fill); }
-        else if (g.infected[l] == 1) { fill.color = alpha(green, int(beat * 4) % 2 == 0 ? 0.14f : 0.03f); c.drawRect(x0, 0, x0 + laneW, h, fill); }
+        if (g.infected[l] == 2) { fill.color = alpha(green, 0.16f + pulse * 0.08f); c.drawRect(x0, 0, x0 + laneW, ah, fill); }
+        else if (g.infected[l] == 1) { fill.color = alpha(green, int(beat * 4) % 2 == 0 ? 0.14f : 0.03f); c.drawRect(x0, 0, x0 + laneW, ah, fill); }
     }
     stroke.strokeWidth = 2; stroke.color = alpha(accent, 0.08f + pulse * 0.1f);
-    for (int l = 1; l < LANES; l++) c.drawLine(l * laneW, 0, l * laneW, h, stroke);
+    for (int l = 1; l < LANES; l++) c.drawLine(l * laneW, 0, l * laneW, ah, stroke);
 }
 
 void Renderer::drawDark(Gfx& c, float pulse) {
     float a = clampv(0.95f - pulse * 0.75f, 0.0f, 1.0f);
-    c.darkness(X(g.player.x), Y(g.player.y), s * 0.24f, a);
+    float px = X(g.player.x), py = Y(g.player.y);
+    c.darkness(toScreenX(px, py), toScreenY(px, py), s * 0.24f, a);
 }
 
 void Renderer::zone(Gfx& c, float x0, float y0, float x1, float y1, bool warning, bool active, double beat, double start, double warn, Color cl, bool vertical) {
@@ -159,10 +180,10 @@ void Renderer::drawHazards(Gfx& c, double beat, bool afterDark, const std::vecto
         if (auto* b = dynamic_cast<Beam*>(hz)) {
             float x0 = X(b->lane * LANE_W), x1 = X((b->lane + 1) * LANE_W);
             Color cl = b->kind == Kind::SLASH ? col::rgb(255, 60, 80) : pink;
-            zone(c, x0, 0, x1, h, b->warning(beat), b->active(beat), beat, b->start, b->warn, cl, true);
-            if (b->kind == Kind::SLASH && b->active(beat)) { stroke.color = col::WHITE; stroke.strokeWidth = 6; c.drawLine(x0, 0, x1, h, stroke); }
+            zone(c, x0, 0, x1, ah, b->warning(beat), b->active(beat), beat, b->start, b->warn, cl, true);
+            if (b->kind == Kind::SLASH && b->active(beat)) { stroke.color = col::WHITE; stroke.strokeWidth = 6; c.drawLine(x0, 0, x1, ah, stroke); }
         } else if (auto* bd = dynamic_cast<Band*>(hz)) {
-            zone(c, 0, Y(bd->y0), w, Y(bd->y0 + bd->h), bd->warning(beat), bd->active(beat), beat, bd->start, bd->warn, pink, false);
+            zone(c, 0, Y(bd->y0), aw, Y(bd->y0 + bd->h), bd->warning(beat), bd->active(beat), beat, bd->start, bd->warn, pink, false);
         } else if (auto* la = dynamic_cast<Laser*>(hz)) {
             float x0 = X(la->ax), y0 = Y(la->ay), x1 = X(la->ax + la->dx * 3), y1 = Y(la->ay + la->dy * 3);
             if (la->warning(beat)) {
@@ -209,8 +230,8 @@ void Renderer::drawHazards(Gfx& c, double beat, bool afterDark, const std::vecto
         } else if (auto* bx = dynamic_cast<Box*>(hz)) {
             if (bx->kind == Kind::RAM && beat < bx->spawn) {
                 fill.color = alpha(orange, int(beat * 6) % 2 == 0 ? 0.24f : 0.07f);
-                if (bx->vy != 0) c.drawRect(X(bx->x0), 0, X(bx->x0 + bx->w), h, fill);
-                else c.drawRect(0, Y(bx->y0), w, Y(bx->y0 + bx->h), fill);
+                if (bx->vy != 0) c.drawRect(X(bx->x0), 0, X(bx->x0 + bx->w), ah, fill);
+                else c.drawRect(0, Y(bx->y0), aw, Y(bx->y0 + bx->h), fill);
                 continue;
             }
             double y = bx->y(beat), xx = bx->x(beat);
@@ -270,7 +291,7 @@ void Renderer::drawPickups(Gfx& c, double beat) {
         }
         glow.color = alpha(cl, 0.25f); c.drawCircle(x, y, r * 1.8f, glow);
         stroke.color = cl; stroke.strokeWidth = 4; c.drawCircle(x, y, r, stroke);
-        text.color = cl; c.drawText(lab, x, y + text.textSize * 0.35f, text);
+        wtext(lab, x, y, 0, text.textSize * 0.35f, text.textSize, cl);
     }
 }
 
@@ -362,6 +383,11 @@ void Renderer::drawPlayer(Gfx& c, double beat) {
     float x = X(p.x), y = Y(p.y), r = float(p.r * s);
     Color sc = skin.color;
     if (p.dashAnim < 1.0) { stroke.color = alpha(col::WHITE, float(1 - p.dashAnim) * 0.6f); stroke.strokeWidth = r * 1.4f; c.drawLine(X(p.dashFrom), Y(p.dashFromY), x, y, stroke); }
+    // dash afterimages: fading copies along the dash path
+    for (size_t i = 0; i < g.afterimages.size(); i++) {
+        float a = (i + 1.0f) / (g.afterimages.size() + 1.0f);
+        drawShape(c, X(g.afterimages[i].first), Y(g.afterimages[i].second), r * (0.5f + 0.4f * a), alpha(sc, 0.35f * a), skin.shape);
+    }
     trail.emplace_back(x, y);
     while (trail.size() > 10) trail.pop_front();
     for (size_t i = 0; i < trail.size(); i++) {
@@ -377,13 +403,18 @@ void Renderer::drawPlayer(Gfx& c, double beat) {
     float seg = 360.0f / mx;
     for (int i = 0; i < mx; i++) { stroke.color = i < hp ? alpha(cyan, 0.85f) : alpha(col::WHITE, 0.08f); c.drawArc(ar, -90 + i * seg + 6, seg - 12, stroke); }
     if (g.state == State::PLAY) {
-        float f = float(beat - std::floor(beat)), ring = r * (2.6f + (1 - f) * 3.5f);
-        stroke.color = alpha(col::WHITE, 0.06f + f * 0.3f); stroke.strokeWidth = 3; c.drawCircle(x, y, ring, stroke);
+        // dash ring: fills back up while the dash recharges, faint when it's ready
+        float ringR = r * 2.9f;
+        if (g.dashCooldown > 0) {
+            float f = 1 - clampv(float(g.dashCooldown / Game::DASH_COOLDOWN), 0.0f, 1.0f);
+            stroke.color = alpha(col::WHITE, 0.45f); stroke.strokeWidth = 3;
+            c.drawArc(RectF(x - ringR, y - ringR, x + ringR, y + ringR), -90, 360 * f, stroke);
+        } else { stroke.color = alpha(sc, 0.18f); stroke.strokeWidth = 2; c.drawCircle(x, y, ringR, stroke); }
         float hx = float(g.dirX), hy = float(g.dirY);
         stroke.color = alpha(sc, 0.5f); stroke.strokeWidth = r * 0.25f;
         c.drawLine(x + hx * r * 2.9f, y + hy * r * 2.9f, x + hx * r * 3.9f, y + hy * r * 3.9f, stroke);
     }
-    if (g.mirrorDrag) { text.textAlign = Align::CENTER; text.textSize = s * 0.04f; text.color = col::rgb(74, 242, 200); c.drawText(g.flipY ? "<> ^v" : "<>", x, y + r * 5.2f, text); }
+    if (g.mirrorDrag) wtext(g.flipY ? "<> ^v" : "<>", x, y, 0, r * 5.2f, s * 0.04f, col::rgb(74, 242, 200));
     bool blink = p.invuln > 0 && int(beat * 8) % 2 == 0;
     if (!blink) {
         glow.color = alpha(body, p.iframes > 0 ? 0.5f : 0.22f); c.drawCircle(x, y, r * 2, glow);
@@ -397,7 +428,8 @@ void Renderer::drawPlayer(Gfx& c, double beat) {
             drawShape(c, x - o, y, r, alpha(col::RED, 0.6f), skin.shape);
             drawShape(c, x + o, y, r, alpha(col::CYAN, 0.6f), skin.shape);
         }
-        drawShape(c, x, y, r, g.hurtT > 0.3 || p.iframes > 0 ? col::WHITE : body, skin.shape);
+        // jsab-style: the shard shrinks while dashing
+        drawShape(c, x, y, p.iframes > 0 ? r * 0.62f : r, g.hurtT > 0.3 || p.iframes > 0 ? col::WHITE : body, skin.shape);
         c.restore();
         stroke.color = col::argb(220, 20, 10, 20); stroke.strokeWidth = r * 0.14f;
         int lost = mx - hp;
@@ -423,17 +455,15 @@ void Renderer::drawPlayer(Gfx& c, double beat) {
         float bx = x + r * 2.2f, by = y - r * 2.2f;
         bomb(c, bx, by, beat);
         int left = std::max(0, int(std::ceil(g.bombFuse - beat)));
-        text.textAlign = Align::CENTER; text.textSize = s * 0.035f; text.color = left <= 2 ? pink : orange;
-        c.drawText(std::to_string(left), bx, by - r * 1.4f, text);
+        wtext(std::to_string(left), x, y, r * 2.2f, -r * 3.6f, s * 0.035f, left <= 2 ? pink : orange);
     }
     if (p.frozen()) {
         fill.color = alpha(col::rgb(170, 240, 255), 0.55f); c.drawRect(x - r * 2, y - r * 2, x + r * 2, y + r * 2, fill);
-        text.textAlign = Align::CENTER; text.textSize = s * 0.04f; text.color = col::WHITE;
-        c.drawText("tap x" + std::to_string(p.frozenTaps), x, y - r * 3.2f, text);
+        wtext("tap x" + std::to_string(p.frozenTaps), x, y, 0, -r * 3.2f, s * 0.04f, col::WHITE);
     }
     text.textAlign = Align::CENTER;
-    if (g.judgeT > 0 && !g.lastJudge.empty()) { text.textSize = s * 0.045f; text.color = alpha(yellow, float(g.judgeT / 0.4)); c.drawText(g.lastJudge, x, y + r * 4.2f, text); }
-    if (g.nearT > 0) { text.textSize = s * 0.04f; text.color = alpha(col::WHITE, float(g.nearT / 0.5)); c.drawText("close!", x, y - r * 4.5f - (0.5f - float(g.nearT)) * s * 0.06f, text); }
+    if (g.judgeT > 0 && !g.lastJudge.empty()) wtext(g.lastJudge, x, y, 0, r * 4.6f, s * 0.045f, alpha(yellow, float(g.judgeT / 0.45)));
+    if (g.nearT > 0) wtext("close!", x, y, 0, -r * 4.5f - (0.5f - float(g.nearT)) * s * 0.06f, s * 0.04f, alpha(col::WHITE, float(g.nearT / 0.5)));
 }
 
 void Renderer::shatter() {
@@ -511,7 +541,7 @@ void Renderer::drawHud(Gfx& c, Color accent) {
     else if (g.kind == RunKind::ENDLESS || g.kind == RunKind::DAILY) where = "#" + std::to_string(g.modeIndex + 1) + " ";
     c.drawText(where + (g.mode ? g.mode->name : "") + "  " + std::to_string(int(g.bpm())) + "bpm", s * 0.04f, top + s * 0.05f, text);
     if (g.combo > 1) { text.color = skin.color; c.drawText("x" + std::to_string(g.combo), s * 0.04f, top + s * 0.095f, text); }
-    if (g.magnet > 0) { text.color = yellow; c.drawText("magnet " + std::to_string(g.magnet), s * 0.04f, top + s * 0.14f, text); }
+    if (g.magnet > 0) { text.color = yellow; c.drawText("overdrive " + std::to_string(g.magnet), s * 0.04f, top + s * 0.14f, text); }
     if (g.cheats.any()) { text.color = alpha(pink, 0.7f); c.drawText("cheats on", s * 0.04f, top + s * 0.185f, text); }
     text.textAlign = Align::CENTER;
     if (!g.hint.empty()) { text.textSize = s * 0.042f; text.color = col::WHITE; wrap(c, g.hint, w / 2, h * 0.3f, w * 0.85f); }
@@ -547,7 +577,8 @@ void Renderer::drawPreview(Gfx& c, double beat, const std::vector<HazardP>& haza
     drawBackground(c, beat, pulse, accent, bgi);
     stroke.strokeWidth = 2; stroke.color = alpha(accent, 0.08f + pulse * 0.1f);
     float laneW = float(LANE_W * s);
-    for (int l = 1; l < LANES; l++) c.drawLine(l * laneW, 0, l * laneW, h, stroke);
+    worldBegin(c);
+    for (int l = 1; l < LANES; l++) c.drawLine(l * laneW, 0, l * laneW, ah, stroke);
     std::vector<HazardP> live;
     for (auto& hz : hazards) if (!hz->gone(beat, g.aspect())) live.push_back(hz);
     drawHazards(c, beat, false, live);
@@ -555,6 +586,8 @@ void Renderer::drawPreview(Gfx& c, double beat, const std::vector<HazardP>& haza
         Color cl = p.type == Power::SHIELD ? cyan : p.type == Power::SLOWMO ? col::rgb(180, 140, 255) : p.type == Power::MAGNET ? yellow : green;
         stroke.color = cl; stroke.strokeWidth = 3; c.drawCircle(X(p.x), Y(p.y), s * 0.035f, stroke);
     }
+    c.restore();
+    wtexts.clear();
 }
 
 } // namespace drg

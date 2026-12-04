@@ -46,6 +46,7 @@ private:
     bool follow = false;
     float tapSlop() const { return 14 * pf.density; }
     void followStep(double dt);
+    void worldDrag(double sx, double sy);
 };
 
 } // namespace drg

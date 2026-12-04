@@ -75,7 +75,7 @@ void EditorScreen::checkFairness() {
     CustomLevel l = *level;
     checking = true;
     say("checking...");
-    double aspect = ui.r.h / ui.r.w;
+    double aspect = std::max(1.2, double(std::max(ui.r.w, ui.r.h) / std::min(ui.r.w, ui.r.h)));
     std::thread([this, l, aspect] {
         auto bad = Fairness::check(l, aspect);
         ui.post([this, bad] {
@@ -142,7 +142,7 @@ void EditorScreen::draw(Gfx& c, double dt) {
     statusT -= dt;
 
     float tb = s * 0.13f;
-    kit.fill.color = kit.bg; c.drawRect(0, 0, w, tb, kit.fill);
+    kit.fill.color = kit.bg; c.drawRect(-kit.ox, 0, w + kit.ox, tb, kit.fill);
     kit.iconButton(c, s * 0.07f, tb / 2, s * 0.045f, Art::Icon::BACK, col::WHITE, "", false, true, [this] { close(); ui.go(Screen::CREATE, true); });
     kit.chip(c, RectF(s * 0.14f, tb * 0.18f, w * 0.5f, tb * 0.82f), level->name, level->accent(), false, true, false, [this] { ui.go(Screen::LEVEL_SETTINGS); });
     float bx = w * 0.56f, step = (w - bx) / 5;
@@ -152,9 +152,16 @@ void EditorScreen::draw(Gfx& c, double dt) {
     kit.iconButton(c, bx + step * 3.5f, tb / 2, s * 0.04f, Art::Icon::PLAY, kit.green, "", false, true, [this] { playFromCursor(); });
     kit.iconButton(c, bx + step * 4.5f, tb / 2, s * 0.04f, Art::Icon::CHECK, level->verified ? kit.yellow : kit.gold, "", level->verified, true, [this] { test(); });
 
-    double aspect = std::max(1.2, double(ui.r.h / ui.r.w));
-    float ph = h * 0.42f, pw = float(ph / aspect), phh = ph;
-    if (pw > w * 0.9f) { pw = w * 0.9f; phh = float(pw * aspect); }
+    double aspect = std::max(1.2, double(std::max(ui.r.w, ui.r.h) / std::min(ui.r.w, ui.r.h)));
+    float ph = h * 0.42f, pw, phh;
+    if (ui.landscape()) {
+        // the arena lies on its side in landscape, so the preview does too
+        pw = w * 0.96f; phh = float(pw / aspect);
+        if (phh > ph) { phh = ph; pw = float(ph * aspect); }
+    } else {
+        pw = float(ph / aspect); phh = ph;
+        if (pw > w * 0.9f) { pw = w * 0.9f; phh = float(pw * aspect); }
+    }
     pv.set((w - pw) / 2, tb + s * 0.01f, (w + pw) / 2, tb + s * 0.01f + phh);
     drawPreviewArea(c, aspect);
 
@@ -197,18 +204,20 @@ void EditorScreen::drawPreviewArea(Gfx& c, double aspect) {
         for (auto& h : Spawner::hazards(e, aspect, ident)) if (!h->gone(cursor, aspect)) hz.push_back(h);
     }
     preview.drawPreview(c, cursor, hz, pk, level->accent(), level->background);
-    float ps = pv.width();
+    float ps = std::min(pv.width(), pv.height());
+    bool rot = preview.rotated;
     int i = 0;
     for (auto& ch : level->events) {
         if (ch.type != EvType::CHUNK || cursor < ch.beat || cursor >= ch.beat + ch.len * 4) continue;
         kit.fill.color = kit.alpha(evInfo(EvType::CHUNK).color, 0.25f);
-        c.drawRect(0, i * ps * 0.08f, ps, (i + 1) * ps * 0.08f, kit.fill);
-        kit.label(c, "mode: " + Palette::chunkName(ch.count) + " (" + std::to_string(int(ch.len)) + " bars)", ps / 2, i * ps * 0.08f + ps * 0.055f, ps * 0.045f, col::WHITE);
+        c.drawRect(0, i * ps * 0.08f, pv.width(), (i + 1) * ps * 0.08f, kit.fill);
+        kit.label(c, "mode: " + Palette::chunkName(ch.count) + " (" + std::to_string(int(ch.len)) + " bars)", pv.width() / 2, i * ps * 0.08f + ps * 0.055f, ps * 0.045f, col::WHITE);
         i++;
     }
     if (Ev* e = selected()) {
         if (evPositional(e->type)) {
-            float x = float(e->x * ps), y = float(e->y * aspect * ps);
+            float wx = float(e->x * ps), wy = float(e->y * aspect * ps);
+            float x = rot ? pv.width() - wy : wx, y = rot ? wx : wy;
             kit.stroke.color = col::WHITE; kit.stroke.strokeWidth = 3;
             c.drawCircle(x, y, ps * 0.05f, kit.stroke);
             c.drawLine(x - ps * 0.08f, y, x - ps * 0.03f, y, kit.stroke); c.drawLine(x + ps * 0.03f, y, x + ps * 0.08f, y, kit.stroke);
@@ -222,7 +231,10 @@ void EditorScreen::drawPreviewArea(Gfx& c, double aspect) {
               pv.left + 8, pv.top + kit.s * 0.04f, kit.s * 0.028f, kit.alpha(col::WHITE, 0.7f), Align::LEFT);
 
     kit.dragArea(pv, [this, aspect](float x, float y, bool end) {
-        double wx = clampv(double((x - pv.left) / pv.width()), 0.0, 1.0), wy = clampv(double((y - pv.top) / pv.height()), 0.0, 1.0);
+        // screen -> arena fractions (the landscape preview is the arena turned on its side)
+        bool rot = preview.rotated;
+        double wx = clampv(double(rot ? (y - pv.top) / pv.height() : (x - pv.left) / pv.width()), 0.0, 1.0);
+        double wy = clampv(double(rot ? (pv.right - x) / pv.width() : (y - pv.top) / pv.height()), 0.0, 1.0);
         if (!moveActive) {
             if (tool >= 0) {
                 snapshot();

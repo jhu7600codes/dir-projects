@@ -335,16 +335,16 @@ struct TutorialMode : Mode {
     double stepBeat = 0;
     std::vector<std::string> hints = {
         "drag anywhere to move",
-        "dash: tap with a second finger while you move, or press a button. it's optional, but it scores",
-        "dash ON the beat (when the ring closes) for a perfect",
-        "red hurts. just step out of the beams before they fire",
+        "dash: tap with a second finger or double-tap (space / click on pc, a button on vita). short burst, then a quick cooldown",
+        "while dashing you're invincible. dash straight through the red beam",
+        "red hurts when you're not dashing. step out of the beams before they fire",
         "grab the power-up",
         "that's it. modes swap every 16 bars and it keeps speeding up",
     };
     TutorialMode() : Mode("tutorial", "", 0xFF22E5FFu) {}
     void setStep(Game& g, int s) {
         step = s; stepBeat = g.beat(); g.hint = hints[s];
-        baseline = s == 1 ? g.stats.dashes : s == 2 ? g.stats.perfects : 0;
+        baseline = s == 1 ? g.stats.dashes : s == 2 ? g.stats.phased : 0;
         beams = 0;
         if (s == 4) g.spawnPickup(Power::SHIELD, 0.5, g.aspect() * 0.4, 1e6);
         if (s > 0) g.fx(Fx::PICKUP);
@@ -354,13 +354,15 @@ struct TutorialMode : Mode {
         switch (step) {
         case 0: if (g.stats.dragDist > 0.8) setStep(g, 1); break;
         case 1: if (g.stats.dashes - baseline >= 4) setStep(g, 2); break;
-        case 2: if (g.stats.perfects - baseline >= 4) setStep(g, 3); break;
+        case 2: if (g.stats.phased - baseline >= 1) setStep(g, 3); break;
         case 3: if (beams >= 6 && g.hazards.empty()) setStep(g, 4); break;
         case 4: if (g.pickups.empty()) setStep(g, 5); break;
         case 5: if (g.beat() - stepBeat > 8) g.win(); break;
         }
     }
     void onBeat(Game& g, int mb) override {
+        // step 2: a beam right on you every 4 beats until you dash through one
+        if (step == 2 && mb % 4 == 0) g.beam(g.playerLane(), 2.0, 1.0);
         if (step == 3 && mb % 2 == 0 && beams < 6) { g.beam(g.playerLane(), 2.0, 0.5); beams++; }
     }
 };

@@ -1,4 +1,4 @@
-// sdl shell for the vita (tate, touch + buttons) and a linux test build (portrait window, mouse + keys)
+// sdl shell for the vita (landscape, touch + buttons) and a linux test build (landscape window, mouse + keys)
 #include "host.hpp"
 #include "sdlgfx.hpp"
 #include <atomic>
@@ -20,11 +20,9 @@ using namespace drg;
 #ifdef __vita__
 static const std::string DATA = "ux0:data/deragade/";
 static const std::string ASSETS = "app0:assets/";
-static const bool TATE = true;
 #else
 static std::string DATA;
 static std::string ASSETS = "assets/";
-static bool TATE = false;
 #endif
 
 static void mkdirs(const std::string& p) {
@@ -127,16 +125,16 @@ static int64_t playedFrames() {
     return std::max<int64_t>(0, g_rendered.load() - AUDIO_FRAMES);
 }
 
-// ---------------------------------------------------------------- tate mapping
+// ---------------------------------------------------------------- screen mapping
 
-static const int LW = 544, LH = 960;     // logical portrait size
-static int g_winW = LW, g_winH = LH;
-static float g_scale = 1, g_offX = 0, g_offY = 0; // desktop letterbox
+// landscape everywhere: the vita screen is 960x544, the game lays its arena on its side itself
+static const int LW = 960, LH = 544;
+static int g_winW = LW, g_winH = LH;     // window size (what mouse / touch report in)
+static int g_outW = LW, g_outH = LH;     // drawable size (can differ on hi-dpi)
 
-/** screen pixel -> logical portrait coordinate */
+/** window pixel -> drawable pixel */
 static void toLogical(float sx, float sy, float& lx, float& ly) {
-    if (TATE) { lx = LW - sy * (float(LW) / g_winH); ly = sx * (float(LH) / g_winW); return; }
-    lx = (sx - g_offX) / g_scale; ly = (sy - g_offY) / g_scale;
+    lx = sx * float(g_outW) / g_winW; ly = sy * float(g_outH) / g_winH;
 }
 
 // ---------------------------------------------------------------- screenshots
@@ -235,7 +233,6 @@ static void netInit() {
 int main(int argc, char** argv) {
 #ifndef __vita__
     for (int i = 1; i + 1 < argc; i++) if (std::string(argv[i]) == "--shots") return runShots(argv[i + 1]);
-    for (int i = 1; i < argc; i++) if (std::string(argv[i]) == "--tate") TATE = true;
     const char* xdg = getenv("XDG_DATA_HOME");
     const char* home = getenv("HOME");
     DATA = std::string(xdg && *xdg ? xdg : std::string(home ? home : ".") + "/.local/share") + "/deragade-sdl/";
@@ -247,16 +244,21 @@ int main(int argc, char** argv) {
     mkdirs(DATA);
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) { fprintf(stderr, "sdl: %s\n", SDL_GetError()); return 1; }
     TTF_Init();
-    int winW = TATE ? 960 : LW, winH = TATE ? 544 : LH;
-    SDL_Window* win = SDL_CreateWindow("deragade", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, winW, winH, TATE ? 0 : SDL_WINDOW_RESIZABLE);
+#ifdef __vita__
+    const Uint32 winFlags = 0;
+    const bool desktop = false;
+#else
+    const Uint32 winFlags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI;
+    const bool desktop = true;
+#endif
+    SDL_Window* win = SDL_CreateWindow("deragade", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, LW, LH, winFlags);
     SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_TARGETTEXTURE);
-    SDL_Texture* target = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, LW, LH);
 
     KvStore store(DATA + "settings.txt");
     DirFiles files(DATA);
     g_silentStart = SDL_GetTicks();
-    Platform pf{&store, &files, 1, !TATE, playedFrames, 44100};
+    Platform pf{&store, &files, 1, desktop, playedFrames, 44100};
 
     SDL_AudioSpec want{}, have{};
     want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = AUDIO_FRAMES; want.callback = audioCb;
@@ -266,12 +268,14 @@ int main(int argc, char** argv) {
     GameHost host(pf);
     g_synth = &host.synth;
     if (dev) SDL_PauseAudioDevice(dev, 0);
-    host.layout(LW, LH);
+    SDL_GetWindowSize(win, &g_winW, &g_winH);
+    SDL_GetRendererOutputSize(ren, &g_outW, &g_outH);
+    host.layout(g_outW, g_outH);
     SdlGfx gfx(ren, ASSETS + "display.ttf");
 
     SDL_GameController* pad = nullptr;
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
-    if (!TATE) SDL_StartTextInput();
+    if (desktop) SDL_StartTextInput();
 
     bool running = true, mouseDown = false;
     Uint64 last = SDL_GetPerformanceCounter();
@@ -283,12 +287,12 @@ int main(int argc, char** argv) {
             switch (e.type) {
             case SDL_QUIT: running = false; break;
             case SDL_WINDOWEVENT:
-                if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { g_winW = e.window.data1; g_winH = e.window.data2; }
+                if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) { g_winW = e.window.data1; g_winH = e.window.data2; SDL_GetRendererOutputSize(ren, &g_outW, &g_outH); host.layout(g_outW, g_outH); }
                 if (e.window.event == SDL_WINDOWEVENT_FOCUS_LOST) host.appPaused();
                 break;
             case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: {
-                if (!TATE) break; // desktop: the mouse events cover it
-                toLogical(e.tfinger.x * g_winW, e.tfinger.y * g_winH, lx, ly);
+                if (desktop) break; // desktop: the mouse events cover it
+                lx = e.tfinger.x * g_outW; ly = e.tfinger.y * g_outH;
                 int id = int(e.tfinger.fingerId);
                 if (e.type == SDL_FINGERDOWN) host.pointerDown(id, lx, ly);
                 else if (e.type == SDL_FINGERMOTION) host.pointerMove(id, lx, ly);
@@ -343,7 +347,7 @@ int main(int argc, char** argv) {
             }
             }
         }
-        // steering from the d-pad / left stick (and wasd on desktop). in tate the axes rotate with the console
+        // steering from the d-pad / left stick (and wasd on desktop), in screen directions
         double sx = 0, sy = 0;
         if (pad) {
             double ax = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX) / 32767.0, ay = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY) / 32767.0;
@@ -353,14 +357,14 @@ int main(int argc, char** argv) {
             if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN)) sy = 1;
             if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_DPAD_UP)) sy = -1;
         }
-        if (!TATE && !host.typing()) {
+        if (desktop && !host.typing()) {
             const Uint8* ks = SDL_GetKeyboardState(nullptr);
             if (ks[SDL_SCANCODE_D]) sx = 1;
             if (ks[SDL_SCANCODE_A]) sx = -1;
             if (ks[SDL_SCANCODE_S]) sy = 1;
             if (ks[SDL_SCANCODE_W]) sy = -1;
         }
-        double gx = TATE ? -sy : sx, gy = TATE ? sx : sy;
+        double gx = sx, gy = sy;
         bool now[2] = {gx != 0, gy != 0};
         if (now[0] || now[1] || held[0] || held[1]) host.keyDir(gx, gy);
         held[0] = now[0]; held[1] = now[1];
@@ -369,26 +373,10 @@ int main(int argc, char** argv) {
         double dt = std::min(0.05, double(t - last) / SDL_GetPerformanceFrequency());
         last = t;
 
-        SDL_SetRenderTarget(ren, target);
-        gfx.begin(LW, LH);
-        host.frame(gfx, dt);
-        SDL_SetRenderTarget(ren, nullptr);
+        // straight to the screen, no offscreen texture or rotation needed any more
         SDL_RenderSetClipRect(ren, nullptr);
-        SDL_SetRenderDrawColor(ren, 5, 4, 10, 255);
-        SDL_RenderClear(ren);
-        if (TATE) {
-            // portrait texture turned -90deg: its top lands on the screen's left edge
-            SDL_FRect dst{(g_winW - float(LH) * g_winH / LW * 0 - g_winW) / 2 + 0, 0, 0, 0};
-            float sc = std::min(float(g_winW) / LH, float(g_winH) / LW);
-            float w = LW * sc, h = LH * sc;
-            dst = {(g_winW - w) / 2, (g_winH - h) / 2, w, h};
-            SDL_RenderCopyExF(ren, target, nullptr, &dst, -90.0, nullptr, SDL_FLIP_NONE);
-        } else {
-            g_scale = std::min(float(g_winW) / LW, float(g_winH) / LH);
-            g_offX = (g_winW - LW * g_scale) / 2; g_offY = (g_winH - LH * g_scale) / 2;
-            SDL_FRect dst{g_offX, g_offY, LW * g_scale, LH * g_scale};
-            SDL_RenderCopyF(ren, target, nullptr, &dst);
-        }
+        gfx.begin(float(g_outW), float(g_outH));
+        host.frame(gfx, dt);
         SDL_RenderPresent(ren);
     }
     if (dev) SDL_CloseAudioDevice(dev);

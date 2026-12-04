@@ -11,8 +11,8 @@ static bool inRun(Game& g) { return g.state == State::PLAY || g.state == State::
 const std::vector<Achievement>& achievements() {
     static std::vector<Achievement> all = {
         {"tutorial", "warmed up", "finish the tutorial", [](Game&, Progress& p) { return p.tutorialDone(); }},
-        {"perfect10", "on beat", "10 perfect dashes in one run", [](Game& g, Progress&) { return inRun(g) && g.stats.perfects >= 10; }},
-        {"combo32", "metronome", "hit a x32 combo", [](Game& g, Progress&) { return inRun(g) && g.stats.maxCombo >= 32; }},
+        {"perfect10", "phase shift", "dash through 10 hazards in one run", [](Game& g, Progress&) { return inRun(g) && g.stats.phased >= 10; }},
+        {"combo32", "hair's breadth", "x16 combo of near misses and phase-throughs", [](Game& g, Progress&) { return inRun(g) && g.stats.maxCombo >= 16; }},
         {"clean", "untouchable", "clear a mode without getting hit", [](Game& g, Progress&) { return inRun(g) && g.stats.cleanModes >= 1 && g.kind != RunKind::TUTORIAL; }},
         {"slasher", "still in one piece", "clear slasher without a single slash", [](Game& g, Progress&) { return inRun(g) && g.stats.clearedClean.count("slasher"); }},
         {"swarm25", "kingmaker", "lead 25 swarm into the red in one run", [](Game& g, Progress&) { return inRun(g) && g.stats.kills >= 25; }},

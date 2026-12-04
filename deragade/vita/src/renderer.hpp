@@ -10,6 +10,10 @@ class Renderer {
 public:
     explicit Renderer(Game& g);
     float w = 1, h = 1, s = 1;
+    /** landscape screens run the arena turned 90 degrees: hazards that "fall" in the logic come from the right */
+    bool rotated = false;
+    float toScreenX(float wx, float wy) const { return rotated ? w - wy : wx; }
+    float toScreenY(float wx, float wy) const { return rotated ? wx : wy; }
     Skin skin;
     Color bg = col::rgb(9, 8, 18), cyan = col::rgb(34, 229, 255), pink = col::rgb(255, 46, 110), yellow = col::rgb(255, 242, 122), green = col::rgb(124, 255, 90);
     void layout(int width, int height);
@@ -30,6 +34,14 @@ private:
     int lastSwaps = 0; float wipeT = 0; bool wasDead = false;
     float stars[60][3];
 
+    /** arena size in pixels in world orientation (before the rotation) */
+    float aw = 1, ah = 1;
+    void worldBegin(Gfx& c) { c.save(); if (rotated) { c.translate(w, 0); c.rotate(90, 0, 0); } }
+    // text inside the arena is drawn upright after the world pass, at the right screen spot
+    struct WText { std::string s; float x, y, dx, dy, size; Color color; };
+    std::vector<WText> wtexts;
+    void wtext(const std::string& str, float x, float y, float dx, float dy, float size, Color color) { wtexts.push_back({str, x, y, dx, dy, size, color}); }
+    void flushWorldText(Gfx& c);
     float X(double x) const { return float(x * s); }
     float Y(double y) const { return float(y * s); }
     void drawBackground(Gfx& c, double beat, float pulse, Color accent, int force);

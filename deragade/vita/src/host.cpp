@@ -25,17 +25,25 @@ void GameHost::frame(Gfx& g, double dt) {
     followStep(dt);
     if ((keyDx != 0 || keyDy != 0) && ui.gameInput()) {
         double v = 1.15 * sensitivity / 1.5 * dt;
-        game.drag(keyDx * v, keyDy * v);
+        worldDrag(keyDx * v, keyDy * v);
     }
     session.update(dt);
     renderer.draw(g, dt, ui.screen == Screen::GAME, ui.screen == Screen::TITLE && !ui.entry);
     ui.draw(g, game.beat(), dt);
 }
 
+/** a movement in screen directions, turned into the arena's directions */
+void GameHost::worldDrag(double sx, double sy) {
+    if (renderer.rotated) game.drag(sy, -sx); else game.drag(sx, sy);
+}
+
 void GameHost::followStep(double dt) {
     if (!(follow || pf.mouseMode) || fingerX < 0 || !ui.gameInput() || renderer.w <= 1) return;
     Player& p = game.player;
-    double tx = fingerX / renderer.w, ty = fingerY / renderer.w - (pf.mouseMode ? 0.0 : 0.12);
+    // finger in world units (the arena is turned on landscape), aimed a bit above the finger on screen
+    double u = renderer.s, lift = pf.mouseMode ? 0.0 : 0.12, tx, ty;
+    if (renderer.rotated) { tx = fingerY / u - lift; ty = (renderer.w - fingerX) / u; }
+    else { tx = fingerX / u; ty = fingerY / u - lift; }
     if (game.mirrorDrag) tx = 1 - tx;
     if (game.flipY) ty = game.aspect() - ty;
     double dx = tx - p.x, dy = ty - p.y, d = std::hypot(dx, dy), mx = 2.2 * sensitivity / 1.5 * dt;
@@ -60,7 +68,7 @@ void GameHost::pointerMove(int id, float x, float y) {
     ui.move(x, y);
     if (id != dragId || !ui.gameInput()) return;
     fingerX = x; fingerY = y;
-    if (!follow) { double k = sensitivity / renderer.w; game.drag((x - lastX) * k, (y - lastY) * k); }
+    if (!follow) { double k = sensitivity / renderer.s; worldDrag((x - lastX) * k, (y - lastY) * k); }
     lastX = x; lastY = y;
 }
 

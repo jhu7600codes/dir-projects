@@ -8,7 +8,7 @@ a c++/sdl2 port of the whole game (all modes, levels, bosses, endless, daily, th
 3. launch "deragade" from the livearea
 
 ## how to hold it
-the game is portrait, so it runs in tate mode: hold the vita sideways with the d-pad on top.
+hold it normally, it's landscape like everywhere else: hazards come in from the right.
 - touch works exactly like on a phone: drag to move, tap with a second finger (or double-tap) to dash
 - left stick / d-pad steer, cross / square / L / R dash
 - start pauses, circle goes back
@@ -20,7 +20,7 @@ saves live in `ux0:data/deragade/`. online levels need wifi.
 ```
 # linux test build + smoke tests (needs libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev)
 cmake -S . -B build && cmake --build build && ./build/smoke
-./build/deragade-sdl            # play it in a window (--tate to see the vita orientation)
+./build/deragade-sdl            # play it in a window
 ./build/deragade-sdl --shots out/   # render screenshots headless
 
 # vita (vitasdk with sdl2, sdl2_ttf, curl, openssl from vdpm)

@@ -20,13 +20,15 @@ enum class Key { UP, DOWN, LEFT, RIGHT, SPACE, DELETE_, UNDO, REDO, COPY, PASTE,
 class Kit {
 public:
     float w = 1, h = 1, s = 1;
+    /** how far the menu column sits from the screen's left edge (landscape), for full-width strips */
+    float ox = 0;
     Paint fill, stroke{Paint::STROKE}, text;
     Color bg = col::rgb(9, 8, 18), cyan = Art::cyan, pink = Art::pink, yellow = Art::yellow, green = col::rgb(124, 255, 90),
           gold = col::rgb(255, 194, 58), violet = col::rgb(224, 64, 255), mint = col::rgb(74, 242, 200), dim = col::argb(120, 255, 255, 255);
     struct Hit { RectF r; std::function<void()> tap; std::function<void(float, float, bool)> drag; bool deferTap = false; };
     std::vector<Hit> hits;
     Kit() { text.font = Font::DISPLAY; text.textAlign = Align::CENTER; }
-    void begin(float ww, float hh) { w = ww; h = hh; s = ww; hits.clear(); }
+    void begin(float ww, float hh, float ss, float oxx) { w = ww; h = hh; s = ss; ox = oxx; hits.clear(); }
     Color alpha(Color c, float a) const { return Art::alpha(c, a); }
     void label(Gfx& c, const std::string& str, float x, float y, float size, Color color, Align align = Align::CENTER);
     float fit(Gfx& c, const std::string& str, float size, float maxW);
@@ -145,6 +147,12 @@ public:
     Progress& p() { return session.progress; }
     void post(std::function<void()> f) { std::lock_guard<std::mutex> l(postLock_); posted_.push_back(std::move(f)); }
     void toast(const std::string& t, const std::string& b = "") { session.toasts.push_back({t, b}); }
+    /** landscape screens show the menus as a centered column, the arena still fills everything */
+    bool landscape() const { return r.w > r.h; }
+    float W() const { return landscape() ? std::min(r.w, r.h * 0.5625f * 1.45f) : r.w; }
+    float H() const { return r.h; }
+    float S() const { return landscape() ? r.h * 0.5625f : r.w; }
+    float offX() const { return (r.w - W()) / 2; }
     bool gameInput() { return screen == Screen::GAME && g().inRun() && !g().paused && !entry; }
     void go(Screen sc, bool back = false);
     void open(Screen sc);

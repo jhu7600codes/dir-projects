@@ -58,7 +58,7 @@ void Kit::stepper(Gfx& c, const RectF& r, const std::string& name, const std::st
 }
 
 void Kit::header(Gfx& c, const std::string& title, const std::string& sub, std::function<void()> back) {
-    fill.color = bg; c.drawRect(0, 0, w, s * 0.27f, fill);
+    fill.color = bg; c.drawRect(-ox, 0, w + ox, s * 0.27f, fill);
     label(c, title, w / 2, s * 0.17f, s * 0.085f, col::WHITE);
     stroke.color = alpha(cyan, 0.35f); stroke.strokeWidth = 2; c.drawLine(w * 0.3f, s * 0.2f, w * 0.7f, s * 0.2f, stroke);
     if (!sub.empty()) label(c, sub, w / 2, s * 0.245f, s * 0.032f, alpha(col::WHITE, 0.5f));
@@ -106,7 +106,7 @@ void TextEntry::finish() {
 
 void TextEntry::draw(Gfx& c, Kit& kit) {
     float w = kit.w, h = kit.h, s = kit.s;
-    kit.fill.color = kit.alpha(col::BLACK, 0.85f); c.drawRect(0, 0, w, h, kit.fill);
+    kit.fill.color = kit.alpha(col::BLACK, 0.85f); c.drawRect(-kit.ox, 0, w + kit.ox, h, kit.fill);
     kit.tap(RectF(0, 0, w, h), false, [] {});
     kit.label(c, title, w / 2, h * 0.2f, s * 0.06f, col::WHITE);
     RectF box(w * 0.08f, h * 0.24f, w * 0.92f, h * 0.24f + s * 0.12f);
@@ -181,11 +181,12 @@ bool Ui::back() {
     return true;
 }
 
-bool Ui::down(float x, float y) {
+bool Ui::down(float sx, float y) {
     if (gameInput()) {
-        if (x > r.w - r.s * 0.16f && y < r.s * 0.16f) { pause(); return true; }
+        if (sx > r.w - S() * 0.16f && y < S() * 0.16f) { pause(); return true; }
         return false;
     }
+    float x = sx - offX();
     if (screen == Screen::TITLE && !entry && logo.contains(x, y)) {
         logoTaps++;
         if (logoTaps >= 7 && !p().cheatsUnlocked()) { p().setCheatsUnlocked(true); toast("cheats unlocked", "progression is off while any cheat is on"); g().fx(Fx::UNLOCK); }
@@ -201,15 +202,17 @@ bool Ui::down(float x, float y) {
     return true;
 }
 
-void Ui::move(float x, float y) {
-    if (std::hypot(x - downX, y - downY) > r.s * 0.025f) dragged = true;
+void Ui::move(float sx, float y) {
+    float x = sx - offX();
+    if (std::hypot(x - downX, y - downY) > S() * 0.025f) dragged = true;
     if (dragging) { if (dragged) dragging(x, y, false); return; }
     if (!scrolls() || lastY < 0) return;
     scroll = clampv(scroll - (y - lastY), 0.0f, maxScroll);
     lastY = y;
 }
 
-void Ui::up(float x, float y) {
+void Ui::up(float sx, float y) {
+    float x = sx - offX();
     if (dragging) { auto d = dragging; dragging = nullptr; pendingTap = nullptr; d(x, y, true); return; }
     if (!dragged && pendingTap) { auto f = pendingTap; pendingTap = nullptr; f(); }
     pendingTap = nullptr;
@@ -218,7 +221,7 @@ void Ui::up(float x, float y) {
 
 void Ui::wheel(float amount) {
     if (screen == Screen::EDITOR) { editor.wheel(amount); return; }
-    if (scrolls()) scroll = clampv(scroll + amount * r.s * 0.15f, 0.0f, maxScroll);
+    if (scrolls()) scroll = clampv(scroll + amount * S() * 0.15f, 0.0f, maxScroll);
 }
 
 void Ui::key(Key k) {
@@ -232,11 +235,11 @@ void Ui::draw(Gfx& c, double beat, double dt) {
     std::vector<std::function<void()>> jobs;
     { std::lock_guard<std::mutex> l(postLock_); jobs.swap(posted_); }
     for (auto& j : jobs) j();
-    kit.begin(r.w, r.h);
+    kit.begin(W(), H(), S(), offX());
     slideT = std::max(0.0f, slideT - float(dt) * 4.5f);
-    float off = slideT * slideT * r.w * 0.22f * slideDir;
+    float off = slideT * slideT * W() * 0.22f * slideDir;
     c.save();
-    if (off != 0) c.translate(off, 0);
+    c.translate(offX() + off, 0);
     switch (screen) {
     case Screen::TITLE: title(c, beat); break;
     case Screen::LEVELS: levels(c); break;
@@ -252,14 +255,16 @@ void Ui::draw(Gfx& c, double beat, double dt) {
     case Screen::ONLINE_DETAIL: online.drawDetail(c); break;
     }
     c.restore();
-    if (slideT > 0) { kit.fill.color = kit.alpha(col::BLACK, slideT * 0.5f); c.drawRect(0, 0, r.w, r.h, kit.fill); }
+    if (slideT > 0) { kit.fill.color = kit.alpha(col::BLACK, slideT * 0.5f); c.drawRect(0, 0, r.w, H(), kit.fill); }
+    c.save(); c.translate(offX(), 0);
     if (entry) { if (entry->done) entry.reset(); else entry->draw(c, kit); }
     toasts(c);
+    c.restore();
 }
 
 // ---------------------------------------------------------------- title
 void Ui::title(Gfx& c, double beat) {
-    float w = r.w, h = r.h, s = r.s;
+    float w = W(), h = H(), s = S();
     float pulse = float(1 - (beat - std::floor(beat))); pulse *= pulse;
     float lh = s * 0.105f, ly = h * 0.12f;
     Art::logo(c, w / 2, ly, lh, beat);
@@ -319,21 +324,21 @@ void Ui::title(Gfx& c, double beat) {
 void Ui::scrollArea(Gfx& c, float contentH, float top, float bottom, const std::function<void(float)>& body) {
     maxScroll = std::max(0.0f, contentH - (bottom - top));
     scroll = clampv(scroll, 0.0f, maxScroll);
-    c.save(); c.clipRect(0, top, r.w, bottom);
+    c.save(); c.clipRect(0, top, W(), bottom);
     body(top - scroll);
     c.restore();
     if (maxScroll > 0) {
         float frac = scroll / maxScroll, barH = (bottom - top) * clampv((bottom - top) / contentH, 0.1f, 1.0f);
         kit.fill.color = kit.alpha(col::WHITE, 0.25f);
-        c.drawRect(r.w - 6, top + (bottom - top - barH) * frac, r.w - 2, top + (bottom - top - barH) * frac + barH, kit.fill);
+        c.drawRect(W() - 6, top + (bottom - top - barH) * frac, W() - 2, top + (bottom - top - barH) * frac + barH, kit.fill);
     }
 }
 
 void Ui::levels(Gfx& c) {
-    float s = r.s, w = r.w, rowH = s * 0.17f, top = s * 0.3f;
-    scrollArea(c, allLevels().size() * rowH, top, r.h - s * 0.05f, [&](float y) {
+    float s = S(), w = W(), rowH = s * 0.17f, top = s * 0.3f;
+    scrollArea(c, allLevels().size() * rowH, top, H() - s * 0.05f, [&](float y) {
         for (auto& l : allLevels()) {
-            if (y + rowH > top && y < r.h) {
+            if (y + rowH > top && y < H()) {
                 bool open = session.levelOpen(l->id), done = l->id < p().levelsCleared(), flawless = p().levelFlawless(l->id);
                 int64_t best = p().levelBest(l->id);
                 std::string sub = !open ? "locked" : flawless ? "flawless  -  best " + std::to_string(best) : done ? "beaten  -  best " + std::to_string(best) : l->blurb;
@@ -350,8 +355,8 @@ void Ui::levels(Gfx& c) {
 }
 
 void Ui::achievementsScreen(Gfx& c) {
-    float s = r.s, w = r.w, rowH = s * 0.13f;
-    scrollArea(c, achievements().size() * rowH, s * 0.3f, r.h - s * 0.05f, [&](float y) {
+    float s = S(), w = W(), rowH = s * 0.13f;
+    scrollArea(c, achievements().size() * rowH, s * 0.3f, H() - s * 0.05f, [&](float y) {
         for (auto& a : achievements()) {
             bool has = p().has(a);
             Color cl = has ? kit.gold : col::WHITE;
@@ -389,11 +394,11 @@ void Ui::skinIcon(Gfx& c, const Skin& k, float x, float y, float rad, float a) {
 }
 
 void Ui::skinsScreen(Gfx& c) {
-    float s = r.s, w = r.w, top = s * 0.3f;
+    float s = S(), w = W(), top = s * 0.3f;
     int cols = 3;
     float cell = w * 0.88f / cols;
     int rows = int((skins().size() + cols - 1) / cols);
-    scrollArea(c, rows * cell, top, r.h - s * 0.05f, [&](float y0) {
+    scrollArea(c, rows * cell, top, H() - s * 0.05f, [&](float y0) {
         for (size_t i = 0; i < skins().size(); i++) {
             const Skin& k = skins()[i];
             float x0 = w * 0.06f + (i % cols) * cell, yy = y0 + (i / cols) * cell;
@@ -417,7 +422,7 @@ void Ui::skinsScreen(Gfx& c) {
 }
 
 void Ui::settings(Gfx& c) {
-    float s = r.s, w = r.w;
+    float s = S(), w = W();
     kit.header(c, "settings", "", [this] { go(Screen::TITLE, true); });
     float left = w * 0.12f, right = w * 0.88f, y = s * 0.42f, gap = s * 0.19f, rowH = s * 0.1f;
     kit.stepper(c, RectF(left, y, right, y + rowH), "drag sensitivity", fmtd("%.1f", p().sensitivity()), kit.cyan,
@@ -440,11 +445,11 @@ void Ui::settings(Gfx& c) {
         entry.reset(new TextEntry("creator name", api.creatorName(), 20, [this](std::string v) { api.setCreatorName(v); }));
     });
     kit.wrap(c, "touch works like on a phone. stick or d-pad moves, cross/square/R dashes, start pauses, circle goes back",
-             w / 2, r.h - s * 0.16f, w * 0.85f, s * 0.028f, kit.alpha(col::WHITE, 0.4f));
+             w / 2, H() - s * 0.16f, w * 0.85f, s * 0.028f, kit.alpha(col::WHITE, 0.4f));
 }
 
 void Ui::cheats(Gfx& c) {
-    float s = r.s, w = r.w;
+    float s = S(), w = W();
     kit.header(c, "cheats", "any cheat on = no saves, no awards", [this] { go(Screen::TITLE, true); });
     Cheats& ch = g().cheats;
     float left = w * 0.12f, right = w * 0.88f, y = s * 0.4f, rowH = s * 0.1f;
@@ -463,9 +468,9 @@ void Ui::cheats(Gfx& c) {
 
 // ---------------------------------------------------------------- in a run
 void Ui::game(Gfx& c) {
-    float s = r.s, w = r.w;
+    float s = S();
     if (g().inRun()) {
-        float px = w - s * 0.09f, py = s * 0.08f;
+        float px = r.w - offX() - s * 0.09f, py = s * 0.08f;
         kit.fill.color = kit.alpha(col::WHITE, 0.6f);
         c.drawRect(px - s * 0.022f, py - s * 0.03f, px - s * 0.008f, py + s * 0.03f, kit.fill);
         c.drawRect(px + s * 0.008f, py - s * 0.03f, px + s * 0.022f, py + s * 0.03f, kit.fill);
@@ -476,8 +481,8 @@ void Ui::game(Gfx& c) {
 }
 
 void Ui::pauseMenu(Gfx& c) {
-    float s = r.s, w = r.w, h = r.h;
-    kit.fill.color = kit.alpha(col::BLACK, 0.78f); c.drawRect(0, 0, w, h, kit.fill);
+    float s = S(), w = W(), h = H();
+    kit.fill.color = kit.alpha(col::BLACK, 0.78f); c.drawRect(-offX(), 0, w + offX(), h, kit.fill);
     Art::logo(c, w / 2, h * 0.18f, s * 0.07f, 0.5);
     kit.label(c, "paused", w / 2, h * 0.3f, s * 0.07f, col::WHITE);
     float left = w * 0.14f, right = w * 0.86f, y = h * 0.38f, bh = s * 0.14f;
@@ -488,9 +493,9 @@ void Ui::pauseMenu(Gfx& c) {
 }
 
 void Ui::results(Gfx& c) {
-    float s = r.s, w = r.w, h = r.h;
+    float s = S(), w = W(), h = H();
     Game& gm = g();
-    kit.fill.color = kit.alpha(col::BLACK, std::min(0.72f, float(gm.deadT * 1.5))); c.drawRect(0, 0, w, h, kit.fill);
+    kit.fill.color = kit.alpha(col::BLACK, std::min(0.72f, float(gm.deadT * 1.5))); c.drawRect(-offX(), 0, w + offX(), h, kit.fill);
     bool won = gm.state == State::WON;
     std::string head = won && gm.kind == RunKind::TUTORIAL ? "you're ready" : won && gm.level && gm.level->boss ? "boss down" : won && session.justVerified ? "verified!" : won ? "cleared" : "tagged";
     kit.label(c, head, w / 2, h * 0.16f, s * 0.11f, won ? kit.yellow : kit.pink);
@@ -532,7 +537,7 @@ void Ui::results(Gfx& c) {
 void Ui::toasts(Gfx& c) {
     if (session.toasts.empty()) return;
     auto& t = session.toasts.front();
-    float s = r.s, w = r.w;
+    float s = S(), w = W();
     float slide = clampv(t.t < 0.25 ? float(t.t / 0.25) : t.t > 2.3 ? float((2.6 - t.t) / 0.3) : 1.0f, 0.0f, 1.0f);
     float th = s * 0.15f, top = -th + slide * (th + s * 0.04f);
     RectF rc(w * 0.06f, top, w * 0.94f, top + th);

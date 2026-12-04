@@ -208,7 +208,7 @@ struct SwarmBit { double x, y, vx = 0, vy = 0; };
 struct Burst { double x, y; uint32_t color; int count; double power; };
 
 struct Stats {
-    int perfects = 0, maxCombo = 0, dashes = 0; double dragDist = 0;
+    int perfects = 0, phased = 0, maxCombo = 0, dashes = 0; double dragDist = 0;
     int kills = 0, thaws = 0, powerups = 0, bombPasses = 0, hitsTaken = 0, modesCleared = 0, cleanModes = 0;
     double maxBpm = 0; int nearMisses = 0;
     std::set<std::string> cleared, clearedClean;
@@ -283,7 +283,7 @@ public:
     static constexpr int MODE_BEATS = 64, CARD_BEATS = 4;
     static constexpr double START_BPM = 134.0, BPM_STEP = 5.0, MENU_BPM = 118.0;
     static constexpr int REGEN_BEATS = 24;
-    static constexpr double PERFECT_WINDOW = 0.13, GRAZE = 2.4, DASH_IFRAMES = 0.16, DASH_SLIDE = 0.08, DASH_DIST = 0.28;
+    static constexpr double PERFECT_WINDOW = 0.13, GRAZE = 2.4, DASH_IFRAMES = 0.24, DASH_SLIDE = 0.1, DASH_DIST = 0.3, DASH_COOLDOWN = 0.42;
     static constexpr int SCAR_HEAL_BEATS = 16, FREEZE_TAPS = 4;
     static constexpr double SLOW_FACTOR = 0.6, CHEAT_SLOW = 0.75;
 
@@ -330,6 +330,9 @@ public:
     int64_t score = 0, best = 0;
     int combo = 0, health = 5, slashHits = 0;
     bool shield = false; int magnet = 0;
+    /** seconds until the next dash is ready, and where the shard was during it (afterimages) */
+    double dashCooldown = 0;
+    std::vector<std::pair<double, double>> afterimages;
     double slowUntil = -1, shake = 0, hurtT = 0, flashT = 0;
     uint32_t flashColor = 0xFFFFFFFFu;
     std::shared_ptr<CustomLevel> custom;

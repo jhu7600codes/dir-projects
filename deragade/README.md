@@ -4,9 +4,10 @@ a fast android + linux game: beat-synced hazards from every direction, tag-style
 
 ## controls
 - **move**: drag anywhere. trackpad style by default, or "follow finger" in settings
-- **dash** (optional): tap with a second finger while moving, or double-tap. a short burst with a few frames of invincibility
-- the ring around your shard closes on each beat. dash **on the beat** for a perfect and a combo
-- everything in the game is beatable without dashing. dashes are for score and style
+- landscape everywhere (phone, pc, vita): the arena lies on its side and hazards come in from the right
+- **dash**: tap with a second finger while moving, or double-tap (space / click on pc, a button on vita). like jsab: a quick burst where you shrink and can't be hurt, so you can dash straight **through** hazards. then a short cooldown, shown by the ring around your shard filling back up
+- combo comes from near misses and dashing through things without getting hit
+- the "M" pickup is overdrive: a few dashes with no cooldown
 
 ## modes
 - **slasher**: it locks onto your lane and winds up for 2 beats. two slashes close together and you're dead. scars heal after 16 beats
@@ -33,11 +34,11 @@ build your own levels, geometry dash style but for dodging:
 browse recent / popular levels, search, play, like, delete your own uploads. no account, just a creator name. levels are stored in their own `deragade` schema on supabase and the app can only reach them through a few `deragade_*` functions.
 
 ## ps vita
-a c++/sdl2 port in `vita/` (everything, editor and online included). runs in tate mode: hold the vita sideways with the d-pad on top. see `vita/README.md`.
+a c++/sdl2 port in `vita/` (everything, editor and online included). see `vita/README.md`.
 
 ## linux
 ```
-sudo apt install ./deragade_0.5.0_all.deb   # adds deragade to the app menu
+sudo apt install ./deragade_0.6.0_all.deb   # adds deragade to the app menu
 # or, with any java 17+:
 java -jar deragade.jar
 ```

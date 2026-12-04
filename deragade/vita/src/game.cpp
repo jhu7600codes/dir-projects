@@ -79,26 +79,19 @@ void Game::drag(double dx0, double dy0) {
 void Game::dash() {
     if (!inRun() || paused) return;
     if (player.frozen()) { mash(); return; }
+    if (dashCooldown > 0 && magnet <= 0) return;
     Player& p = player;
     p.dashFrom = p.x; p.dashFromY = p.y;
     p.dashTo = clampv(p.x + dirX * DASH_DIST, p.r, 1 - p.r);
     p.dashToY = clampv(p.y + dirY * DASH_DIST, p.r, aspect_ - p.r);
     p.dashAnim = 0;
     p.iframes = DASH_IFRAMES;
+    // overdrive (the "M" pickup) skips the cooldown for a few dashes
+    if (magnet > 0) { magnet--; dashCooldown = 0.08; } else dashCooldown = DASH_COOLDOWN;
+    afterimages.clear();
     if (state != State::PLAY) return;
     stats.dashes++;
-    if (magnet > 0 || onBeat()) {
-        if (magnet > 0) magnet--;
-        combo = std::min(combo + 1, 64);
-        stats.perfects++;
-        stats.maxCombo = std::max(stats.maxCombo, combo);
-        score += 20LL * combo;
-        lastJudge = "perfect"; judgeT = 0.4;
-        sink_(Fx::PERFECT);
-    } else {
-        combo = 0; lastJudge.clear();
-        sink_(Fx::DASH);
-    }
+    sink_(Fx::DASH);
 }
 
 bool Game::onBeat() { return beatOffsetSec() <= PERFECT_WINDOW; }
@@ -163,7 +156,7 @@ void Game::startRun(RunKind k, std::shared_ptr<LevelDef> l, uint64_t seed) {
     player.dashAnim = 1; dirX = 0; dirY = -1;
     player.iframes = 0; player.invuln = 0; player.frozenTaps = 0;
     score = 0; combo = 0; health = maxHealth(); slashHits = 0;
-    shield = false; magnet = 0; slowUntil = -1; shake = 0; hurtT = 0;
+    shield = false; magnet = 0; slowUntil = -1; shake = 0; hurtT = 0; dashCooldown = 0; afterimages.clear();
     paused = false;
     bag_.clear();
     modeIndex = k == RunKind::ENDLESS ? cheats.startMode : 0;
@@ -301,6 +294,8 @@ void Game::damage(Kind k) {
 void Game::graze(Hazard& h) {
     h.touched = true;
     stats.nearMisses++;
+    combo = std::min(combo + 1, 99);
+    stats.maxCombo = std::max(stats.maxCombo, combo);
     score += 25LL * (1 + combo / 4);
     nearT = 0.5;
     bursts.push_back({player.x, player.y, 0xFFFFFFFFu, 8, 0.35});
@@ -412,6 +407,9 @@ void Game::update(double dt) {
 
     Player& p = player;
     p.iframes = std::max(0.0, p.iframes - dt);
+    dashCooldown = std::max(0.0, dashCooldown - dt);
+    if (p.dashAnim < 1.0 || p.iframes > 0) { afterimages.push_back({p.x, p.y}); if (afterimages.size() > 8) afterimages.erase(afterimages.begin()); }
+    else if (!afterimages.empty()) afterimages.erase(afterimages.begin());
     p.invuln = std::max(0.0, p.invuln - dt);
     if (p.dashAnim < 1.0) {
         p.dashAnim = std::min(1.0, p.dashAnim + dt / DASH_SLIDE);
@@ -444,7 +442,18 @@ void Game::update(double dt) {
     // damage() can end the run (and clear the list) mid-loop, so walk a copy
     auto snapshot = hazards;
     for (auto& h : snapshot) {
-        if (h->hits(p.x, p.y, p.r, b)) {
+        bool hit = h->hits(p.x, p.y, p.r, b);
+        if (hit && p.iframes > 0 && !h->touched && h->kind != Kind::RAM) {
+            // dashed straight through it
+            h->touched = true;
+            stats.phased++;
+            combo = std::min(combo + 1, 99);
+            stats.maxCombo = std::max(stats.maxCombo, combo);
+            score += 40LL * (1 + combo / 4);
+            lastJudge = "phased"; judgeT = 0.45;
+            bursts.push_back({p.x, p.y, 0xFFFFFFFFu, 12, 0.5});
+            sink_(Fx::PERFECT);
+        } else if (hit) {
             h->touched = true;
             if (!p.safe()) lastHitBy = h->name();
             damage(h->kind);
