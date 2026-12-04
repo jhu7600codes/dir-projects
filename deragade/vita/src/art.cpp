@@ -131,6 +131,10 @@ void icon(Gfx& g, Icon which, float x, float y, float s, Color color) {
     case Icon::HEART: poly({0, 0.75f, -0.8f, -0.1f, -0.55f, -0.65f, 0, -0.35f, 0.55f, -0.65f, 0.8f, -0.1f}); break;
     case Icon::SEARCH: g.drawCircle(x - h * 0.15f, y - h * 0.15f, h * 0.5f, stroke); l(0.2f, 0.2f, 0.75f, 0.75f); break;
     case Icon::LOCK: poly({-0.55f, -0.1f, 0.55f, -0.1f, 0.55f, 0.75f, -0.55f, 0.75f}); g.drawArc(RectF(x - h * 0.35f, y - h * 0.7f, x + h * 0.35f, y + h * 0.1f), 180, 180, stroke); break;
+    case Icon::STORY:
+        poly({-0.85f, -0.55f, -0.06f, -0.4f, -0.06f, 0.7f, -0.85f, 0.55f}, false);
+        poly({0.85f, -0.55f, 0.06f, -0.4f, 0.06f, 0.7f, 0.85f, 0.55f}, false);
+        break;
     case Icon::BOSS: poly({-0.7f, 0.3f, -0.7f, -0.5f, -0.35f, -0.15f, 0, -0.7f, 0.35f, -0.15f, 0.7f, -0.5f, 0.7f, 0.3f}); break;
     }
     stroke.roundCap = false;

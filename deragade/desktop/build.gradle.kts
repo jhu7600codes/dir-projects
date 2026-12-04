@@ -20,7 +20,7 @@ application {
     mainClass.set("com.deragade.desktop.MainKt")
 }
 
-val gameVersion = "0.6.0"
+val gameVersion = "0.7.0"
 
 /** one runnable jar with core + kotlin stdlib inside: `java -jar deragade.jar` */
 val fatJar by tasks.registering(Jar::class) {

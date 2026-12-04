@@ -38,7 +38,7 @@ a c++/sdl2 port in `vita/` (everything, editor and online included). see `vita/R
 
 ## linux
 ```
-sudo apt install ./deragade_0.6.0_all.deb   # adds deragade to the app menu
+sudo apt install ./deragade_0.7.0_all.deb   # adds deragade to the app menu
 # or, with any java 17+:
 java -jar deragade.jar
 ```
@@ -46,6 +46,7 @@ mouse steers (just move it), click / space / shift dashes, wasd or arrows also m
 saves live in `~/.local/share/deragade/`.
 
 ## ways to play
+- **story**: 3 chapters over the 12 levels, with short cutscenes before the bosses and an ending. it unlocks one level at a time
 - **levels**: 12 hand-built levels, every 4th is a boss (the butcher, swarm queen, deragade)
 - **endless**: random modes forever, bpm keeps climbing
 - **daily**: same seed and modifier for everyone each day (overclocked, glass, no regen, crowded, guarded)

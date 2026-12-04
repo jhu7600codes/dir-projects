@@ -14,7 +14,7 @@ inline uint32_t SDL_GetTicksShim() {
     return uint32_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
 }
 
-enum class Screen { TITLE, LEVELS, ACHIEVEMENTS, CHEATS, SETTINGS, SKINS, GAME, CREATE, EDITOR, LEVEL_SETTINGS, ONLINE, ONLINE_DETAIL };
+enum class Screen { TITLE, STORY, STORY_SCENE, LEVELS, ACHIEVEMENTS, CHEATS, SETTINGS, SKINS, GAME, CREATE, EDITOR, LEVEL_SETTINGS, ONLINE, ONLINE_DETAIL };
 enum class Key { UP, DOWN, LEFT, RIGHT, SPACE, DELETE_, UNDO, REDO, COPY, PASTE, PLAY, ENTER };
 
 class Kit {
@@ -149,7 +149,9 @@ public:
     void toast(const std::string& t, const std::string& b = "") { session.toasts.push_back({t, b}); }
     /** landscape screens show the menus as a centered column, the arena still fills everything */
     bool landscape() const { return r.w > r.h; }
-    float W() const { return landscape() ? std::min(r.w, r.h * 0.5625f * 1.45f) : r.w; }
+    /** the title and the cutscenes use the whole screen, everything else the column */
+    bool fullScreen() const { return screen == Screen::TITLE || screen == Screen::STORY_SCENE; }
+    float W() const { return landscape() && !fullScreen() ? std::min(r.w, r.h * 0.5625f * 1.45f) : r.w; }
     float H() const { return r.h; }
     float S() const { return landscape() ? r.h * 0.5625f : r.w; }
     float offX() const { return (r.w - W()) / 2; }
@@ -168,6 +170,9 @@ public:
     void typed(char ch);
     void draw(Gfx& c, double beat, double dt);
     void skinIcon(Gfx& c, const Skin& k, float x, float y, float rad, float a);
+    /** start a story level, with its cutscene first if it has one */
+    void playStory(int level);
+    void showScene(const Scene& sc, std::function<void()> then);
 private:
     float slideT = 0, slideDir = 1;
     int logoTaps = 0; RectF logo;
@@ -178,7 +183,15 @@ private:
     std::vector<std::function<void()>> posted_;
     bool scrolls() const;
     void unpause();
-    void title(Gfx& c, double beat);
+    void title(Gfx& c, double beat, double dt);
+    struct MenuItem { std::string title, sub; Color color; Art::Icon icon; std::function<void()> act; };
+    std::vector<MenuItem> menuItems();
+    int menuSel = 0; float menuSlide[8] = {}; float titleT = 0; Path bar;
+    void story(Gfx& c);
+    void scene(Gfx& c, double beat, double dt);
+    const Scene* sceneNow = nullptr; int sceneLine = 0; float sceneT = 0; std::function<void()> sceneThen;
+    bool lineDone() const;
+    void advanceScene();
     void scrollArea(Gfx& c, float contentH, float top, float bottom, const std::function<void(float)>& body);
     void levels(Gfx& c);
     void achievementsScreen(Gfx& c);

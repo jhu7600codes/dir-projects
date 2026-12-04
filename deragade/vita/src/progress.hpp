@@ -1,6 +1,7 @@
 // port of core/logic/Progress.kt: saves, awards, skins, session glue
 #pragma once
 #include "editor.hpp"
+#include "story.hpp"
 #include <deque>
 
 namespace drg {
@@ -30,6 +31,9 @@ public:
     void setBestMode(int64_t v) { s.putLong("best_mode", v); }
     int levelsCleared() { return int(s.getLong("levels", 0)); }
     void setLevelsCleared(int v) { s.putLong("levels", v); }
+    /** story levels cleared in story mode, in order (0..12) */
+    int storyCleared() { return int(s.getLong("story", 0)); }
+    void setStoryCleared(int v) { s.putLong("story", v); }
     bool tutorialDone() { return s.getBool("tutorial", false); }
     void setTutorialDone(bool v) { s.putBool("tutorial", v); }
     bool cheatsUnlocked() { return s.getBool("cheats_unlocked", false); }
@@ -84,9 +88,13 @@ public:
 
     bool progressionOn() const { return !game.cheats.any(); }
     bool levelOpen(int id) { return game.cheats.unlockAll || id <= progress.levelsCleared(); }
-    void startEndless() { prep(); game.startEndless(); recorded_ = false; newBest = false; }
-    void startTutorial() { prep(); game.startTutorial(); recorded_ = false; newBest = false; }
-    void startDaily() { prep(); game.startDaily(today()); recorded_ = false; newBest = false; }
+    /** true while the current run is part of story mode */
+    bool storyRun = false;
+    bool storyOpen(int id) { return game.cheats.unlockAll || id <= progress.storyCleared(); }
+    void startStoryLevel(int id);
+    void startEndless() { storyRun = false; prep(); game.startEndless(); recorded_ = false; newBest = false; }
+    void startTutorial() { storyRun = false; prep(); game.startTutorial(); recorded_ = false; newBest = false; }
+    void startDaily() { storyRun = false; prep(); game.startDaily(today()); recorded_ = false; newBest = false; }
     void startLevel(int id);
     void startCustom(const CustomLevel& l, double from = 0, bool practice = false);
     void retry();

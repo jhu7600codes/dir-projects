@@ -176,6 +176,10 @@ static int runShots(const std::string& out) {
         printf("wrote %s\n", name.c_str());
     };
     shot("01-title", 2.0, [] {});
+    shot("01b-title-select", 0.4, [&] { host.ui.key(Key::DOWN); host.ui.key(Key::DOWN); });
+    shot("01c-story", 0.5, [&] { host.session.progress.setStoryCleared(5); host.ui.open(Screen::STORY); });
+    shot("01d-scene", 3.0, [&] { host.ui.showScene(*Story::before(7), [] {}); });
+    host.session.progress.setStoryCleared(0);
     shot("02-levels", 0.5, [&] { host.ui.open(Screen::LEVELS); });
     shot("03-settings", 0.5, [&] { host.ui.open(Screen::SETTINGS); });
     host.game.cheats.invincible = true;
@@ -342,6 +346,8 @@ int main(int argc, char** argv) {
                 case SDL_CONTROLLER_BUTTON_START: host.back(); break;      // start pauses (back from a run = pause)
                 case SDL_CONTROLLER_BUTTON_Y: host.key(Key::PLAY); break;  // triangle: play from cursor in the editor
                 case SDL_CONTROLLER_BUTTON_BACK: host.key(Key::UNDO); break; // select: undo in the editor
+                case SDL_CONTROLLER_BUTTON_DPAD_UP: host.key(Key::UP); break;      // menus (the stick / d-pad still steer in a run)
+                case SDL_CONTROLLER_BUTTON_DPAD_DOWN: host.key(Key::DOWN); break;
                 }
                 break;
             }

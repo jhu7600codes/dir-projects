@@ -590,4 +590,95 @@ void Renderer::drawPreview(Gfx& c, double beat, const std::vector<HazardP>& haza
     wtexts.clear();
 }
 
+void Renderer::character(Gfx& c, Cast who, float x, float y0, float r, double beat, float lookX) {
+    float t = float(beat);
+    float f = float(beat - std::floor(beat)), pulse = (1 - f) * (1 - f);
+    float y = y0 + std::sin(t * float(PI) / 2 + x * 0.01f) * r * 0.12f;
+    switch (who) {
+    case Cast::SHARD: {
+        glow.color = alpha(skin.color, 0.2f + pulse * 0.15f); c.drawCircle(x, y, r * 2.4f, glow);
+        stroke.color = alpha(cyan, 0.85f); stroke.strokeWidth = r * 0.3f;
+        RectF ar(x - r * 2.1f, y - r * 2.1f, x + r * 2.1f, y + r * 2.1f);
+        for (int i = 0; i < 4; i++) c.drawArc(ar, -90 + i * 90 + 8 + t * 20, 74, stroke);
+        drawShape(c, x, y, r, skin.color, skin.shape, t * 0.3f);
+        break;
+    }
+    case Cast::PRISM: {
+        for (int k = 0; k < 3; k++) {
+            float rr = r * (1.4f + k * 0.55f);
+            float a0 = t * 0.15f * (k % 2 == 0 ? 1 : -1) + k * 0.4f;
+            path.reset();
+            for (int i = 0; i < 3; i++) {
+                float a = a0 + i * 2 * float(PI) / 3 - float(PI) / 2;
+                if (i == 0) path.moveTo(x + std::cos(a) * rr, y + std::sin(a) * rr); else path.lineTo(x + std::cos(a) * rr, y + std::sin(a) * rr);
+            }
+            path.close();
+            stroke.color = alpha(k == 1 ? pink : cyan, 0.25f + pulse * 0.25f - k * 0.05f); stroke.strokeWidth = r * 0.08f;
+            c.drawPath(path, stroke);
+        }
+        glow.color = alpha(col::WHITE, 0.12f + pulse * 0.1f); c.drawCircle(x, y, r * 1.2f, glow);
+        break;
+    }
+    case Cast::BUTCHER: {
+        Color cl = col::rgb(255, 46, 74);
+        glow.color = alpha(cl, 0.22f); c.drawCircle(x, y, r * 2, glow);
+        spiky(c, x, y, r, 7, t * 0.4f, cl);
+        eye(c, x, y, r, lookX);
+        stroke.color = cl; stroke.strokeWidth = r * 0.14f;
+        float sp = t * float(PI) * 0.5f;
+        for (int k = 0; k < 2; k++) {
+            float a = sp + k * float(PI) / 2;
+            c.drawLine(x + r * 1.9f - std::cos(a) * r * 0.6f, y - r * 1.3f - std::sin(a) * r * 0.6f, x + r * 1.9f + std::cos(a) * r * 0.6f, y - r * 1.3f + std::sin(a) * r * 0.6f, stroke);
+        }
+        break;
+    }
+    case Cast::QUEEN: {
+        Color cl = col::rgb(255, 194, 58);
+        glow.color = alpha(cl, 0.22f); c.drawCircle(x, y, r * 2, glow);
+        spiky(c, x, y, r, 10, -t * 0.3f, cl);
+        eye(c, x, y, r, lookX);
+        float cy = y - r * 1.5f;
+        path.reset();
+        path.moveTo(x - r * 0.7f, cy); path.lineTo(x - r * 0.7f, cy - r * 0.6f); path.lineTo(x - r * 0.3f, cy - r * 0.25f);
+        path.lineTo(x, cy - r * 0.75f); path.lineTo(x + r * 0.3f, cy - r * 0.25f); path.lineTo(x + r * 0.7f, cy - r * 0.6f); path.lineTo(x + r * 0.7f, cy); path.close();
+        fill.color = col::WHITE; c.drawPath(path, fill);
+        break;
+    }
+    case Cast::SWARM:
+        for (int i = 0; i < 7; i++) {
+            float a = t * 0.9f + i * 0.9f, rr = r * (0.9f + (i % 3) * 0.45f);
+            float bx = x + std::cos(a) * rr, by = y + std::sin(a * 1.3f) * rr * 0.7f;
+            glow.color = alpha(pink, 0.25f); c.drawCircle(bx, by, r * 0.35f, glow);
+            fill.color = pink; c.drawCircle(bx, by, r * 0.2f, fill);
+        }
+        break;
+    case Cast::DERAGADE: {
+        Color cl = col::rgb(224, 64, 255);
+        glow.color = alpha(cl, 0.25f + pulse * 0.1f); c.drawCircle(x, y, r * 2.2f, glow);
+        float j = int(t * 4) % 4 == 0 ? r * 0.18f : r * 0.05f;
+        spiky(c, x - j, y, r * 1.1f, 12, t * 0.6f, alpha(cyan, 0.5f));
+        spiky(c, x + j, y, r * 1.1f, 12, t * 0.6f, alpha(pink, 0.5f));
+        spiky(c, x, y, r * 1.1f, 12, t * 0.6f, cl);
+        eye(c, x, y, r * 1.1f, lookX);
+        break;
+    }
+    }
+}
+
+void Renderer::spiky(Gfx& c, float x, float y, float r, int spikes, float rot, Color cl) {
+    path.reset();
+    for (int k = 0; k < spikes * 2; k++) {
+        float a = rot + k * float(PI) / spikes, rr = k % 2 == 0 ? r * 1.25f : r * 0.8f;
+        float px = x + std::cos(a) * rr, py = y + std::sin(a) * rr;
+        if (k == 0) path.moveTo(px, py); else path.lineTo(px, py);
+    }
+    path.close();
+    fill.color = cl; c.drawPath(path, fill);
+}
+
+void Renderer::eye(Gfx& c, float x, float y, float r, float look) {
+    fill.color = col::rgb(15, 10, 20); c.drawCircle(x, y, r * 0.45f, fill);
+    fill.color = col::WHITE; c.drawCircle(x + look * r * 0.18f, y, r * 0.17f, fill);
+}
+
 } // namespace drg

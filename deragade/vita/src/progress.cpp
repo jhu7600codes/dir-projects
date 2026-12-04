@@ -70,10 +70,18 @@ int64_t Session::today() {
 
 void Session::startLevel(int id) {
     if (!levelOpen(id)) return;
+    storyRun = false;
     prep(); game.startLevel(allLevels()[id]); recorded_ = false; newBest = false;
 }
 
+void Session::startStoryLevel(int id) {
+    if (id < 0 || id >= Story::size() || !storyOpen(id)) return;
+    prep(); game.startLevel(allLevels()[id]); recorded_ = false; newBest = false;
+    storyRun = true;
+}
+
 void Session::startCustom(const CustomLevel& l, double from, bool practice) {
+    storyRun = false;
     prep();
     playing_ = std::make_shared<CustomLevel>(l);
     justVerified = false;
@@ -85,7 +93,7 @@ void Session::retry() {
     switch (game.kind) {
     case RunKind::ENDLESS: startEndless(); break;
     case RunKind::TUTORIAL: startTutorial(); break;
-    case RunKind::LEVEL: startLevel(game.level ? game.level->id : 0); break;
+    case RunKind::LEVEL: if (storyRun) startStoryLevel(game.level ? game.level->id : 0); else startLevel(game.level ? game.level->id : 0); break;
     case RunKind::DAILY: startDaily(); break;
     case RunKind::CUSTOM: if (playing_) { auto p = *playing_; startCustom(p, game.customFrom, game.practice); } break;
     }
@@ -134,6 +142,7 @@ void Session::record() {
         if (!g.level) break;
         int id = g.level->id;
         if (g.state == State::WON) {
+            if (storyRun && id + 1 > progress.storyCleared()) progress.setStoryCleared(id + 1);
             if (id + 1 > progress.levelsCleared()) progress.setLevelsCleared(id + 1);
             if (g.stats.hitsTaken == 0) progress.setLevelFlawless(id);
             progress.setLevelBeatenOn(id, g.difficulty);

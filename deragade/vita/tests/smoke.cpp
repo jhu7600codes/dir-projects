@@ -114,6 +114,29 @@ int main() {
         CustomLevel ok = bad; ok.events.pop_back();
         CHECK(Fairness::check(ok).empty());
     }
+    // story: goes in order, a story win moves it on, every boss gets a scene
+    {
+        SimClock clk; Game g(clk, [](Fx) {}, 1);
+        g.setAspect(1.9);
+        MemStore st; MemFiles fs;
+        Progress pr(st);
+        Session ses(g, pr, fs);
+        CHECK(ses.storyOpen(0) && !ses.storyOpen(1));
+        ses.startStoryLevel(1);
+        CHECK(!ses.storyRun);
+        ses.startStoryLevel(0);
+        CHECK(ses.storyRun);
+        clk.b = g.startBeat; ses.update(0.01);
+        double beats = 2;
+        for (auto& sg : allLevels()[0]->segments) beats += sg.bars * 4;
+        double end = clk.b + beats + 4;
+        while (g.state != State::WON && g.state != State::DEAD && clk.b < end) { g.player.invuln = 1e9; clk.advance(1 / 60.0); ses.update(1 / 60.0); }
+        CHECK(g.state == State::WON);
+        CHECK(pr.storyCleared() == 1);
+        CHECK(Story::size() == int(allLevels().size()));
+        for (auto& ch : Story::chapters()) CHECK(allLevels()[ch.last]->boss);
+        for (auto& l : allLevels()) if (l->boss) CHECK(Story::before(l->id) != nullptr);
+    }
     printf(fails ? "%d FAILED\n" : "all smoke checks passed\n", fails);
     return fails ? 1 : 0;
 }

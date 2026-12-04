@@ -28,7 +28,7 @@ void GameHost::frame(Gfx& g, double dt) {
         worldDrag(keyDx * v, keyDy * v);
     }
     session.update(dt);
-    renderer.draw(g, dt, ui.screen == Screen::GAME, ui.screen == Screen::TITLE && !ui.entry);
+    renderer.draw(g, dt, ui.screen == Screen::GAME, false);
     ui.draw(g, game.beat(), dt);
 }
 

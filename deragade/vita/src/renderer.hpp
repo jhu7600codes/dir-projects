@@ -20,8 +20,12 @@ public:
     void draw(Gfx& c, double dt, bool showGame, bool idleShard = true);
     void drawPreview(Gfx& c, double beat, const std::vector<HazardP>& hazards, const std::vector<Pickup>& pickups, Color accent, int bg);
     Color alpha(Color c, float a) const { return Art::alpha(c, a); }
+    /** the cast, for the title screen and story scenes, in screen space. [r] is about the body radius */
+    void character(Gfx& c, Cast who, float x, float y, float r, double beat, float lookX = 0);
 
 private:
+    void spiky(Gfx& c, float x, float y, float r, int spikes, float rot, Color col);
+    void eye(Gfx& c, float x, float y, float r, float look);
     Game& g;
     Color orange = col::rgb(255, 159, 28), laserCol = col::rgb(255, 74, 216);
     Paint fill, glow, stroke{Paint::STROKE}, text;
