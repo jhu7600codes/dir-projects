@@ -185,6 +185,75 @@ static void install_save(void)
     else strcpy(status, "LFH/save/ is empty, put the save folder in there");
 }
 
+#define CDR_LINE "ms0:PSP/PLUGINS/cheatdevice_remastered/cdr_compat_loader.prx 1"
+
+static int line_in_gametxt(const char *needle)
+{
+    FILE *f = fopen("ms0:/seplugins/game.txt", "r");
+    if (!f) return 0;
+    char line[256];
+    int found = 0;
+    while (fgets(line, sizeof line, f))
+        if (strstr(line, needle)) found = 1;
+    fclose(f);
+    return found;
+}
+
+static void add_gametxt_line(const char *line)
+{
+    int need_nl = 0;
+    FILE *g = fopen("ms0:/seplugins/game.txt", "rb");
+    if (g) {
+        if (fseek(g, -1, SEEK_END) == 0 && fgetc(g) != '\n') need_nl = 1;
+        fclose(g);
+    }
+    g = fopen("ms0:/seplugins/game.txt", "a");
+    if (!g) return;
+    fprintf(g, "%s%s\n", need_nl ? "\n" : "", line);
+    fclose(g);
+}
+
+/* copies a folder tree (cheat device has subfolders) */
+static int copy_tree(const char *src, const char *dst)
+{
+    DIR *d = opendir(src);
+    if (!d) return -1;
+    mkdir(dst, 0777);
+    struct dirent *e;
+    int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char a[512], b[512];
+        snprintf(a, sizeof a, "%s/%s", src, e->d_name);
+        snprintf(b, sizeof b, "%s/%s", dst, e->d_name);
+        DIR *sub = opendir(a);
+        if (sub) { closedir(sub); n += copy_tree(a, b); continue; }
+        FILE *in = fopen(a, "rb");
+        if (!in) continue;
+        FILE *out = fopen(b, "wb");
+        if (!out) { fclose(in); continue; }
+        char buf[4096];
+        size_t k;
+        while ((k = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, k, out);
+        fclose(in);
+        fclose(out);
+        n++;
+    }
+    closedir(d);
+    return n;
+}
+
+static void install_cheatdevice(void)
+{
+    char src[300];
+    snprintf(src, sizeof src, "%scheatdevice_remastered", appdir);
+    mkdir("ms0:/PSP/PLUGINS", 0777);
+    int n = copy_tree(src, "ms0:/PSP/PLUGINS/cheatdevice_remastered");
+    if (n <= 0) { strcpy(status, "cheat device files missing in LFH folder"); return; }
+    if (!line_in_gametxt("cdr_compat_loader.prx")) add_gametxt_line(CDR_LINE);
+    strcpy(status, "cheat device in! turn on force high memory, then L+UP");
+}
+
 static void last_log_lines(char out[3][64])
 {
     for (int i = 0; i < 3; i++) out[i][0] = 0;
@@ -203,7 +272,8 @@ static void last_log_lines(char out[3][64])
 static void draw(int sel)
 {
     static const char *items[] = { "text mode", "also scan 8-bit text", "install plugin",
-                                   "install save (free roam)", "save settings", "clear log", "exit" };
+                                   "install save (free roam)", "install cheat device", "save settings",
+                                   "clear log", "exit" };
     char log[3][64];
     last_log_lines(log);
 
@@ -213,7 +283,7 @@ static void draw(int sel)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("  lcs family edition, now with chairs\n\n");
 
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 8; i++) {
         pspDebugScreenSetTextColor(i == sel ? 0xFF00FFFF : 0xFFFFFFFF);
         printf(" %s %-22s", i == sel ? ">" : " ", items[i]);
         if (i == 0) printf("< %-5s >", modes[mode]);
@@ -223,6 +293,7 @@ static void draw(int sel)
 
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("\n  plugin in game.txt : %-3s\n", plugin_in_gametxt() ? "yes" : "no");
+    printf("  cheat device       : %-3s   (in-game: L + UP)\n", line_in_gametxt("cdr_compat_loader.prx") ? "yes" : "no");
     printf("  radio stul songs   : %d   (SAVEDATA/ULUS10041CUSTOMTRACKS)\n", count_files("ms0:/PSP/SAVEDATA/ULUS10041CUSTOMTRACKS"));
     printf("  chair voice lines  : %d   (needs pc, see readme)\n", count_files("ms0:/LFH/chair"));
     printf("\n  chair = fuck -> SEAT, longer swears -> CHAIR\n");
@@ -262,8 +333,8 @@ int main(int argc, char *argv[])
         unsigned int press = pad.Buttons & ~old;
         old = pad.Buttons;
 
-        if (press & PSP_CTRL_UP) sel = (sel + 6) % 7;
-        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 7;
+        if (press & PSP_CTRL_UP) sel = (sel + 7) % 8;
+        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 8;
         if (press & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) {
             int d = (press & PSP_CTRL_RIGHT) ? 1 : 2;
             if (sel == 0) mode = (mode + d) % 3;
@@ -274,9 +345,10 @@ int main(int argc, char *argv[])
             if (sel == 1) scan8 = !scan8;
             if (sel == 2) install_plugin();
             if (sel == 3) install_save();
-            if (sel == 4) save_config();
-            if (sel == 5) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
-            if (sel == 6) break;
+            if (sel == 4) install_cheatdevice();
+            if (sel == 5) save_config();
+            if (sel == 6) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
+            if (sel == 7) break;
         }
     }
     sceKernelExitGame();
