@@ -2,6 +2,7 @@
 #include "host.hpp"
 #include "sdlgfx.hpp"
 #include <atomic>
+#include <cstdarg>
 #include <cstdio>
 #include <dirent.h>
 #include <fstream>
@@ -16,6 +17,21 @@
 #endif
 
 using namespace drg;
+
+#ifdef __vita__
+// the default main thread stack on the vita is tiny; the game objects and sdl want more
+extern "C" { unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024; }
+#endif
+
+// startup log, so a crash on hardware says how far it got (ux0:data/deragade/log.txt on vita)
+static std::string g_logPath;
+static void dlog(const char* fmt, ...) {
+    char buf[512];
+    va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);
+    fprintf(stderr, "%s\n", buf);
+    if (g_logPath.empty()) return;
+    if (FILE* f = fopen(g_logPath.c_str(), "a")) { fprintf(f, "%s\n", buf); fflush(f); fclose(f); }
+}
 
 #ifdef __vita__
 static const std::string DATA = "ux0:data/deragade/";
@@ -241,13 +257,19 @@ int main(int argc, char** argv) {
     const char* home = getenv("HOME");
     DATA = std::string(xdg && *xdg ? xdg : std::string(home ? home : ".") + "/.local/share") + "/deragade-sdl/";
     if (const char* a = getenv("DERAGADE_ASSETS")) ASSETS = a;
-#else
-    netInit();
-    LevelApi::caFile = ASSETS + "cacert.pem";
 #endif
     mkdirs(DATA);
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) { fprintf(stderr, "sdl: %s\n", SDL_GetError()); return 1; }
-    TTF_Init();
+#ifdef __vita__
+    g_logPath = DATA + "log.txt";
+    if (FILE* f = fopen(g_logPath.c_str(), "w")) fclose(f);   // fresh log each launch
+    dlog("deragade starting");
+    netInit();
+    dlog("net ok");
+    LevelApi::caFile = ASSETS + "cacert.pem";
+#endif
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_TIMER) != 0) { dlog("sdl init failed: %s", SDL_GetError()); return 1; }
+    dlog("sdl init ok");
+    if (TTF_Init() != 0) dlog("ttf init failed: %s", TTF_GetError());
 #ifdef __vita__
     const Uint32 winFlags = 0;
     const bool desktop = false;
@@ -256,8 +278,13 @@ int main(int argc, char** argv) {
     const bool desktop = true;
 #endif
     SDL_Window* win = SDL_CreateWindow("deragade", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, LW, LH, winFlags);
-    SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_TARGETTEXTURE | SDL_RENDERER_PRESENTVSYNC);
-    if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_TARGETTEXTURE);
+    if (!win) { dlog("window failed: %s", SDL_GetError()); return 1; }
+    dlog("window ok");
+    for (int i = 0; i < SDL_GetNumRenderDrivers(); i++) { SDL_RendererInfo ri; if (SDL_GetRenderDriverInfo(i, &ri) == 0) dlog("render driver %d: %s", i, ri.name); }
+    SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!ren) { dlog("accelerated renderer failed: %s", SDL_GetError()); ren = SDL_CreateRenderer(win, -1, 0); }
+    if (!ren) { dlog("renderer failed: %s", SDL_GetError()); return 1; }
+    { SDL_RendererInfo ri; SDL_GetRendererInfo(ren, &ri); dlog("renderer: %s", ri.name); }
 
     KvStore store(DATA + "settings.txt");
     DirFiles files(DATA);
@@ -268,20 +295,26 @@ int main(int argc, char** argv) {
     want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 1; want.samples = AUDIO_FRAMES; want.callback = audioCb;
     SDL_AudioDeviceID dev = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
     g_audioDevice = dev != 0;
+    if (dev) dlog("audio ok: %d hz, %d frames", have.freq, have.samples); else dlog("no audio: %s", SDL_GetError());
 
-    GameHost host(pf);
+    // on the heap: it's big, and the vita's main stack isn't
+    GameHost& host = *new GameHost(pf);
+    dlog("game ok");
     g_synth = &host.synth;
     if (dev) SDL_PauseAudioDevice(dev, 0);
     SDL_GetWindowSize(win, &g_winW, &g_winH);
     SDL_GetRendererOutputSize(ren, &g_outW, &g_outH);
     host.layout(g_outW, g_outH);
     SdlGfx gfx(ren, ASSETS + "display.ttf");
+    if (FILE* ff = fopen((ASSETS + "display.ttf").c_str(), "rb")) { fclose(ff); dlog("font found"); } else dlog("font missing at %s", (ASSETS + "display.ttf").c_str());
+    dlog("output %dx%d", g_outW, g_outH);
 
     SDL_GameController* pad = nullptr;
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) { pad = SDL_GameControllerOpen(i); break; }
     if (desktop) SDL_StartTextInput();
 
     bool running = true, mouseDown = false;
+    int frames = 0;
     Uint64 last = SDL_GetPerformanceCounter();
     bool held[8] = {};
     while (running) {
@@ -384,6 +417,7 @@ int main(int argc, char** argv) {
         gfx.begin(float(g_outW), float(g_outH));
         host.frame(gfx, dt);
         SDL_RenderPresent(ren);
+        if (++frames <= 3 || frames == 120) dlog("frame %d ok", frames);
     }
     if (dev) SDL_CloseAudioDevice(dev);
     g_synth = nullptr;
