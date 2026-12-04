@@ -128,6 +128,63 @@ static void install_plugin(void)
     strcpy(status, "plugin installed! check it's on in adrenaline");
 }
 
+/* copies every file in folder src to folder dst (no subfolders, psp saves are flat) */
+static int copy_dir(const char *src, const char *dst)
+{
+    DIR *d = opendir(src);
+    if (!d) return -1;
+    mkdir(dst, 0777);
+    struct dirent *e;
+    int n = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char a[512], b[512];
+        snprintf(a, sizeof a, "%s/%s", src, e->d_name);
+        snprintf(b, sizeof b, "%s/%s", dst, e->d_name);
+        FILE *in = fopen(a, "rb");
+        if (!in) continue;
+        FILE *out = fopen(b, "wb");
+        if (!out) { fclose(in); continue; }
+        char buf[4096];
+        size_t k;
+        while ((k = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, k, out);
+        fclose(in);
+        fclose(out);
+        n++;
+    }
+    closedir(d);
+    return n;
+}
+
+/* every folder inside LFH/save/ gets installed to PSP/SAVEDATA/,
+ * an existing save with the same name is backed up to ms0:/LFH/backup/ first */
+static void install_save(void)
+{
+    char dir[300];
+    snprintf(dir, sizeof dir, "%ssave", appdir);
+    DIR *d = opendir(dir);
+    if (!d) { strcpy(status, "no save folder: put it in LFH/save/"); return; }
+    mkdir("ms0:/PSP/SAVEDATA", 0777);
+    mkdir("ms0:/LFH/backup", 0777);
+    struct dirent *e;
+    int saves = 0;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char src[512], dst[512], bak[512];
+        snprintf(src, sizeof src, "%s/%s", dir, e->d_name);
+        snprintf(dst, sizeof dst, "ms0:/PSP/SAVEDATA/%s", e->d_name);
+        snprintf(bak, sizeof bak, "ms0:/LFH/backup/%s", e->d_name);
+        DIR *isdir = opendir(src);
+        if (!isdir) continue; /* skip plain files */
+        closedir(isdir);
+        if (exists(dst)) copy_dir(dst, bak);
+        if (copy_dir(src, dst) > 0) saves++;
+    }
+    closedir(d);
+    if (saves) snprintf(status, sizeof status, "installed %d save(s)! old ones are in LFH/backup", saves);
+    else strcpy(status, "LFH/save/ is empty, put the save folder in there");
+}
+
 static void last_log_lines(char out[3][64])
 {
     for (int i = 0; i < 3; i++) out[i][0] = 0;
@@ -146,7 +203,7 @@ static void last_log_lines(char out[3][64])
 static void draw(int sel)
 {
     static const char *items[] = { "text mode", "also scan 8-bit text", "install plugin",
-                                   "save", "clear log", "exit" };
+                                   "install save (free roam)", "save settings", "clear log", "exit" };
     char log[3][64];
     last_log_lines(log);
 
@@ -156,7 +213,7 @@ static void draw(int sel)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("  lcs family edition, now with chairs\n\n");
 
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         pspDebugScreenSetTextColor(i == sel ? 0xFF00FFFF : 0xFFFFFFFF);
         printf(" %s %-22s", i == sel ? ">" : " ", items[i]);
         if (i == 0) printf("< %-5s >", modes[mode]);
@@ -205,8 +262,8 @@ int main(int argc, char *argv[])
         unsigned int press = pad.Buttons & ~old;
         old = pad.Buttons;
 
-        if (press & PSP_CTRL_UP) sel = (sel + 5) % 6;
-        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 6;
+        if (press & PSP_CTRL_UP) sel = (sel + 6) % 7;
+        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 7;
         if (press & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) {
             int d = (press & PSP_CTRL_RIGHT) ? 1 : 2;
             if (sel == 0) mode = (mode + d) % 3;
@@ -216,9 +273,10 @@ int main(int argc, char *argv[])
             if (sel == 0) mode = (mode + 1) % 3;
             if (sel == 1) scan8 = !scan8;
             if (sel == 2) install_plugin();
-            if (sel == 3) save_config();
-            if (sel == 4) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
-            if (sel == 5) break;
+            if (sel == 3) install_save();
+            if (sel == 4) save_config();
+            if (sel == 5) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
+            if (sel == 6) break;
         }
     }
     sceKernelExitGame();

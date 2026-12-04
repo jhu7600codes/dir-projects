@@ -16,7 +16,7 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 | hookers | remove from spawning or chair | todo |
 | adult billboards | retexture (chairs) | todo |
 | chair beach | rows of chairs on staunton island, no npcs, for no reason | todo |
-| free roam | save file with everything unlocked, weapons, money | todo |
+| free roam | grab a 100% save, put it in `LFH/save/`, helper button "install save" copies it (backs up the old one) | done, untested on real vita |
 | radio | bitcrushed zemfira / splin on lcs's own custom tracks station (`tools/radio_stul.py`) | tool done |
 | voice line swears | whisper finds the swear + timestamp, replace it with "CHAIR" (`tools/chair_voice.py`) | tool done, needs voice files extracted on a pc |
 
