@@ -101,6 +101,18 @@ def splice(pcm, spans, chair, rate, ch):
     return pcm
 
 
+def all_chair(path, chair, rate, ch, gap=0.25):
+    """the whole line becomes "chair. chair. chair." until it runs out of time."""
+    n = len(to_pcm(path, rate, ch))
+    one = to_pcm(chair, rate, ch)
+    one.extend([0] * (int(gap * rate) * ch))
+    out = array.array("h")
+    while len(out) < n:
+        out.extend(one)
+    del out[n:]
+    return out
+
+
 def make_robot_chair(path):
     if not shutil.which("espeak-ng"):
         sys.exit("no --chair file and no espeak-ng. sudo apt install espeak-ng, or record a chair.wav")
@@ -135,6 +147,7 @@ def main():
     ap.add_argument("--chair", help="your 'chair' sound (microsoft sam!)")
     ap.add_argument("--words", default=HERE / "wordlist.txt")
     ap.add_argument("--model", default="base.en", help="whisper model (tiny.en, base.en, small.en...)")
+    ap.add_argument("--all", action="store_true", help="every voice line becomes only CHAIR. no whisper needed")
     ap.add_argument("--pad", type=float, default=0.04, help="extra seconds cut around each swear")
     args = ap.parse_args()
 
@@ -146,6 +159,14 @@ def main():
     if not chair:
         chair = Path(tempfile.mkdtemp()) / "chair.wav"
         make_robot_chair(chair)
+
+    if args.all:
+        files = sorted(Path(args.voices).glob("*.wav"))
+        for f in files:
+            rate, ch = probe(f)
+            write_wav(out / f.name, all_chair(f, chair, rate, ch), rate, ch)
+        print(f"done, {len(files)} voice lines are now chair. god help us")
+        return
 
     transcribe = load_whisper(args.model)
     total = 0

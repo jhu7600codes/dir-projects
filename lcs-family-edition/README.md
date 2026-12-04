@@ -67,6 +67,8 @@ pip install faster-whisper
 python3 tools/chair_voice.py voices/ out/ --chair chair.wav
 ```
 
+full chaos mode: `--all` turns every voice line into "chair chair chair" (no whisper needed).
+
 record `chair.wav` from a microsoft sam tts site for max funny. no file = espeak robot voice.
 
 the catch: the voice lines have to come out of the game first. that needs the eboot
