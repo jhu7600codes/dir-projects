@@ -1,0 +1,18 @@
+# words to bleep, one per line. matches whole words, any case.
+# a trailing * means "anything starting with this" (fuck* = fucking, fucker...)
+# mild stuff like shit, damn, hell, crap is left alone on purpose.
+fuck*
+motherfuck*
+cunt*
+bitch*
+whore*
+slut*
+bastard*
+cock
+cocks
+cocksuck*
+dick
+dicks
+pussy
+twat*
+wank*
