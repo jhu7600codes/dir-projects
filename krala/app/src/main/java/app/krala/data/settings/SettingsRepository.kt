@@ -69,7 +69,7 @@ data class AppSettings(
     /** thief / snack jokes: rare, off, often */
     val thiefJokes: String = "rare",
     /** the krala vercel site: share pages and the backup gemini proxy */
-    val kralaSite: String = "",
+    val kralaSite: String = "https://krala.vercel.app",
     val onboarded: Boolean = false,
     /** last version whose "what's new" was shown */
     val seenVersion: Int = 0,
@@ -193,7 +193,7 @@ class SettingsRepository @Inject constructor(@ApplicationContext private val con
                 notifyReplies = p[K.notifyReplies] ?: true,
                 randomMessages = p[K.randomMessages] ?: "rare",
                 thiefJokes = p[K.thiefJokes] ?: "rare",
-                kralaSite = p[K.kralaSite] ?: "",
+                kralaSite = p[K.kralaSite]?.takeIf { it.isNotBlank() } ?: "https://krala.vercel.app",
                 onboarded = p[K.onboarded] ?: false,
                 seenVersion = p[K.seenVersion] ?: 0,
             )
