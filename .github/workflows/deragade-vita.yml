@@ -31,11 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     container: vitasdk/vitasdk:latest
     steps:
-      - name: tools for checkout
-        run: apk add --no-cache git cmake make || true
       - uses: actions/checkout@v4
-      - name: vita libraries
-        run: vdpm sdl2 sdl2_ttf freetype libpng zlib bzip2 curl openssl || true
       - name: build vpk
         working-directory: deragade/vita
         run: |

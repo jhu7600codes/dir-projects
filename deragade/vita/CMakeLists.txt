@@ -23,7 +23,8 @@ if(VITA)
   add_executable(deragade ${GAME_SRC} src/main.cpp)
   target_include_directories(deragade PRIVATE $ENV{VITASDK}/arm-vita-eabi/include/SDL2)
   target_link_libraries(deragade
-    SDL2_ttf freetype bz2 png z SDL2 curl ssl crypto
+    SDL2_ttf freetype bz2 png SDL2 vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub
+    curl ssl crypto zstd z
     SceDisplay_stub SceCtrl_stub SceAudio_stub SceAudioIn_stub SceSysmodule_stub SceGxm_stub
     SceCommonDialog_stub SceTouch_stub SceHid_stub SceMotion_stub SceAppMgr_stub SceIme_stub
     SceNet_stub SceNetCtl_stub SceHttp_stub SceSsl_stub ScePower_stub SceAppUtil_stub
