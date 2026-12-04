@@ -17,8 +17,8 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 | adult billboards | retexture (chairs) | todo |
 | chair beach | rows of chairs on staunton island, no npcs, for no reason | todo |
 | free roam | save file with everything unlocked, weapons, money | todo |
-| radio | bitcrushed zemfira / splin, you add the songs yourselves (never upload them) | todo |
-| voice line swears | whisper finds the swear + timestamp, replace it with "CHAIR" in a sam-style voice | todo (needs audio extract first) |
+| radio | bitcrushed zemfira / splin on lcs's own custom tracks station (`tools/radio_stul.py`) | tool done |
+| voice line swears | whisper finds the swear + timestamp, replace it with "CHAIR" (`tools/chair_voice.py`) | tool done, needs voice files extracted on a pc |
 
 ## what you need
 
@@ -43,8 +43,34 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 if lcs crashes: set the line in `ux0:pspemu/seplugins/game.txt` to `... 1` -> `... 0`
 and send claude `ux0:pspemu/LFH/log.txt`.
 
-радио стул (`ms0:/LFH/radio`) and chair voice lines (`ms0:/LFH/chair`) have their folders
-ready, but the plugin can't play them yet, that needs the lcs audio format figured out first.
+## радио стул (zemfira radio)
+
+lcs has its own custom soundtrack station, so no plugin needed for this one.
+
+1. put your songs in a folder, run `python3 tools/radio_stul.py songs/ out/` (needs ffmpeg)
+   - extra crunchy: `--bits 6 --rate 8000`
+2. encode the wavs to atrac3+: if `atracdenc` is installed the script does it,
+   otherwise use atracdenc (`-e atrac3plus`) or ATRACTool yourself
+3. rename `.at3` -> `.gta` (the script does it when it encodes)
+4. copy them to `ux0:pspemu/PSP/SAVEDATA/ULUS10041CUSTOMTRACKS/` (the helper makes this folder)
+5. in game, flip through the radio until you hit the custom station
+
+songs shorter than 5 seconds get ignored. never upload the converted songs anywhere.
+
+## chair voice lines
+
+`tools/chair_voice.py` listens to voice lines with whisper and swaps every swear for "CHAIR",
+squeezed into the exact same gap so the file length never changes.
+
+```
+pip install faster-whisper
+python3 tools/chair_voice.py voices/ out/ --chair chair.wav
+```
+
+record `chair.wav` from a microsoft sam tts site for max funny. no file = espeak robot voice.
+
+the catch: the voice lines have to come out of the game first. that needs the eboot
+decrypted into an iso on a pc, then the audio extracted and put back. that part isn't done yet.
 
 source: `plugin/` (the prx) and `helper/` (the app). build with the pspdev toolchain, `make` in each.
 

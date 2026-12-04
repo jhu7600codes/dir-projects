@@ -67,7 +67,7 @@ static void save_config(void)
 static void setup_folders(void)
 {
     mkdir("ms0:/LFH", 0777);
-    mkdir("ms0:/LFH/radio", 0777);  /* радио стул songs go here */
+    mkdir("ms0:/PSP/SAVEDATA/ULUS10041CUSTOMTRACKS", 0777);  /* радио стул: lcs custom tracks */
     mkdir("ms0:/LFH/chair", 0777);  /* chair voice lines go here */
     mkdir("ms0:/seplugins", 0777);
     if (!exists("ms0:/LFH/words.txt")) {
@@ -162,8 +162,8 @@ static void draw(int sel)
 
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("\n  plugin in game.txt : %-3s\n", plugin_in_gametxt() ? "yes" : "no");
-    printf("  radio stul songs   : %d   (ms0:/LFH/radio, coming soon)\n", count_files("ms0:/LFH/radio"));
-    printf("  chair voice lines  : %d   (ms0:/LFH/chair, coming soon)\n", count_files("ms0:/LFH/chair"));
+    printf("  radio stul songs   : %d   (SAVEDATA/ULUS10041CUSTOMTRACKS)\n", count_files("ms0:/PSP/SAVEDATA/ULUS10041CUSTOMTRACKS"));
+    printf("  chair voice lines  : %d   (needs pc, see readme)\n", count_files("ms0:/LFH/chair"));
     printf("\n  chair = fuck -> SEAT, longer swears -> CHAIR\n");
     printf("  bleep = fuck -> f***\n");
 
