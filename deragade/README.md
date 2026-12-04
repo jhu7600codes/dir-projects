@@ -32,6 +32,9 @@ build your own levels, geometry dash style but for dodging:
 ## online levels
 browse recent / popular levels, search, play, like, delete your own uploads. no account, just a creator name. levels are stored in their own `deragade` schema on supabase and the app can only reach them through a few `deragade_*` functions.
 
+## ps vita
+a c++/sdl2 port in `vita/` (everything, editor and online included). runs in tate mode: hold the vita sideways with the d-pad on top. see `vita/README.md`.
+
 ## linux
 ```
 sudo apt install ./deragade_0.5.0_all.deb   # adds deragade to the app menu
