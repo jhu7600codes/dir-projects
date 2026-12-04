@@ -33,6 +33,7 @@ class BackupService @Inject constructor(
     private val providers: ProviderDao,
     private val settings: SettingsRepository,
     private val plugins: app.krala.data.db.PluginDao,
+    private val providerRepo: app.krala.data.provider.ProviderRepository,
 ) {
     @Serializable
     data class Conv(
@@ -66,6 +67,8 @@ class BackupService @Inject constructor(
         val id: String, val name: String, val baseUrl: String, val models: String, val defaultModel: String? = null,
         val contextSize: Int, val priority: Int, val enabled: Boolean, val presetId: String? = null,
         val supportsVision: Boolean, val createdAt: Long, val updatedAt: Long, val deleted: Boolean,
+        /** api key + headers, only inside an encrypted krala key transfer, never in a backup file */
+        val secrets: String? = null,
     )
 
     @Serializable
@@ -86,7 +89,23 @@ class BackupService @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     suspend fun export(uri: Uri): Summary = withContext(Dispatchers.IO) {
-        val b = Backup(
+        val b = build(includeSecrets = false)
+        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.encodeToString(Backup.serializer(), b).toByteArray()) }
+            ?: error("could not open the file")
+        summary(b)
+    }
+
+    fun summary(b: Backup) =
+        Summary(b.conversations.count { !it.deleted }, b.messages.count { !it.deleted }, b.memory.count { !it.deleted }, b.providers.count { !it.deleted })
+
+    /** everything as json; with [includeSecrets] the provider keys come along (for the encrypted krala key only) */
+    suspend fun exportJson(includeSecrets: Boolean): Pair<String, Summary> = withContext(Dispatchers.IO) {
+        val b = build(includeSecrets)
+        json.encodeToString(Backup.serializer(), b) to summary(b)
+    }
+
+    private suspend fun build(includeSecrets: Boolean): Backup {
+        return Backup(
             createdAt = System.currentTimeMillis(),
             conversations = conversations.all().map {
                 Conv(it.id, it.title, it.titleAuto, it.pinned, it.incognito, it.providerId, it.model, it.systemPrompt, it.createdAt, it.updatedAt, it.lastMessageAt, it.deleted)
@@ -98,19 +117,24 @@ class BackupService @Inject constructor(
                 Mem(it.id, it.kind, it.chatId, it.chatName, it.notes, it.archivedInto, it.createdAt, it.updatedAt, it.deleted, it.pinned)
             },
             providers = providers.all().map {
-                Prov(it.id, it.name, it.baseUrl, it.models, it.defaultModel, it.contextSize, it.priority, it.enabled, it.presetId, it.supportsVision, it.createdAt, it.updatedAt, it.deleted)
+                Prov(
+                    it.id, it.name, it.baseUrl, it.models, it.defaultModel, it.contextSize, it.priority, it.enabled, it.presetId, it.supportsVision,
+                    it.createdAt, it.updatedAt, it.deleted,
+                    secrets = if (includeSecrets && !it.deleted) providerRepo.secretsJson(providerRepo.secrets(it)) else null,
+                )
             },
             settings = settings.toSynced(settings.current()),
             plugins = plugins.everything().map { Plug(it.id, it.name, it.description, it.instructions, it.web, it.enabled, it.createdAt, it.updatedAt, it.deleted) },
         )
-        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(json.encodeToString(Backup.serializer(), b).toByteArray()) }
-            ?: error("could not open the file")
-        Summary(b.conversations.count { !it.deleted }, b.messages.count { !it.deleted }, b.memory.count { !it.deleted }, b.providers.count { !it.deleted })
     }
 
     /** merges a backup in: rows that are newer in the file win, nothing local is wiped */
     suspend fun restore(uri: Uri): Summary = withContext(Dispatchers.IO) {
         val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: error("could not open the file")
+        restoreJson(text)
+    }
+
+    suspend fun restoreJson(text: String): Summary = withContext(Dispatchers.IO) {
         val b = json.decodeFromString(Backup.serializer(), text)
         require(b.app == "krala") { "not a krala backup" }
         var c = 0; var m = 0; var e = 0; var p = 0
@@ -147,7 +171,9 @@ class BackupService @Inject constructor(
                     ProviderEntity(
                         id = r.id, name = r.name, baseUrl = r.baseUrl, models = r.models, defaultModel = r.defaultModel,
                         contextSize = r.contextSize, priority = r.priority, enabled = r.enabled, presetId = r.presetId,
-                        supportsVision = r.supportsVision, secretCipher = l?.secretCipher, createdAt = r.createdAt,
+                        supportsVision = r.supportsVision,
+                        secretCipher = l?.secretCipher ?: r.secrets?.let { providerRepo.parseSecrets(it) }?.let { providerRepo.encryptSecrets(it) },
+                        createdAt = r.createdAt,
                         updatedAt = r.updatedAt, deleted = r.deleted,
                     )
                 ); p++

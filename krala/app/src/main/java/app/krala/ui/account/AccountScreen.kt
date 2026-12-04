@@ -96,6 +96,7 @@ class AccountViewModel @Inject constructor(
         )
     }
     fun guest() = run { auth.ensureGuest(); null }
+    fun resetPassword(email: String) = run { auth.resetPassword(email); context.getString(R.string.reset_sent, email.trim()) }
     fun changePassword(p: String) = run { auth.changePassword(p); context.getString(R.string.password_changed) }
     fun signOut() = run {
         settings.setSyncEnabled(false)
@@ -166,11 +167,11 @@ fun AccountScreen(vm: AccountViewModel, onBack: () -> Unit) {
                         AuthState.Loading -> Centered { CircularProgressIndicator(Modifier.padding(32.dp)) }
                         AuthState.SignedOut -> {
                             InfoCard(Icons.Rounded.Cloud, stringResource(R.string.signed_out_title), stringResource(R.string.signed_out_body))
-                            AuthForm(busy, showGuest = true, onSignIn = vm::signIn, onSignUp = vm::signUp, onGuest = vm::guest)
+                            AuthForm(busy, showGuest = true, onSignIn = vm::signIn, onSignUp = vm::signUp, onGuest = vm::guest, onForgot = vm::resetPassword)
                         }
                         is AuthState.Guest -> {
                             InfoCard(Icons.Rounded.PersonOutline, stringResource(R.string.guest_title), stringResource(R.string.guest_body))
-                            AuthForm(busy, showGuest = false, upgrade = true, onSignIn = vm::signIn, onSignUp = vm::signUp, onGuest = {})
+                            AuthForm(busy, showGuest = false, upgrade = true, onSignIn = vm::signIn, onSignUp = vm::signUp, onGuest = {}, onForgot = vm::resetPassword)
                         }
                         is AuthState.Account -> {
                             InfoCard(
@@ -264,6 +265,7 @@ private fun AuthForm(
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String) -> Unit,
     onGuest: () -> Unit,
+    onForgot: (String) -> Unit = {},
 ) {
     val h = LocalHaptics.current
     var email by remember { mutableStateOf("") }
@@ -281,13 +283,16 @@ private fun AuthForm(
         OutlinedButton(onClick = { h.click(); onSignIn(email, password) }, enabled = valid && !busy, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.sign_in))
         }
+        TextButton(onClick = { onForgot(email) }, enabled = email.contains('@') && !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.forgot_password))
+        }
         if (upgrade) Text(stringResource(R.string.sign_in_from_guest_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (showGuest) TextButton(onClick = onGuest, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.continue_as_guest)) }
     }
 }
 
 @Composable
-private fun PasswordDialog(title: String, body: String? = null, confirmTwice: Boolean, minLength: Int = 6, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun PasswordDialog(title: String, body: String? = null, confirmTwice: Boolean, minLength: Int = 6, onDone: (String) -> Unit, onDismiss: () -> Unit) {
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
     val ok = a.length >= minLength && (!confirmTwice || a == b)

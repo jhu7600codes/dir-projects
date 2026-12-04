@@ -39,6 +39,7 @@ class KralaApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         scope.launch {
             // a reply that was streaming when the process died can't continue
             messages.closeDanglingStreams(System.currentTimeMillis())
