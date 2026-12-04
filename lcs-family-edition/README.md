@@ -7,7 +7,7 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 
 | thing | what we do | status |
 |---|---|---|
-| strong swearing (text) | bleep it in the gxt, same length so nothing breaks | tool started |
+| strong swearing (text) | plugin replaces it live in memory (SEAT / CHAIR / bleep) | v1.0, untested on real vita |
 | mild swearing ("shit" etc) | keep it, rarely is fine | done (allowed list) |
 | swearing in voice lines | can't really cut it, leave as is | won't fix |
 | drugs | rename mentions in text | todo |
@@ -27,7 +27,28 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 - vitashell to move files around
 - python 3 on your pc
 
-## censoring the text
+## liberty family helper + plugin (no pc needed)
+
+`dist/lfh.zip` has the helper app and the plugin. works with any lcs install, pkgj too.
+
+1. unzip it, copy the `LFH` folder to `ux0:pspemu/PSP/GAME/` on the vita
+2. open adrenaline, start **liberty family helper** from the xmb
+3. pick **install plugin** (copies the plugin and adds it to `game.txt`)
+4. pick a text mode and **save**:
+   - chair: "fuck" -> "SEAT", longer swears like "fucking" -> "CHAIR"
+   - bleep: "fuck" -> "f***"
+5. make sure plugins are on in adrenaline's settings, then start lcs
+6. after playing a bit, open the helper again, the plugin log at the bottom shows if it worked
+
+if lcs crashes: set the line in `ux0:pspemu/seplugins/game.txt` to `... 1` -> `... 0`
+and send claude `ux0:pspemu/LFH/log.txt`.
+
+радио стул (`ms0:/LFH/radio`) and chair voice lines (`ms0:/LFH/chair`) have their folders
+ready, but the plugin can't play them yet, that needs the lcs audio format figured out first.
+
+source: `plugin/` (the prx) and `helper/` (the app). build with the pspdev toolchain, `make` in each.
+
+## censoring the text on a pc (the other way)
 
 1. copy the game's english gxt off the vita with vitashell
 2. run:
