@@ -13,6 +13,12 @@ the goal: keep the fun (and the ultrakill-level violence), lose the heavy stuff.
 | drugs | rename mentions in text | todo |
 | strip club | retexture into a karaoke restaurant (yuzao style) | todo |
 | everything else | chair | todo |
+| hookers | remove from spawning or chair | todo |
+| adult billboards | retexture (chairs) | todo |
+| chair beach | rows of chairs on staunton island, no npcs, for no reason | todo |
+| free roam | save file with everything unlocked, weapons, money | todo |
+| radio | bitcrushed zemfira / splin, you add the songs yourselves (never upload them) | todo |
+| voice line swears | whisper finds the swear + timestamp, replace it with "CHAIR" in a sam-style voice | todo (needs audio extract first) |
 
 ## what you need
 
