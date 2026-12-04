@@ -8,6 +8,11 @@ import com.deragade.game.logic.Levels
 object ScreenshotScript {
     fun run(host: GameHost, shot: (String, Double, () -> Unit) -> Unit) {
         shot("01-title", 2.0) {}
+        shot("01b-title-select", 0.4) { host.ui.key(com.deragade.game.Key.DOWN); host.ui.key(com.deragade.game.Key.DOWN) }
+        shot("01c-story", 0.5) { host.session.progress.storyCleared = 5; host.ui.open(Screen.STORY) }
+        shot("01d-scene", 3.0) { host.ui.showScene(com.deragade.game.logic.Story.before(7)!!) {} }
+        shot("01e-scene2", 2.0) { host.ui.key(com.deragade.game.Key.ENTER); host.ui.key(com.deragade.game.Key.ENTER) }
+        host.session.progress.storyCleared = 0
         shot("02-levels", 0.5) { host.ui.open(Screen.LEVELS) }
         shot("03-settings", 0.5) { host.ui.open(Screen.SETTINGS) }
         shot("04-skins", 0.5) { host.ui.open(Screen.SKINS) }

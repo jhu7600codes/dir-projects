@@ -133,7 +133,7 @@ object Art {
 
     // ---------------------------------------------------------------- menu icons
 
-    enum class Icon { PLAY, LEVELS, DAILY, CREATE, ONLINE, AWARDS, SKINS, SETTINGS, TUTORIAL, CHEATS, BACK, UNDO, REDO, TRASH, COPY, PASTE, CHECK, UPLOAD, HEART, SEARCH, LOCK, BOSS }
+    enum class Icon { PLAY, LEVELS, DAILY, CREATE, ONLINE, AWARDS, SKINS, SETTINGS, TUTORIAL, CHEATS, BACK, UNDO, REDO, TRASH, COPY, PASTE, CHECK, UPLOAD, HEART, SEARCH, LOCK, BOSS, STORY }
 
     /** simple line icons in a box of size [s] centered at (x, y) */
     fun icon(g: Gfx, which: Icon, x: Float, y: Float, s: Float, color: Int) {
@@ -172,6 +172,10 @@ object Art {
             Icon.HEART -> poly(0f, 0.75f, -0.8f, -0.1f, -0.55f, -0.65f, 0f, -0.35f, 0.55f, -0.65f, 0.8f, -0.1f)
             Icon.SEARCH -> { g.drawCircle(x - h * 0.15f, y - h * 0.15f, h * 0.5f, stroke); l(0.2f, 0.2f, 0.75f, 0.75f) }
             Icon.LOCK -> { poly(-0.55f, -0.1f, 0.55f, -0.1f, 0.55f, 0.75f, -0.55f, 0.75f); g.drawArc(RectF(x - h * 0.35f, y - h * 0.7f, x + h * 0.35f, y + h * 0.1f), 180f, 180f, stroke) }
+            Icon.STORY -> {
+                poly(-0.85f, -0.55f, -0.06f, -0.4f, -0.06f, 0.7f, -0.85f, 0.55f, filled = false)
+                poly(0.85f, -0.55f, 0.06f, -0.4f, 0.06f, 0.7f, 0.85f, 0.55f, filled = false)
+            }
             Icon.BOSS -> { poly(-0.7f, 0.3f, -0.7f, -0.5f, -0.35f, -0.15f, 0f, -0.7f, 0.35f, -0.15f, 0.7f, -0.5f, 0.7f, 0.3f) }
         }
         stroke.roundCap = false

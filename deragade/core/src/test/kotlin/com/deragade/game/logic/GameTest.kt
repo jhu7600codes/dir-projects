@@ -296,6 +296,34 @@ class GameTest {
         assertTrue(progress.levelFlawless(0))
     }
 
+    @Test fun storyGoesInOrderAndHasItsScenes() {
+        val progress = Progress(MemStore())
+        val session = Session(g, progress)
+        assertTrue(session.storyOpen(0))
+        assertFalse(session.storyOpen(1))
+        session.startStoryLevel(1)               // locked: nothing starts
+        assertFalse(session.storyRun)
+        session.startStoryLevel(0)
+        assertTrue(session.storyRun)
+        clock.beat = g.startBeat
+        session.update(0.016)
+        g.player.invuln = 1e9
+        val beats = Levels.all[0].segments.sumOf { it.bars * 4 } + 2.0
+        val steps = (beats * 30).toInt()
+        repeat(steps) { clock.beat += beats / steps; session.update(beats * 60 / clock.bpm / steps) }
+        assertEquals(State.WON, g.state)
+        assertEquals(1, progress.storyCleared)
+        assertTrue(session.storyOpen(1))
+        // a normal level run doesn't move the story
+        session.startLevel(0)
+        assertFalse(session.storyRun)
+        // every chapter is 4 levels ending in its boss, and every boss gets a scene
+        assertEquals(Levels.all.size, Story.size)
+        for (ch in Story.chapters) assertTrue(Levels.all[ch.last].boss)
+        for (l in Levels.all.filter { it.boss }) assertTrue(Story.before(l.id) != null)
+        assertTrue(Story.before(0) != null && Story.ending.lines.isNotEmpty())
+    }
+
     @Test fun dailyPicksTheSameModifierAllDay() {
         g.startDaily(20261202)
         val m = g.modifier

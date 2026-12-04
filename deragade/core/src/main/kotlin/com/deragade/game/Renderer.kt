@@ -11,6 +11,7 @@ import com.deragade.game.logic.Band
 import com.deragade.game.logic.Beam
 import com.deragade.game.logic.Blast
 import com.deragade.game.logic.Box
+import com.deragade.game.logic.Cast
 import com.deragade.game.logic.Game
 import com.deragade.game.logic.Hazard
 import com.deragade.game.logic.Pickup
@@ -442,6 +443,102 @@ class Renderer(private val g: Game) {
             stroke.color = col; stroke.strokeWidth = 4f; c.drawCircle(x, y, r, stroke)
             wtext(label, x, y, 0f, text.textSize * 0.35f, text.textSize, col)
         }
+    }
+
+    /**
+     * the cast, for the title screen and story scenes. drawn in screen space around (x, y),
+     * [r] is about the body radius. everyone bobs on the beat.
+     */
+    fun character(c: Gfx, who: Cast, x: Float, y0: Float, r: Float, beat: Double, lookX: Float = 0f) {
+        val t = beat.toFloat()
+        val pulse = (1 - (beat - floor(beat))).toFloat().let { it * it }
+        val y = y0 + sin(t * PI.toFloat() / 2 + x * 0.01f) * r * 0.12f
+        when (who) {
+            Cast.SHARD -> {
+                glow.color = alpha(skin.color, 0.2f + pulse * 0.15f); c.drawCircle(x, y, r * 2.4f, glow)
+                stroke.color = alpha(cyan, 0.85f); stroke.strokeWidth = r * 0.3f
+                rect.set(x - r * 2.1f, y - r * 2.1f, x + r * 2.1f, y + r * 2.1f)
+                for (i in 0 until 4) c.drawArc(rect, -90f + i * 90f + 8f + t * 20f, 74f, stroke)
+                drawShape(c, x, y, r, skin.color, skin.shape, t * 0.3f)
+            }
+            Cast.PRISM -> {
+                // the light: a big slowly turning triangle made of faint lines, brighter on the beat
+                for (k in 0 until 3) {
+                    val rr = r * (1.4f + k * 0.55f)
+                    val a0 = t * 0.15f * (if (k % 2 == 0) 1 else -1) + k * 0.4f
+                    path.reset()
+                    for (i in 0 until 3) {
+                        val a = a0 + i * 2 * PI.toFloat() / 3 - PI.toFloat() / 2
+                        if (i == 0) path.moveTo(x + cos(a) * rr, y + sin(a) * rr) else path.lineTo(x + cos(a) * rr, y + sin(a) * rr)
+                    }
+                    path.close()
+                    stroke.color = alpha(if (k == 1) pink else cyan, 0.25f + pulse * 0.25f - k * 0.05f); stroke.strokeWidth = r * 0.08f
+                    c.drawPath(path, stroke)
+                }
+                glow.color = alpha(Color.WHITE, 0.12f + pulse * 0.1f); c.drawCircle(x, y, r * 1.2f, glow)
+            }
+            Cast.BUTCHER -> {
+                val col = Color.rgb(255, 46, 74)
+                glow.color = alpha(col, 0.22f); c.drawCircle(x, y, r * 2f, glow)
+                spiky(c, x, y, r, 7, t * 0.4f, col)
+                eye(c, x, y, r, lookX)
+                // its blades
+                stroke.color = col; stroke.strokeWidth = r * 0.14f
+                val sp = t * PI.toFloat() * 0.5f
+                for (k in 0 until 2) {
+                    val a = sp + k * PI.toFloat() / 2
+                    c.drawLine(x + r * 1.9f - cos(a) * r * 0.6f, y - r * 1.3f - sin(a) * r * 0.6f, x + r * 1.9f + cos(a) * r * 0.6f, y - r * 1.3f + sin(a) * r * 0.6f, stroke)
+                }
+            }
+            Cast.QUEEN -> {
+                val col = Color.rgb(255, 194, 58)
+                glow.color = alpha(col, 0.22f); c.drawCircle(x, y, r * 2f, glow)
+                spiky(c, x, y, r, 10, -t * 0.3f, col)
+                eye(c, x, y, r, lookX)
+                // crown
+                val cy = y - r * 1.5f
+                path.reset()
+                path.moveTo(x - r * 0.7f, cy); path.lineTo(x - r * 0.7f, cy - r * 0.6f); path.lineTo(x - r * 0.3f, cy - r * 0.25f)
+                path.lineTo(x, cy - r * 0.75f); path.lineTo(x + r * 0.3f, cy - r * 0.25f); path.lineTo(x + r * 0.7f, cy - r * 0.6f); path.lineTo(x + r * 0.7f, cy); path.close()
+                fill.color = Color.WHITE; c.drawPath(path, fill)
+            }
+            Cast.SWARM -> {
+                for (i in 0 until 7) {
+                    val a = t * 0.9f + i * 0.9f
+                    val rr = r * (0.9f + (i % 3) * 0.45f)
+                    val bx = x + cos(a) * rr; val by = y + sin(a * 1.3f) * rr * 0.7f
+                    glow.color = alpha(pink, 0.25f); c.drawCircle(bx, by, r * 0.35f, glow)
+                    fill.color = pink; c.drawCircle(bx, by, r * 0.2f, fill)
+                }
+            }
+            Cast.DERAGADE -> {
+                val col = Color.rgb(224, 64, 255)
+                glow.color = alpha(col, 0.25f + pulse * 0.1f); c.drawCircle(x, y, r * 2.2f, glow)
+                // glitch: a couple of offset copies that jump on the beat
+                val j = if ((t * 4).toInt() % 4 == 0) r * 0.18f else r * 0.05f
+                spiky(c, x - j, y, r * 1.1f, 12, t * 0.6f, alpha(cyan, 0.5f))
+                spiky(c, x + j, y, r * 1.1f, 12, t * 0.6f, alpha(pink, 0.5f))
+                spiky(c, x, y, r * 1.1f, 12, t * 0.6f, col)
+                eye(c, x, y, r * 1.1f, lookX)
+            }
+        }
+    }
+
+    private fun spiky(c: Gfx, x: Float, y: Float, r: Float, spikes: Int, rot: Float, col: Int) {
+        path.reset()
+        for (k in 0 until spikes * 2) {
+            val a = rot + k * PI.toFloat() / spikes
+            val rr = if (k % 2 == 0) r * 1.25f else r * 0.8f
+            val px = x + cos(a) * rr; val py = y + sin(a) * rr
+            if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        }
+        path.close()
+        fill.color = col; c.drawPath(path, fill)
+    }
+
+    private fun eye(c: Gfx, x: Float, y: Float, r: Float, look: Float) {
+        fill.color = Color.rgb(15, 10, 20); c.drawCircle(x, y, r * 0.45f, fill)
+        fill.color = Color.WHITE; c.drawCircle(x + look * r * 0.18f, y, r * 0.17f, fill)
     }
 
     private fun drawShape(c: Gfx, x: Float, y: Float, r: Float, color: Int, shape: Shape, spin: Float = 0f) {

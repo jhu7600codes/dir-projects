@@ -74,7 +74,7 @@ class GameHost(private val platform: Platform) {
             worldDrag(keyDx * v, keyDy * v)
         }
         session.update(dt)
-        renderer.draw(g, dt, ui.screen == Screen.GAME, idleShard = ui.screen == Screen.TITLE && ui.entry == null)
+        renderer.draw(g, dt, ui.screen == Screen.GAME, idleShard = false)
         ui.draw(g, game.beat, dt)
     }
 

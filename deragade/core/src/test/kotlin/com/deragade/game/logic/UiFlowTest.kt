@@ -65,8 +65,21 @@ class UiFlowTest {
         frame()
     }
 
+    @Test fun storyFromTheMenuThroughTheSceneIntoTheRun() {
+        repeat(60) { frame() }
+        tapText("story"); repeat(15) { frame() }
+        assertEquals(Screen.STORY, host.ui.screen)
+        tapText("start"); repeat(15) { frame() }
+        assertEquals(Screen.STORY_SCENE, host.ui.screen)
+        // tap through every line of the prologue
+        repeat(Story.before(0)!!.lines.size * 2) { host.pointerDown(0, 270f, 500f); host.pointerUp(0, 270f, 500f, last = true); frame() }
+        assertEquals(Screen.GAME, host.ui.screen)
+        assertTrue(host.session.storyRun)
+        assertEquals(0, host.game.level?.id)
+    }
+
     @Test fun createALevelPlaceAnEventAndUndo() {
-        frame()
+        repeat(60) { frame() }   // let the title bars slide in
         tapText("create"); repeat(15) { frame() }
         assertEquals(Screen.CREATE, host.ui.screen)
         tapText("new level"); repeat(15) { frame() }

@@ -6,6 +6,9 @@ import com.deragade.game.gfx.Gfx
 import com.deragade.game.gfx.Path
 import com.deragade.game.gfx.RectF
 import com.deragade.game.logic.Achievements
+import com.deragade.game.logic.Cast
+import com.deragade.game.logic.Scene
+import com.deragade.game.logic.Story
 import com.deragade.game.logic.Difficulty
 import com.deragade.game.logic.Fx
 import com.deragade.game.logic.Levels
@@ -24,7 +27,7 @@ import com.deragade.game.ui.TextEntry
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.floor
 
-enum class Screen { TITLE, LEVELS, ACHIEVEMENTS, CHEATS, SETTINGS, SKINS, GAME, CREATE, EDITOR, LEVEL_SETTINGS, ONLINE, ONLINE_DETAIL }
+enum class Screen { TITLE, STORY, STORY_SCENE, LEVELS, ACHIEVEMENTS, CHEATS, SETTINGS, SKINS, GAME, CREATE, EDITOR, LEVEL_SETTINGS, ONLINE, ONLINE_DETAIL }
 
 /**
  * all the menus, drawn straight onto the canvas with [Kit]. screens slide in, touches hit
@@ -74,7 +77,9 @@ class Ui(
 
     /** landscape screens show the menus as a centered column, the arena still fills everything */
     val landscape get() = r.w > r.h
-    private val w get() = if (landscape) minOf(r.w, r.h * 0.5625f * 1.45f) else r.w
+    /** the title and the cutscenes use the whole screen, everything else the column */
+    private val fullScreen get() = screen == Screen.TITLE || screen == Screen.STORY_SCENE
+    private val w get() = if (landscape && !fullScreen) minOf(r.w, r.h * 0.5625f * 1.45f) else r.w
     private val h get() = r.h
     private val s get() = if (landscape) r.h * 0.5625f else r.w
     /** left edge of the menu column */
@@ -119,7 +124,7 @@ class Ui(
     fun leaveRun() {
         if (g.paused) { g.paused = false; resumeAudio() }
         g.quit()
-        go(if (g.kind == RunKind.CUSTOM) returnTo else Screen.TITLE, back = true)
+        go(when { g.kind == RunKind.CUSTOM -> returnTo; session.storyRun -> Screen.STORY; else -> Screen.TITLE }, back = true)
     }
 
     /** android back / escape. false = nothing left, let the app close */
@@ -127,6 +132,7 @@ class Ui(
         if (entry != null) { entry = null; return true }
         when (screen) {
             Screen.TITLE -> return false
+            Screen.STORY_SCENE -> go(Screen.STORY, back = true)
             Screen.GAME -> when {
                 g.inRun && !g.paused -> pause()
                 g.inRun && g.paused -> unpause()
@@ -200,6 +206,17 @@ class Ui(
 
     fun key(k: Key) {
         if (entry != null) { entry?.key(k); return }
+        if (screen == Screen.TITLE && slideT <= 0f) {
+            val n = menuItems().size
+            when (k) {
+                Key.UP -> { menuSel = (menuSel + n - 1) % n; g.fx(Fx.CLICK) }
+                Key.DOWN -> { menuSel = (menuSel + 1) % n; g.fx(Fx.CLICK) }
+                Key.ENTER, Key.SPACE -> menuItems()[menuSel.coerceIn(0, n - 1)].act()
+                else -> {}
+            }
+            return
+        }
+        if (screen == Screen.STORY_SCENE && (k == Key.ENTER || k == Key.SPACE)) { advanceScene(); return }
         if (screen == Screen.EDITOR) editor.key(k)
     }
 
@@ -215,7 +232,9 @@ class Ui(
         c.save()
         c.translate(offX + off, 0f)
         when (screen) {
-            Screen.TITLE -> title(c, beat)
+            Screen.TITLE -> title(c, beat, dt)
+            Screen.STORY -> story(c)
+            Screen.STORY_SCENE -> scene(c, beat, dt)
             Screen.LEVELS -> levels(c)
             Screen.ACHIEVEMENTS -> achievements(c)
             Screen.CHEATS -> cheats(c)
@@ -239,59 +258,121 @@ class Ui(
 
     // ------------------------------------------------------------ title
 
-    private fun title(c: Gfx, beat: Double) {
-        val pulse = (1 - (beat - floor(beat))).toFloat().let { it * it }
-        val lh = s * 0.105f
-        val ly = h * 0.12f
-        Art.logo(c, w / 2, ly, lh, beat)
-        val lw = Art.wordWidth("DERAGADE", lh)
-        logo.set(w / 2 - lw / 2, ly - lh, w / 2 + lw / 2, ly + lh)
-        kit.label(c, "dash. dodge. don't get tagged.", w / 2, ly + lh * 0.95f, s * 0.034f, kit.alpha(Color.WHITE, 0.5f))
+    private class MenuItem(val title: String, val sub: String, val color: Int, val icon: Art.Icon, val act: () -> Unit)
 
-        // difficulty as a segmented control
-        var y = h * 0.215f
-        val segW = w * 0.76f / 3
+    private var menuSel = 0
+    private val menuSlide = FloatArray(8)
+    private var titleT = 0f
+    private val bar = Path()
+
+    private fun menuItems(): List<MenuItem> {
+        val sc = p.storyCleared.coerceAtMost(Story.size)
+        val storySub = when {
+            sc == 0 -> "start here"
+            sc >= Story.size -> "finished"
+            else -> Story.chapterOf(sc).title
+        }
+        val beaten = p.levelsCleared.coerceAtMost(Levels.all.size)
+        return listOf(
+            MenuItem("story", storySub, kit.yellow, Art.Icon.STORY) { go(Screen.STORY) },
+            MenuItem("levels", "$beaten/${Levels.all.size} beaten", kit.cyan, Art.Icon.LEVELS) { go(Screen.LEVELS) },
+            MenuItem("endless", if (p.bestEndless > 0) "best ${p.bestEndless}" else "forever", kit.pink, Art.Icon.PLAY) { playNow { session.startEndless() } },
+            MenuItem("daily", Modifier.forDay(session.today()).label, kit.mint, Art.Icon.DAILY) { playNow { session.startDaily() } },
+            MenuItem("create", "${session.levels.all().size} levels", kit.gold, Art.Icon.CREATE) { go(Screen.CREATE) },
+            MenuItem("online", "play others' levels", kit.violet, Art.Icon.ONLINE) { go(Screen.ONLINE) },
+        )
+    }
+
+    /**
+     * title: the logo and the cast on the left, the menu as bars stuck to the right edge of the screen.
+     * the selected bar sticks out further. arrows / d-pad pick, enter / cross opens, or just tap one.
+     */
+    private fun title(c: Gfx, beat: Double, dt: Double) {
+        val pulse = (1 - (beat - floor(beat))).toFloat().let { it * it }
+        titleT = if (slideT > 0.9f) 0f else titleT + dt.toFloat()
+        val wide = w > h * 1.1f
+
+        // --- logo, tagline, difficulty
+        val lcx = if (wide) w * 0.25f else w / 2
+        val lh = s * (if (wide) 0.13f else 0.105f)
+        val ly = h * (if (wide) 0.2f else 0.1f)
+        Art.logo(c, lcx, ly, lh, beat)
+        val lw = Art.wordWidth("DERAGADE", lh)
+        logo.set(lcx - lw / 2, ly - lh, lcx + lw / 2, ly + lh)
+        kit.label(c, "dash. dodge. don't get tagged.", lcx, ly + lh * 0.95f, s * 0.034f, kit.alpha(Color.WHITE, 0.5f))
+        val dy = ly + lh * 1.35f
+        val segW = minOf(lw, s * 0.9f) / 3
+        val dx0 = lcx - segW * 1.5f
         for ((i, d) in Difficulty.entries.withIndex()) {
             val col = when (d) { Difficulty.CHILL -> kit.green; Difficulty.NORMAL -> kit.cyan; Difficulty.HARD -> kit.pink }
-            kit.chip(c, RectF(w * 0.12f + i * segW + 4, y, w * 0.12f + (i + 1) * segW - 4, y + s * 0.075f), d.label, col, p.difficulty == d) {
+            kit.chip(c, RectF(dx0 + i * segW + 3, dy, dx0 + (i + 1) * segW - 3, dy + s * 0.07f), d.label, col, p.difficulty == d) {
                 p.difficulty = d; g.fx(Fx.CLICK)
             }
         }
-        kit.label(c, p.difficulty.blurb, w / 2, y + s * 0.11f, s * 0.028f, kit.alpha(Color.WHITE, 0.45f))
+        kit.label(c, p.difficulty.blurb, lcx, dy + s * 0.1f, s * 0.026f, kit.alpha(Color.WHITE, 0.45f))
 
-        y = h * 0.3f
-        val bh = s * 0.155f
-        val gap = s * 0.178f
-        val left = w * 0.08f; val right = w * 0.92f
-        val beaten = p.levelsCleared.coerceAtMost(Levels.all.size)
-        kit.shard(c, RectF(left, y, right, y + bh), "play", kit.cyan, Art.Icon.PLAY, "$beaten/${Levels.all.size} levels beaten", pulse = pulse) { go(Screen.LEVELS) }
-        y += gap
-        val best = p.bestEndless
-        val half = (right - left - s * 0.03f) / 2
-        kit.shard(c, RectF(left, y, left + half, y + bh), "endless", kit.pink, Art.Icon.LEVELS, if (best > 0) "best $best" else "forever") {
-            playNow { session.startEndless() }
+        // --- the cast hanging out between the logo and the menu
+        if (wide) {
+            val cr = s * 0.055f
+            r.character(c, Cast.BUTCHER, w * 0.44f, h * 0.5f, cr * 1.15f, beat, -1f)
+            r.character(c, Cast.QUEEN, w * 0.4f, h * 0.83f, cr, beat + 0.5, -1f)
+            r.character(c, Cast.SWARM, w * 0.3f, h * 0.88f, cr * 0.7f, beat)
+            r.character(c, Cast.DERAGADE, w * 0.52f, h * 0.7f, cr * 0.8f, beat + 0.25, -1f)
+            r.character(c, Cast.SHARD, w * 0.2f + kotlin.math.sin(beat.toFloat() * 0.8f) * s * 0.03f, h * 0.68f, cr * 0.7f, beat)
+        } else {
+            r.character(c, Cast.SHARD, w * 0.5f, h * 0.9f, s * 0.04f, beat)
         }
-        val day = session.today()
-        kit.shard(c, RectF(left + half + s * 0.03f, y, right, y + bh), "daily", kit.mint, Art.Icon.DAILY, Modifier.forDay(day).label) {
-            playNow { session.startDaily() }
-        }
-        y += gap
-        kit.shard(c, RectF(left, y, left + half, y + bh), "create", kit.gold, Art.Icon.CREATE, "${session.levels.all().size} levels") { go(Screen.CREATE) }
-        kit.shard(c, RectF(left + half + s * 0.03f, y, right, y + bh), "online", kit.violet, Art.Icon.ONLINE, "play others' levels") { go(Screen.ONLINE) }
-        y += gap + s * 0.06f
 
-        // small round buttons
-        val items = buildList {
+        // --- menu bars, glued to the right edge
+        val items = menuItems()
+        menuSel = menuSel.coerceIn(0, items.size - 1)
+        val top = h * (if (wide) 0.07f else 0.27f)
+        val bottom = h * (if (wide) 0.82f else 0.78f)
+        val slot = (bottom - top) / items.size
+        val bh = slot * 0.84f
+        val bw = if (wide) maxOf(w * 0.36f, s * 0.95f) else w * 0.8f
+        val out = s * 0.07f
+        for ((i, it) in items.withIndex()) {
+            val selT = if (i == menuSel) 1f else 0f
+            menuSlide[i] += (selT - menuSlide[i]) * (dt.toFloat() * 14f).coerceAtMost(1f)
+            val intro = ((titleT * 3.2f - i * 0.18f).coerceIn(0f, 1f)).let { 1 - (1 - it) * (1 - it) }
+            val y = top + i * slot
+            val x0 = w - bw - out * menuSlide[i] + (1 - intro) * (bw + out)
+            val k = bh * 0.38f
+            val sel = i == menuSel
+            bar.reset()
+            bar.moveTo(x0 + k, y); bar.lineTo(w + 4, y); bar.lineTo(w + 4, y + bh); bar.lineTo(x0, y + bh); bar.close()
+            kit.fill.color = if (sel) kit.alpha(it.color, 0.92f) else kit.alpha(kit.bg, 0.88f)
+            c.drawPath(bar, kit.fill)
+            kit.stroke.color = kit.alpha(it.color, if (sel) 1f else 0.55f + pulse * 0.2f); kit.stroke.strokeWidth = if (sel) 3f else 2f
+            c.drawLine(x0 + k, y, w, y, kit.stroke)
+            c.drawLine(x0 + k, y, x0, y + bh, kit.stroke)
+            // a thick stripe on the slanted edge, like a tab
+            kit.stroke.strokeWidth = bh * 0.09f
+            c.drawLine(x0 + k * 0.55f + bh * 0.08f, y + bh * 0.1f, x0 + bh * 0.08f + k * 0.05f, y + bh * 0.9f, kit.stroke)
+            val ink = if (sel) kit.bg else Color.WHITE
+            val ih = bh * 0.42f
+            val ix = x0 + k + bh * 0.35f
+            Art.icon(c, it.icon, ix, y + bh / 2, ih, if (sel) kit.bg else it.color)
+            val tx = ix + ih * 0.95f
+            kit.label(c, it.title, tx, y + bh * 0.5f, bh * 0.4f, ink, Align.LEFT)
+            kit.label(c, it.sub, tx, y + bh * 0.8f, bh * 0.19f, kit.alpha(ink, 0.6f), Align.LEFT)
+            kit.tap(RectF(x0, y, w, y + bh)) { menuSel = i; it.act() }
+        }
+
+        // --- small round buttons under the bars
+        val small = buildList {
             add(Triple(Art.Icon.TUTORIAL, "tutorial", if (p.tutorialDone) kit.green else kit.yellow))
             add(Triple(Art.Icon.AWARDS, "${Achievements.all.count { p.has(it) }}/${Achievements.all.size}", kit.gold))
             add(Triple(Art.Icon.SKINS, "skins", r.skin.color))
             add(Triple(Art.Icon.SETTINGS, "settings", Color.LTGRAY))
             if (p.cheatsUnlocked) add(Triple(Art.Icon.CHEATS, if (g.cheats.any) "cheats on" else "cheats", kit.violet))
         }
-        val step = (right - left) / items.size
-        for ((i, it) in items.withIndex()) {
-            val cx = left + step * (i + 0.5f)
-            kit.iconButton(c, cx, y, s * 0.06f, it.first, it.third, it.second) {
+        val rowL = w - bw + s * 0.04f; val rowR = w - s * 0.04f
+        val step = (rowR - rowL) / small.size
+        val rowY = if (wide) h * 0.9f else h * 0.84f
+        for ((i, it) in small.withIndex()) {
+            kit.iconButton(c, rowL + step * (i + 0.5f), rowY, s * 0.045f, it.first, it.third, it.second) {
                 when (it.first) {
                     Art.Icon.TUTORIAL -> playNow { session.startTutorial() }
                     Art.Icon.AWARDS -> go(Screen.ACHIEVEMENTS)
@@ -306,7 +387,112 @@ class Ui(
             g.cheats.any -> "cheats on: nothing gets saved"
             else -> ""
         }
-        if (foot.isNotEmpty()) kit.label(c, foot, w / 2, h - s * 0.06f, s * 0.032f, kit.alpha(if (g.cheats.any) kit.pink else kit.yellow, 0.5f + pulse * 0.4f))
+        if (foot.isNotEmpty()) kit.label(c, foot, if (wide) w * 0.25f else w / 2, h - s * 0.05f, s * 0.03f, kit.alpha(if (g.cheats.any) kit.pink else kit.yellow, 0.5f + pulse * 0.4f))
+    }
+
+    // ------------------------------------------------------------ story
+
+    private fun story(c: Gfx) {
+        kit.header(c, "story", "the light broke. find the pieces.") { go(Screen.TITLE, back = true) }
+        val done = p.storyCleared.coerceAtMost(Story.size)
+        val left = w * 0.06f; val right = w * 0.94f
+        var y = s * 0.31f
+        val ch = s * 0.27f
+        for (chap in Story.chapters) {
+            val open = session.storyOpen(chap.first)
+            val rr = RectF(left, y, right, y + ch * 0.92f)
+            kit.fill.color = kit.alpha(chap.color, if (open) 0.12f else 0.04f); c.drawRoundRect(rr, 10f, 10f, kit.fill)
+            kit.stroke.color = kit.alpha(chap.color, if (open) 0.7f else 0.2f); kit.stroke.strokeWidth = 2f; c.drawRoundRect(rr, 10f, 10f, kit.stroke)
+            kit.label(c, chap.title, rr.left + s * 0.04f, rr.top + ch * 0.3f, s * 0.045f, if (open) Color.WHITE else kit.alpha(Color.WHITE, 0.35f), Align.LEFT)
+            kit.label(c, chap.sub, rr.right - s * 0.04f, rr.top + ch * 0.3f, s * 0.03f, kit.alpha(chap.color, if (open) 0.9f else 0.3f), Align.RIGHT)
+            // one pip per level: filled = cleared, ring = next up, lock = not yet
+            val n = chap.levels.size
+            val pw = (rr.width() - s * 0.08f) / n
+            for ((k, lv) in chap.levels.withIndex()) {
+                val px = rr.left + s * 0.04f + pw * (k + 0.5f)
+                val py = rr.top + ch * 0.63f
+                val pr = s * 0.032f
+                val lvOpen = session.storyOpen(lv)
+                when {
+                    lv < done -> { kit.fill.color = chap.color; c.drawCircle(px, py, pr, kit.fill) }
+                    lvOpen -> { kit.stroke.color = chap.color; kit.stroke.strokeWidth = 3f; c.drawCircle(px, py, pr, kit.stroke) }
+                    else -> Art.icon(c, Art.Icon.LOCK, px, py, pr * 1.2f, kit.alpha(Color.WHITE, 0.25f))
+                }
+                if (Levels.all[lv].boss) Art.icon(c, Art.Icon.BOSS, px, py - pr * 1.9f, pr, kit.alpha(chap.color, if (lvOpen) 0.9f else 0.3f))
+                kit.label(c, Levels.all[lv].name, px, py + pr * 2.1f, s * 0.022f, kit.alpha(Color.WHITE, if (lvOpen) 0.6f else 0.2f))
+                if (lvOpen) kit.tap(RectF(px - pw / 2, py - pr * 2.5f, px + pw / 2, py + pr * 2.6f)) { playStory(lv) }
+            }
+            y += ch
+        }
+        val bh = s * 0.13f
+        y += s * 0.02f
+        val label = when {
+            done == 0 -> "start"
+            done >= Story.size -> "watch the ending"
+            else -> "continue: ${Levels.all[done].name}"
+        }
+        kit.shard(c, RectF(left, y, right, y + bh), label, kit.yellow, Art.Icon.STORY,
+            if (done >= Story.size) "all 3 chapters done" else Story.chapterOf(done).title) {
+            if (done >= Story.size) showScene(Story.ending) { go(Screen.STORY, back = true) } else playStory(done)
+        }
+    }
+
+    /** start a story level, with its cutscene first if it has one */
+    fun playStory(level: Int) {
+        val start = { playNow { session.startStoryLevel(level) } }
+        val sc = Story.before(level)
+        if (sc != null) showScene(sc, start) else start()
+    }
+
+    private var sceneNow: Scene? = null
+    private var sceneLine = 0
+    private var sceneT = 0f
+    private var sceneThen: () -> Unit = {}
+
+    fun showScene(sc: Scene, then: () -> Unit) {
+        sceneNow = sc; sceneLine = 0; sceneT = 0f; sceneThen = then
+        if (screen == Screen.GAME) { screen = Screen.STORY_SCENE; slideT = 1f; slideDir = 1f } else go(Screen.STORY_SCENE)
+    }
+
+    private fun lineDone(): Boolean {
+        val sc = sceneNow ?: return true
+        return sceneT * 40f >= sc.lines[sceneLine].length
+    }
+
+    private fun advanceScene() {
+        val sc = sceneNow ?: return
+        if (!lineDone()) { sceneT = 999f; return }
+        if (sceneLine + 1 < sc.lines.size) { sceneLine++; sceneT = 0f; g.fx(Fx.CLICK) }
+        else { sceneNow = null; sceneThen() }
+    }
+
+    /** a cutscene: the cast on stage, one line at a time, typed out. tap to go on */
+    private fun scene(c: Gfx, beat: Double, dt: Double) {
+        val sc = sceneNow ?: run { go(Screen.STORY, back = true); return }
+        sceneT += dt.toFloat()
+        kit.fill.color = kit.alpha(Color.BLACK, 0.55f); c.drawRect(0f, 0f, w, h, kit.fill)
+        // tap anywhere to go on (registered first so the skip button wins)
+        kit.tap(RectF(0f, 0f, w, h)) { advanceScene() }
+        val wide = w > h * 1.1f
+        val n = sc.cast.size
+        val cy = h * (if (wide) 0.4f else 0.35f)
+        val shardX = w * (sc.cast.indexOf(Cast.SHARD) + 1) / (n + 1)
+        for ((i, who) in sc.cast.withIndex()) {
+            val x = w * (i + 1) / (n + 1)
+            val size = s * (if (who == Cast.SHARD || who == Cast.SWARM) 0.07f else 0.1f)
+            r.character(c, who, x, cy, size, beat + i * 0.3, if (shardX < x) -1f else if (shardX > x) 1f else 0f)
+        }
+        val line = sc.lines[sceneLine]
+        val shown = line.take((sceneT * 40f).toInt().coerceAtMost(line.length))
+        kit.wrap(c, shown, w / 2, h * 0.72f, w * 0.8f, s * 0.05f, Color.WHITE)
+        // which line we're on
+        val dotW = s * 0.03f
+        for (k in sc.lines.indices) {
+            kit.fill.color = if (k <= sceneLine) kit.yellow else kit.alpha(Color.WHITE, 0.2f)
+            c.drawCircle(w / 2 + (k - (sc.lines.size - 1) / 2f) * dotW, h * 0.9f, s * 0.007f, kit.fill)
+        }
+        if (lineDone()) kit.label(c, "tap to continue", w / 2, h - s * 0.04f, s * 0.026f, kit.alpha(Color.WHITE, 0.35f + 0.3f * kotlin.math.sin(sceneT * 4f)))
+        kit.chip(c, RectF(w - s * 0.26f, s * 0.04f, w - s * 0.04f, s * 0.12f), "skip", kit.pink) { sceneNow = null; sceneThen() }
     }
 
     // ------------------------------------------------------------ lists
@@ -536,7 +722,7 @@ class Ui(
                 RunKind.TUTORIAL -> null
                 RunKind.DAILY -> "daily: ${g.modifier.label}, mode ${g.modeIndex + 1}"
             },
-            "perfects ${st.perfects}   best combo x${st.maxCombo}",
+            "phased ${st.phased}   best combo x${st.maxCombo}",
             "near misses ${st.nearMisses}   hits taken ${st.hitsTaken}",
         )
         var ly = h * 0.36f
@@ -550,7 +736,13 @@ class Ui(
         if (g.kind == RunKind.CUSTOM && g.custom?.onlineId?.isNotEmpty() == true && returnTo == Screen.ONLINE_DETAIL) {
             online.likeButton(c, RectF(left, y, right, y + bh)); y += gap
         }
-        if (session.hasNextLevel()) {
+        if (session.storyRun && won) {
+            val id = g.level?.id ?: 0
+            kit.shard(c, RectF(left, y, right, y + bh), if (id + 1 >= Story.size) "the end" else "continue story", kit.green, Art.Icon.STORY) {
+                g.quit()
+                if (id + 1 >= Story.size) showScene(Story.ending) { go(Screen.STORY, back = true) } else playStory(id + 1)
+            }; y += gap
+        } else if (session.hasNextLevel()) {
             val next = (g.level?.id ?: 0) + 1
             kit.shard(c, RectF(left, y, right, y + bh), "next level", kit.green, Art.Icon.PLAY) { session.startLevel(next) }; y += gap
         }
@@ -563,6 +755,7 @@ class Ui(
             g.kind == RunKind.CUSTOM && returnTo == Screen.EDITOR -> "back to editor"
             g.kind == RunKind.CUSTOM && returnTo == Screen.ONLINE_DETAIL -> "back to online"
             g.kind == RunKind.CUSTOM -> "back"
+            session.storyRun -> "story"
             else -> "menu"
         }
         kit.shard(c, RectF(left, y, right, y + bh), backLabel, kit.cyan, Art.Icon.BACK) { leaveRun() }

@@ -53,6 +53,10 @@ class Progress(private val s: Store) {
     var levelsCleared: Int
         get() = s.getLong("levels", 0).toInt()
         set(v) = s.putLong("levels", v.toLong())
+    /** story levels cleared in story mode, in order (0..12) */
+    var storyCleared: Int
+        get() = s.getLong("story", 0).toInt()
+        set(v) = s.putLong("story", v.toLong())
     var tutorialDone: Boolean
         get() = s.getBool("tutorial", false)
         set(v) = s.putBool("tutorial", v)
@@ -156,9 +160,10 @@ class Session(val game: Game, val progress: Progress, files: Files = MemFiles())
 
     fun levelOpen(id: Int) = game.cheats.unlockAll || id <= progress.levelsCleared
 
-    fun startEndless() { prep(); game.startEndless(); recorded = false; newBest = false }
-    fun startTutorial() { prep(); game.startTutorial(); recorded = false; newBest = false }
+    fun startEndless() { storyRun = false; prep(); game.startEndless(); recorded = false; newBest = false }
+    fun startTutorial() { storyRun = false; prep(); game.startTutorial(); recorded = false; newBest = false }
     fun startCustom(l: com.deragade.game.editor.CustomLevel, from: Double = 0.0, practice: Boolean = false) {
+        storyRun = false
         prep()
         playing = l
         justVerified = false
@@ -166,7 +171,7 @@ class Session(val game: Game, val progress: Progress, files: Files = MemFiles())
         recorded = false; newBest = false
     }
 
-    fun startDaily() { prep(); game.startDaily(today()); recorded = false; newBest = false }
+    fun startDaily() { storyRun = false; prep(); game.startDaily(today()); recorded = false; newBest = false }
 
     /** yyyymmdd, the daily seed */
     fun today(): Long {
@@ -175,15 +180,28 @@ class Session(val game: Game, val progress: Progress, files: Files = MemFiles())
     }
 
     private fun prep() { game.difficulty = progress.difficulty; game.tierBoost = if (progress.difficulty == Difficulty.HARD) 1 else 0 }
+    /** true while the current run is part of story mode */
+    var storyRun = false
+        private set
+
     fun startLevel(id: Int) {
         if (!levelOpen(id)) return
+        storyRun = false
         prep(); game.startLevel(Levels.all[id]); recorded = false; newBest = false
+    }
+
+    /** story levels open one at a time, whatever the level list says */
+    fun storyOpen(id: Int) = game.cheats.unlockAll || id <= progress.storyCleared
+    fun startStoryLevel(id: Int) {
+        if (id !in 0 until Story.size || !storyOpen(id)) return
+        prep(); game.startLevel(Levels.all[id]); recorded = false; newBest = false
+        storyRun = true
     }
     fun retry() {
         when (game.kind) {
             RunKind.ENDLESS -> startEndless()
             RunKind.TUTORIAL -> startTutorial()
-            RunKind.LEVEL -> startLevel(game.level?.id ?: 0)
+            RunKind.LEVEL -> if (storyRun) startStoryLevel(game.level?.id ?: 0) else startLevel(game.level?.id ?: 0)
             RunKind.DAILY -> startDaily()
             RunKind.CUSTOM -> playing?.let { startCustom(it, game.customFrom, game.practice) }
         }
@@ -229,6 +247,7 @@ class Session(val game: Game, val progress: Progress, files: Files = MemFiles())
             RunKind.LEVEL -> {
                 val l = g.level ?: return
                 if (g.state == State.WON) {
+                    if (storyRun && l.id + 1 > progress.storyCleared) progress.storyCleared = l.id + 1
                     if (l.id + 1 > progress.levelsCleared) progress.levelsCleared = l.id + 1
                     if (g.stats.hitsTaken == 0) progress.setLevelFlawless(l.id)
                     progress.setLevelBeatenOn(l.id, g.difficulty)
