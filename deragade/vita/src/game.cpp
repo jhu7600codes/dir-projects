@@ -1,6 +1,7 @@
 // port of core/logic/Game.kt
 #include "logic.hpp"
 #include "editor.hpp"
+#include <chrono>
 
 namespace drg {
 
@@ -108,7 +109,7 @@ void Game::mash() {
 
 // ---------------------------------------------------------------- flow
 
-void Game::startEndless() { startRun(RunKind::ENDLESS, nullptr, uint64_t(std::random_device{}()) << 20 ^ uint64_t(std::time(nullptr))); }
+void Game::startEndless() { startRun(RunKind::ENDLESS, nullptr, uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()) << 7 ^ uint64_t(std::time(nullptr))); }
 void Game::startLevel(std::shared_ptr<LevelDef> l) { auto s = l->seed; startRun(RunKind::LEVEL, std::move(l), uint64_t(s)); }
 void Game::startTutorial() { startRun(RunKind::TUTORIAL, nullptr, 1); }
 

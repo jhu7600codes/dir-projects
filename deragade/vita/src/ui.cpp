@@ -1,5 +1,6 @@
 // port of core/Ui.kt, core/ui/Kit.kt, core/ui/TextEntry.kt
 #include "ui.hpp"
+#include "log.hpp"
 #include <cstdio>
 
 namespace drg {
@@ -136,7 +137,9 @@ void TextEntry::draw(Gfx& c, Kit& kit) {
 // ================================================================= Ui
 
 Ui::Ui(Session& s, Renderer& rr, std::function<void()> pa, std::function<void()> ra, std::function<void()> as)
-    : session(s), r(rr), pauseAudio(std::move(pa)), resumeAudio(std::move(ra)), applySettings(std::move(as)), api(s.progress.s), editor(*this), online(*this) {}
+    : session(s), r(rr), pauseAudio(std::move(pa)), resumeAudio(std::move(ra)), applySettings((dlog("ui: begin"), std::move(as))), api(s.progress.s), editor((dlog("ui: api ok"), *this)), online((dlog("ui: editor ok"), *this)) {
+    dlog("ui: online ok");
+}
 
 bool Ui::scrolls() const {
     return screen == Screen::LEVELS || screen == Screen::ACHIEVEMENTS || screen == Screen::SKINS || screen == Screen::CREATE || screen == Screen::ONLINE;

@@ -1,12 +1,13 @@
 // port of core/Renderer.kt
 #include "renderer.hpp"
+#include "log.hpp"
 #include <cstdarg>
 #include <cstdio>
 
 namespace drg {
 
 
-Renderer::Renderer(Game& game) : g(game) {
+Renderer::Renderer(Game& game) : g((dlog("renderer: begin"), game)) {
     skin = skins()[0];
     glow.additive = true;
     text.textAlign = Align::CENTER;

@@ -1,14 +1,17 @@
 // port of core/GameHost.kt
 #include "host.hpp"
+#include "log.hpp"
 
 namespace drg {
 
 static int64_t nowMs() { return int64_t(SDL_GetTicksShim()); }
 
 GameHost::GameHost(Platform p)
-    : pf(p), synth(p.sampleRate, p.playedFrames), game(synth, [this](Fx e) { synth.sfx(e); }, 1), progress(*p.store), session(game, progress, *p.files),
+    : pf((dlog("host: begin"), p)), synth(p.sampleRate, p.playedFrames), game((dlog("host: synth ok"), synth), [this](Fx e) { synth.sfx(e); }, 1), progress((dlog("host: game ok"), *p.store)), session((dlog("host: progress ok"), game), progress, *p.files),
       renderer(game), ui(session, renderer, [this] { synth.playing = false; }, [this] { synth.playing = true; }, [this] { applySettings(); }) {
+    dlog("host: ui ok");
     applySettings();
+    dlog("host: settings ok");
 }
 
 void GameHost::applySettings() {

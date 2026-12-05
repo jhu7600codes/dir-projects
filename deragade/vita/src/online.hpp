@@ -40,6 +40,8 @@ private:
     std::deque<std::function<void()>> jobs_;
     bool stop_ = false;
     std::thread worker_;
+    bool started_ = false;
+    void startWorker();
     void async(std::function<void()> job);
     bool call(const std::string& fn, const JVal& args, JVal& out, std::string& err);
     std::string randomHex(int n);

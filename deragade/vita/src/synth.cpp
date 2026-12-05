@@ -1,5 +1,6 @@
 // port of core/Synth.kt
 #include "synth.hpp"
+#include "log.hpp"
 #include <chrono>
 
 namespace drg {
@@ -9,6 +10,7 @@ static double nowSec() {
 }
 
 Synth::Synth(int sampleRate, std::function<int64_t()> played) : sr_(sampleRate), played_(std::move(played)) {
+    dlog("synth: begin");
     std::vector<int> minor = {0, 3, 5, 7, 10, 12, 15}, major = {0, 4, 7, 9, 12, 14, 16}, phryg = {0, 1, 5, 7, 8, 12, 13}, dorian = {0, 2, 3, 7, 9, 12, 14};
     auto S = [&](std::string k, std::string s, std::string h, Bass b, std::string br, Lead l, std::vector<int> sc, std::vector<int> pr,
                  int key, bool pad, bool pump, double swing = 0, int intro = 2, int drop = 8) {

@@ -1,5 +1,7 @@
 // port of core/online/LevelApi.kt
 #include "online.hpp"
+#include "log.hpp"
+#include <chrono>
 #include <curl/curl.h>
 #include <random>
 
@@ -9,7 +11,13 @@ const char* LevelApi::BASE = "https://xapllhxqppdaeprsyfix.supabase.co/rest/v1/r
 const char* LevelApi::KEY = "sb_publishable_x4gytLbwd9aXbagPRrJT7Q_-D3B8YUI";
 std::string LevelApi::caFile;
 
-LevelApi::LevelApi(Store& store) : store_(store) {
+LevelApi::LevelApi(Store& store) : store_(store) {}
+
+void LevelApi::startWorker() {
+    // started on first use, not at boot: curl/openssl init and a thread are the riskiest bits on the vita
+    if (started_) return;
+    started_ = true;
+    dlog("net: starting worker");
     curl_global_init(CURL_GLOBAL_DEFAULT);
     worker_ = std::thread([this] {
         while (true) {
@@ -33,13 +41,15 @@ LevelApi::~LevelApi() {
 }
 
 void LevelApi::async(std::function<void()> job) {
+    startWorker();
     { std::lock_guard<std::mutex> lk(m_); jobs_.push_back(std::move(job)); }
     cv_.notify_one();
 }
 
 std::string LevelApi::randomHex(int n) {
-    std::random_device rd;
-    std::mt19937_64 g(uint64_t(rd()) << 32 ^ rd() ^ uint64_t(std::time(nullptr)));
+    // no std::random_device: it isn't reliable on the vita
+    uint64_t seed = uint64_t(std::chrono::steady_clock::now().time_since_epoch().count()) ^ (uint64_t(std::time(nullptr)) << 20) ^ uint64_t(uintptr_t(this));
+    std::mt19937_64 g(seed);
     std::string s;
     for (int i = 0; i < n; i++) { char b[3]; snprintf(b, 3, "%02x", int(g() & 0xff)); s += b; }
     return s;

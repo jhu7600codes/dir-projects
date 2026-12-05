@@ -1,5 +1,6 @@
 // sdl shell for the vita (landscape, touch + buttons) and a linux test build (landscape window, mouse + keys)
 #include "host.hpp"
+#include "log.hpp"
 #include "sdlgfx.hpp"
 #include <atomic>
 #include <cstdarg>
@@ -24,14 +25,7 @@ extern "C" { unsigned int sceUserMainThreadStackSize = 4 * 1024 * 1024; }
 #endif
 
 // startup log, so a crash on hardware says how far it got (ux0:data/deragade/log.txt on vita)
-static std::string g_logPath;
-static void dlog(const char* fmt, ...) {
-    char buf[512];
-    va_list ap; va_start(ap, fmt); vsnprintf(buf, sizeof buf, fmt, ap); va_end(ap);
-    fprintf(stderr, "%s\n", buf);
-    if (g_logPath.empty()) return;
-    if (FILE* f = fopen(g_logPath.c_str(), "a")) { fprintf(f, "%s\n", buf); fflush(f); fclose(f); }
-}
+using drg::dlog;
 
 #ifdef __vita__
 static const std::string DATA = "ux0:data/deragade/";
@@ -260,8 +254,8 @@ int main(int argc, char** argv) {
 #endif
     mkdirs(DATA);
 #ifdef __vita__
-    g_logPath = DATA + "log.txt";
-    if (FILE* f = fopen(g_logPath.c_str(), "w")) fclose(f);   // fresh log each launch
+    drg::logPath = DATA + "log.txt";
+    if (FILE* f = fopen(drg::logPath.c_str(), "w")) fclose(f);   // fresh log each launch
     dlog("deragade starting");
     netInit();
     dlog("net ok");
@@ -281,6 +275,9 @@ int main(int argc, char** argv) {
     if (!win) { dlog("window failed: %s", SDL_GetError()); return 1; }
     dlog("window ok");
     for (int i = 0; i < SDL_GetNumRenderDrivers(); i++) { SDL_RendererInfo ri; if (SDL_GetRenderDriverInfo(i, &ri) == 0) dlog("render driver %d: %s", i, ri.name); }
+#ifdef __vita__
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "VITA gxm");   // the native one, not vitagl
+#endif
     SDL_Renderer* ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!ren) { dlog("accelerated renderer failed: %s", SDL_GetError()); ren = SDL_CreateRenderer(win, -1, 0); }
     if (!ren) { dlog("renderer failed: %s", SDL_GetError()); return 1; }

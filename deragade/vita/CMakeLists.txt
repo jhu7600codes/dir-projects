@@ -12,7 +12,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(GAME_SRC
   src/game.cpp src/modes.cpp src/editor.cpp src/progress.cpp src/synth.cpp
   src/art.cpp src/renderer.cpp src/online.cpp src/ui.cpp src/editor_ui.cpp
-  src/online_ui.cpp src/host.cpp src/sdlgfx.cpp)
+  src/online_ui.cpp src/host.cpp src/sdlgfx.cpp src/log.cpp)
 
 if(VITA)
   include("${VITASDK}/share/vita.cmake" REQUIRED)
