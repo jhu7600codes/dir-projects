@@ -272,22 +272,36 @@ static void native_last(void)
     fclose(f);
 }
 
-static void install_nativeres(void)
+/* copies a prx from the LFH folder into seplugins and adds it to game.txt */
+static int install_seplugin(const char *file, const char *line)
 {
-    char src[300];
-    snprintf(src, sizeof src, "%sgta_native.prx", appdir);
+    char src[300], dst[300];
+    snprintf(src, sizeof src, "%s%s", appdir, file);
+    snprintf(dst, sizeof dst, "ms0:/seplugins/%s", file);
     FILE *in = fopen(src, "rb");
-    if (!in) { strcpy(status, "gta_native.prx missing in LFH folder"); return; }
-    FILE *out = fopen("ms0:/seplugins/gta_native.prx", "wb");
-    if (!out) { fclose(in); strcpy(status, "couldn't write to seplugins"); return; }
+    if (!in) { snprintf(status, sizeof status, "%s missing in LFH folder", file); return 0; }
+    FILE *out = fopen(dst, "wb");
+    if (!out) { fclose(in); strcpy(status, "couldn't write to seplugins"); return 0; }
     char buf[4096];
     size_t n;
     while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
     fclose(in);
     fclose(out);
-    if (!line_in_gametxt("gta_native.prx")) add_gametxt_line(NATIVE_LINE);
+    if (!line_in_gametxt(file)) add_gametxt_line(line);
     native_last();
-    strcpy(status, "nativeres in! force high memory must be OFF");
+    return 1;
+}
+
+static void install_nativeres(void)
+{
+    if (install_seplugin("gta_native.prx", NATIVE_LINE))
+        strcpy(status, "nativeres in! force high memory must be OFF");
+}
+
+static void install_controls(void)
+{
+    if (install_seplugin("gta_remastered.prx", "ms0:/seplugins/gta_remastered.prx 1"))
+        strcpy(status, "controls in! unmap right stick in vita settings");
 }
 
 static void install_cheatdevice(void)
@@ -321,6 +335,7 @@ static void draw(int sel)
 {
     static const char *items[] = { "text mode", "also scan 8-bit text", "install plugin",
                                    "install save (free roam)", "install cheat device", "install nativeres (hd)",
+                                   "install remastered controls",
                                    "save settings",
                                    "clear log", "exit" };
     char log[3][64];
@@ -332,7 +347,7 @@ static void draw(int sel)
     pspDebugScreenSetTextColor(0xFFAAAAAA);
     printf("  lcs family edition, now with chairs\n\n");
 
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < 10; i++) {
         pspDebugScreenSetTextColor(i == sel ? 0xFF00FFFF : 0xFFFFFFFF);
         printf(" %s %-22s", i == sel ? ">" : " ", items[i]);
         if (i == 0) printf("< %-5s >", modes[mode]);
@@ -345,7 +360,7 @@ static void draw(int sel)
     printf("  cheat device       : %-3s   (in-game: L + UP)\n", line_in_gametxt("cdr_compat_loader.prx") ? "yes" : "no");
     printf("  nativeres (hd)     : %-3s   (force high memory OFF)\n", line_in_gametxt("gta_native.prx") ? "yes" : "no");
     printf("  radio stul songs   : %d   (SAVEDATA/ULUS10041CUSTOMTRACKS)\n", count_files("ms0:/PSP/SAVEDATA/ULUS10041CUSTOMTRACKS"));
-    printf("  chair voice lines  : %d   (needs pc, see readme)\n", count_files("ms0:/LFH/chair"));
+    printf("  remastered controls: %-3s   (right stick camera)\n", line_in_gametxt("gta_remastered.prx") ? "yes" : "no");
     printf("\n  chair = fuck -> SEAT, longer swears -> CHAIR\n");
     printf("  bleep = fuck -> f***\n");
 
@@ -383,8 +398,8 @@ int main(int argc, char *argv[])
         unsigned int press = pad.Buttons & ~old;
         old = pad.Buttons;
 
-        if (press & PSP_CTRL_UP) sel = (sel + 8) % 9;
-        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 9;
+        if (press & PSP_CTRL_UP) sel = (sel + 9) % 10;
+        if (press & PSP_CTRL_DOWN) sel = (sel + 1) % 10;
         if (press & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) {
             int d = (press & PSP_CTRL_RIGHT) ? 1 : 2;
             if (sel == 0) mode = (mode + d) % 3;
@@ -397,9 +412,10 @@ int main(int argc, char *argv[])
             if (sel == 3) install_save();
             if (sel == 4) install_cheatdevice();
             if (sel == 5) install_nativeres();
-            if (sel == 6) save_config();
-            if (sel == 7) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
-            if (sel == 8) break;
+            if (sel == 6) install_controls();
+            if (sel == 7) save_config();
+            if (sel == 8) { sceIoRemove("ms0:/LFH/log.txt"); strcpy(status, "log cleared"); }
+            if (sel == 9) break;
         }
     }
     sceKernelExitGame();
