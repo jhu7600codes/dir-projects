@@ -125,23 +125,29 @@ static SceOff file_size(const char *p)
     return st.st_size;
 }
 
+static int last_err;
+
+/* returns 0 on success, otherwise the vita error code is kept in last_err */
 static int copy_file(const char *src, const char *dst)
 {
-    /* already there with the same size? then it's installed, don't touch it
-     * (adrenaline keeps loaded plugins locked while lcs runs in the background) */
+    /* already there with the same size? then it's installed, don't touch it */
     SceOff ss = file_size(src);
     if (ss >= 0 && ss == file_size(dst)) return 0;
 
-    FILE *in = fopen(src, "rb");
-    if (!in) return -1;
-    FILE *out = fopen(dst, "wb");
-    if (!out) { fclose(in); return -1; }
+    SceUID in = sceIoOpen(src, SCE_O_RDONLY, 0);
+    if (in < 0) { last_err = in; return -1; }
+    SceUID out = sceIoOpen(dst, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    if (out < 0) { last_err = out; sceIoClose(in); return -1; }
     static char buf[64 * 1024];
-    size_t n;
-    while ((n = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, n, out);
-    fclose(in);
-    fclose(out);
-    return 0;
+    int n, res = 0;
+    while ((n = sceIoRead(in, buf, sizeof buf)) > 0) {
+        int w = sceIoWrite(out, buf, n);
+        if (w != n) { last_err = w; res = -1; break; }
+    }
+    if (n < 0) { last_err = n; res = -1; }
+    sceIoClose(in);
+    sceIoClose(out);
+    return res;
 }
 
 static int copy_tree(const char *src, const char *dst)
@@ -280,7 +286,7 @@ static void config_save(void)
 
 /* ------------------------------------------------------------------ install */
 
-static char failed[160];
+static char failed[200];
 
 static void note_fail(const char *what)
 {
@@ -306,11 +312,19 @@ static void install_all(void)
         snprintf(a, sizeof a, FILES "/%s", prx[i]);
         snprintf(b, sizeof b, SEPLUGINS "/%s", prx[i]);
         if (!exists(a)) { note_fail(prx[i]); note_fail("(not in vpk)"); continue; }
-        if (copy_file(a, b) < 0 || !exists(b)) note_fail(prx[i]);
+        if (copy_file(a, b) < 0 || !exists(b)) {
+            char what[64];
+            snprintf(what, sizeof what, "%s %08X", prx[i], (unsigned)last_err);
+            note_fail(what);
+        }
     }
     if (copy_tree(FILES "/cheatdevice_remastered", PSPEMU "/PSP/PLUGINS/cheatdevice_remastered") <= 0 ||
         !exists(PSPEMU "/PSP/PLUGINS/cheatdevice_remastered/cdr_compat_loader.prx"))
-        note_fail("cheat device");
+    {
+        char what[64];
+        snprintf(what, sizeof what, "cheat device %08X", (unsigned)last_err);
+        note_fail(what);
+    }
     if (!exists(LFH_DIR "/words.txt")) copy_file(FILES "/words.txt", LFH_DIR "/words.txt");
 
     /* bubble art for adrenaline bubbles manager: it reads ux0:ABM/<game id>/ */
@@ -329,8 +343,8 @@ static void install_all(void)
     config_save();
 
     if (failed[0]) {
-        char msg[200];
-        snprintf(msg, sizeof msg, "failed: %s (close lcs/adrenaline first)", failed);
+        char msg[240];
+        snprintf(msg, sizeof msg, "failed: %s", failed);
         set_status(C_BAD, msg);
     } else {
         set_status(C_GOOD, "all installed! bubble art is in ux0:ABM, make the bubble in ABM");
