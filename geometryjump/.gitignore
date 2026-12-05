@@ -1,0 +1,4 @@
+mod/out/
+mod/test/*.so
+*.apk
+*.jks
