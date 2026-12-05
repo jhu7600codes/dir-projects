@@ -13,7 +13,8 @@ class SdlGfx : public Gfx {
 public:
     SdlGfx(SDL_Renderer* r, const std::string& fontPath);
     ~SdlGfx() override;
-    void begin(float w, float h) { w_ = w; h_ = h; stack_.clear(); m_ = Mat(); clip_ = {false, 0, 0, 0, 0}; SDL_RenderSetClipRect(r_, nullptr); }
+    void end() { submit(); }
+    void begin(float w, float h) { submit(); w_ = w; h_ = h; stack_.clear(); m_ = Mat(); clip_ = {false, 0, 0, 0, 0}; SDL_RenderSetClipRect(r_, nullptr); }
     float width() const override { return w_; }
     float height() const override { return h_; }
     void clear(Color c) override;
@@ -56,6 +57,9 @@ private:
 
     TTF_Font* font(int px);
     void flush(const Paint& p);
+    void submit();
+    bool batchAdd_ = false;
+    int markV_ = 0, markI_ = 0;
     void flushBlend(bool additive);
     SDL_Color sc(Color c) const;
     void vert(float x, float y, SDL_Color c);

@@ -28,11 +28,34 @@ void SdlGfx::flushBlend(bool additive) {
     SDL_RenderGeometry(r_, nullptr, verts_.data(), int(verts_.size()), idx_.data(), int(idx_.size()));
     verts_.clear(); idx_.clear();
 }
-void SdlGfx::flush(const Paint& p) { flushBlend(p.additive); }
+// shapes pile up into one batch per blend mode; the gpu only gets a draw call when the mode changes,
+// before text / clears / clip changes, and at the end of the frame (one call per shape was the vita lag)
+void SdlGfx::flush(const Paint& p) {
+    if (p.additive != batchAdd_ && markI_ > 0) {
+        // submit what came before this shape in the old mode, keep this shape for the new one
+        SDL_SetRenderDrawBlendMode(r_, batchAdd_ ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_BLEND);
+        SDL_RenderGeometry(r_, nullptr, verts_.data(), markV_, idx_.data(), markI_);
+        verts_.erase(verts_.begin(), verts_.begin() + markV_);
+        idx_.erase(idx_.begin(), idx_.begin() + markI_);
+        for (int& i : idx_) i -= markV_;
+    }
+    batchAdd_ = p.additive;
+    markV_ = int(verts_.size()); markI_ = int(idx_.size());
+}
+void SdlGfx::submit() {
+    if (idx_.empty()) verts_.clear();
+    else flushBlend(batchAdd_);
+    markV_ = markI_ = 0;
+}
 
+#ifdef __vita__
+int SdlGfx::segs(float r) const { return std::max(8, std::min(28, int(r * m_.scaleLen() * 0.3f) + 8)); }
+#else
 int SdlGfx::segs(float r) const { return std::max(10, std::min(64, int(r * m_.scaleLen() * 0.6f) + 10)); }
+#endif
 
 void SdlGfx::clear(Color c) {
+    submit();
     // like a canvas: only the current clip area gets cleared (the editor preview clears inside its box)
     SDL_SetRenderDrawColor(r_, Uint8(col::red(c)), Uint8(col::green(c)), Uint8(col::blue(c)), 255);
     SDL_SetRenderDrawBlendMode(r_, SDL_BLENDMODE_NONE);
@@ -237,6 +260,7 @@ void SdlGfx::drawText(const std::string& s, float x, float y, const Paint& p) {
     SDL_FRect dst{ox, oy, tt.w * (scale > 0 ? 1.0f : 1.0f), float(tt.h)};
     SDL_SetTextureColorMod(tt.tex, Uint8(col::red(p.color)), Uint8(col::green(p.color)), Uint8(col::blue(p.color)));
     SDL_SetTextureAlphaMod(tt.tex, Uint8(col::alpha(p.color)));
+    submit();
     SDL_RenderCopyF(r_, tt.tex, nullptr, &dst);
     (void)h;
 }
@@ -267,7 +291,7 @@ void SdlGfx::darkness(float x, float y, float r, float alpha) {
         int a0 = b + 1 + ring * (sg + 1), a1 = a0 + sg + 1;
         for (int s = 0; s < sg; s++) { tri(a0 + s, a1 + s, a1 + s + 1); tri(a0 + s, a1 + s + 1, a0 + s + 1); }
     }
-    flushBlend(false);
+    Paint plain; flush(plain);
 }
 
 // ---------------------------------------------------------------- state
@@ -301,6 +325,7 @@ void SdlGfx::clipRect(float l, float t, float r, float b) {
     applyClip();
 }
 void SdlGfx::applyClip() {
+    submit();
     if (!clip_.on) { SDL_RenderSetClipRect(r_, nullptr); return; }
     SDL_Rect rc{int(std::floor(clip_.l)), int(std::floor(clip_.t)), std::max(0, int(std::ceil(clip_.r - clip_.l))), std::max(0, int(std::ceil(clip_.b - clip_.t)))};
     if (rc.w == 0 || rc.h == 0) rc = {-10, -10, 1, 1};

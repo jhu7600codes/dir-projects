@@ -179,7 +179,7 @@ static int runShots(const std::string& out) {
         for (double t = 0; t < seconds; t += 1 / 60.0) {
             SDL_SetRenderTarget(ren, target);
             gfx.begin(LW, LH);
-            host.frame(gfx, 1 / 60.0);
+            host.frame(gfx, 1 / 60.0); gfx.end();
             SDL_Delay(16);
         }
         savePng(ren, target, out + "/" + name + ".bmp");
@@ -210,6 +210,7 @@ static int runShots(const std::string& out) {
         SDL_SetRenderDrawColor(ren, 9, 8, 18, 255); SDL_RenderClear(ren);
         gfx.begin(128, 128);
         Art::appIcon(gfx, 128);
+        gfx.end();
         SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 128, 128, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
         SDL_SaveBMP(s, (out + "/icon0.bmp").c_str());
@@ -221,6 +222,7 @@ static int runShots(const std::string& out) {
         SDL_SetRenderDrawColor(ren, 9, 8, 18, 255); SDL_RenderClear(ren);
         gfx.begin(840, 500);
         Art::logo(gfx, 420, 230, 110, 0.6);
+        gfx.end();
         SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, 840, 500, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_RenderReadPixels(ren, nullptr, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
         SDL_SaveBMP(s, (out + "/bg.bmp").c_str());
@@ -326,6 +328,7 @@ int main(int argc, char** argv) {
                 break;
             case SDL_FINGERDOWN: case SDL_FINGERMOTION: case SDL_FINGERUP: {
                 if (desktop) break; // desktop: the mouse events cover it
+                if (e.tfinger.touchId != SDL_GetTouchDevice(0)) break; // only the front screen, the rear touchpad just gets in the way
                 lx = e.tfinger.x * g_outW; ly = e.tfinger.y * g_outH;
                 int id = int(e.tfinger.fingerId);
                 if (e.type == SDL_FINGERDOWN) host.pointerDown(id, lx, ly);
@@ -413,6 +416,7 @@ int main(int argc, char** argv) {
         SDL_RenderSetClipRect(ren, nullptr);
         gfx.begin(float(g_outW), float(g_outH));
         host.frame(gfx, dt);
+        gfx.end();
         SDL_RenderPresent(ren);
         if (++frames <= 3 || frames == 120) dlog("frame %d ok", frames);
     }
