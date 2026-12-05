@@ -268,9 +268,19 @@ static void config_save(void)
 
 /* ------------------------------------------------------------------ install */
 
+static char failed[160];
+
+static void note_fail(const char *what)
+{
+    if (strlen(failed) + strlen(what) + 3 < sizeof failed) {
+        if (failed[0]) strcat(failed, ", ");
+        strcat(failed, what);
+    }
+}
+
 static void install_all(void)
 {
-    int bad = 0;
+    failed[0] = 0;
     sceIoMkdir(SEPLUGINS, 0777);
     sceIoMkdir(LFH_DIR, 0777);
     sceIoMkdir(PSPEMU "/PSP", 0777);
@@ -283,10 +293,18 @@ static void install_all(void)
         char a[128], b[128];
         snprintf(a, sizeof a, FILES "/%s", prx[i]);
         snprintf(b, sizeof b, SEPLUGINS "/%s", prx[i]);
-        if (copy_file(a, b) < 0) bad++;
+        if (!exists(a)) { note_fail(prx[i]); note_fail("(not in vpk)"); continue; }
+        sceIoRemove(b); /* in case an old read-only copy is in the way */
+        if (copy_file(a, b) < 0 || !exists(b)) note_fail(prx[i]);
     }
-    if (copy_tree(FILES "/cheatdevice_remastered", PSPEMU "/PSP/PLUGINS/cheatdevice_remastered") <= 0) bad++;
+    if (copy_tree(FILES "/cheatdevice_remastered", PSPEMU "/PSP/PLUGINS/cheatdevice_remastered") <= 0 ||
+        !exists(PSPEMU "/PSP/PLUGINS/cheatdevice_remastered/cdr_compat_loader.prx"))
+        note_fail("cheat device");
     if (!exists(LFH_DIR "/words.txt")) copy_file(FILES "/words.txt", LFH_DIR "/words.txt");
+
+    /* bubble art for adrenaline bubbles manager: it reads ux0:ABM/<game id>/ */
+    sceIoMkdir("ux0:ABM", 0777);
+    if (copy_tree(FILES "/abm/ULUS10041", "ux0:ABM/ULUS10041") <= 0) note_fail("bubble art");
 
     gametxt_load();
     gametxt_add("ms0:/seplugins/lcsfamily.prx 1", "lcsfamily.prx");
@@ -297,8 +315,13 @@ static void install_all(void)
     gametxt_save();
     config_save();
 
-    if (bad) set_status(C_BAD, "some files didn't copy, is the vpk complete?");
-    else set_status(C_GOOD, "everything installed! nativeres is off, turn on if you want hd");
+    if (failed[0]) {
+        char msg[200];
+        snprintf(msg, sizeof msg, "failed: %s", failed);
+        set_status(C_BAD, msg);
+    } else {
+        set_status(C_GOOD, "all installed! bubble art is in ux0:ABM, make the bubble in ABM");
+    }
 }
 
 /* ------------------------------------------------------------------ log */
@@ -354,7 +377,7 @@ int main(void)
         int total = M_FIXED + nlines;
         fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
         fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.0");
+        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.1");
         text(COLS - 22, 0, C_DIM, "now with more chairs");
 
         const char *items[M_FIXED] = { "install everything", "text mode", "also scan 8-bit text",
