@@ -18,7 +18,10 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/src" -w /src/lcs-family-edition/vita vitasdk/vitasdk:latest \
             sh -c 'cmake -B build -DCMAKE_BUILD_TYPE=Release && make -C build'
-          ls -la lcs-family-edition/vita/build/*.vpk
+          # a vpk is a zip: add the bundled plugins next to eboot.bin
+          cd lcs-family-edition/vita
+          sudo zip -r build/LFVitaH.vpk files
+          unzip -l build/LFVitaH.vpk | tail -3
 
       - uses: actions/upload-artifact@v4
         with:
