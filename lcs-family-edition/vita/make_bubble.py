@@ -83,7 +83,7 @@ def main():
     (out / "data").mkdir(parents=True)
     shutil.copy(t / "eboot.bin", out / "eboot.bin")
     shutil.copy(t / "menucolor.bin", out / "menucolor.bin")
-    shutil.copy(abm / "bubbles/template/pspemu/template.xml", out / "sce_sys/livearea/contents/template.xml")
+    shutil.copy(abm / "bubbles/template/a5/template.xml", out / "sce_sys/livearea/contents/template.xml")
     sfo = bytearray((t / "sce_sys/param.sfo").read_bytes())
     sfo_set(sfo, "STITLE", TITLE)
     sfo_set(sfo, "TITLE", TITLE)
