@@ -1,0 +1,26 @@
+name: LFVitaH vpk
+
+on:
+  push:
+    paths:
+      - "lcs-family-edition/vita/**"
+      - ".github/workflows/lfvitah.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # the official vitasdk image has the whole toolchain, so no setup needed
+      - name: build vpk
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src/lcs-family-edition/vita vitasdk/vitasdk:latest \
+            sh -c 'cmake -B build -DCMAKE_BUILD_TYPE=Release && make -C build'
+          ls -la lcs-family-edition/vita/build/*.vpk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LFVitaH
+          path: lcs-family-edition/vita/build/LFVitaH.vpk

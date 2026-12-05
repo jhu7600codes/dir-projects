@@ -1,0 +1,30 @@
+# words to replace, one per line. word* = anything starting with it
+# mild stuff like shit, damn, hell, crap is left alone on purpose
+fuck*
+motherfuck*
+cunt*
+bitch*
+whore*
+slut*
+bastard*
+cock
+cocks
+cocksuck*
+dick
+dicks
+pussy
+twat*
+wank*
+# renames: word=new word (new word can't be longer)
+drugs=candy
+drug=cake
+cocaine=sugar
+heroin=candy
+crack=cake
+dealer=baker
+dealers=bakers
+junkie=gamer
+junkies=gamers
+spank=candy
+weed=tea
+stoned=sleepy

@@ -7,3 +7,5 @@ lcs-family-edition/**/*.elf
 lcs-family-edition/**/*.prx
 lcs-family-edition/**/EBOOT.PBP
 lcs-family-edition/**/PARAM.SFO
+!lcs-family-edition/vita/files/**
+lcs-family-edition/vita/build/
