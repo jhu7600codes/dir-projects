@@ -94,3 +94,18 @@ edit `tools/wordlist.txt` to choose what gets bleeped.
 
 note: not tested on the real lcs file yet. if it says it found 0 strings,
 send me the first few kb of the file in hex and we fix it.
+
+## LFVitaH (native vita helper)
+
+`vita/` is a vita app that does everything the psp helper does, plus:
+- turns each plugin in game.txt on/off
+- **make lcs bubble**: a livearea bubble that boots lcs straight away, with your art from `ux0:ABM/ULUS10041/`
+- on launch it offers to install the bubble booter into adrenaline 7 (stock adrenaline 7 can't boot bubbles),
+  backs up the stock modules, and asks you to reboot. "restore stock adrenaline" undoes it
+
+built by github actions (`.github/workflows/lfvitah.yml`). `vita/make_bubble.py` builds the bubble template.
+
+credits / licenses (gpl-3): the bubble eboot, template and patched adrenaline 7 modules with the bubble booter come
+from [Adrenaline Bubbles Manager](https://github.com/ONElua/AdrenalineBubbleManager) by ONElua, the head.bin and its
+signing from [VitaShell](https://github.com/TheOfficialFloW/VitaShell) by TheFloW. cheat device remastered is by
+Freakler, nativeres and remastered controls by TheFloW.

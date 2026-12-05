@@ -17,12 +17,16 @@
 #include <psp2/io/stat.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/power.h>
+#include <psp2/promoterutil.h>
+#include <psp2/sysmodule.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "font.h"
+#include "bubble_info.h"
 
 #define SCREEN_W 960
 #define SCREEN_H 544
@@ -351,6 +355,200 @@ static void install_all(void)
     }
 }
 
+/* ------------------------------------------------------------------ bubble */
+
+#define ADR_MODS   "ux0:app/PSPEMUCFW/sce_module"
+#define ADR_BACKUP "ux0:data/LFVitaH/adrenaline_v7_backup"
+#define PKG_DIR    "ux0:data/LFVitaH/pkg"
+#define LCS_EBOOT  PSPEMU "/PSP/GAME/ULUS10041/EBOOT.PBP"
+
+enum { BOOTER_OK, BOOTER_MISSING, BOOTER_UNKNOWN, BOOTER_NO_ADRENALINE };
+static int booter_state;
+
+static int check_booter(void)
+{
+    SceOff k = file_size(ADR_MODS "/adrenaline_kernel.skprx");
+    if (k < 0) return BOOTER_NO_ADRENALINE;
+    if (exists(ADR_MODS "/adrbubblebooter.suprx") &&
+        k == file_size(FILES "/booter/abm_v7/adrenaline_kernel.skprx"))
+        return BOOTER_OK;
+    if (k == STOCK_V7_ADRENALINE_KERNEL &&
+        file_size(ADR_MODS "/adrenaline_user.suprx") == STOCK_V7_ADRENALINE_USER)
+        return BOOTER_MISSING;
+    return BOOTER_UNKNOWN; /* some other adrenaline: don't touch it */
+}
+
+static void rm_tree(const char *path)
+{
+    SceUID d = sceIoDopen(path);
+    if (d < 0) { sceIoRemove(path); return; }
+    SceIoDirent e;
+    while (sceIoDread(d, &e) > 0) {
+        if (!strcmp(e.d_name, ".") || !strcmp(e.d_name, "..")) continue;
+        char p[512];
+        snprintf(p, sizeof p, "%s/%s", path, e.d_name);
+        if (SCE_S_ISDIR(e.d_stat.st_mode)) rm_tree(p);
+        else sceIoRemove(p);
+    }
+    sceIoDclose(d);
+    sceIoRmdir(path);
+}
+
+/* big centered message screen, returns 1 for x, 0 for o */
+static int ask(uint32_t color, const char *l1, const char *l2, const char *l3, const char *l4, const char *keys)
+{
+    SceCtrlData pad, old;
+    sceCtrlPeekBufferPositive(0, &old, 1);
+    for (;;) {
+        fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
+        fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
+        text(1, 0, C_TITLE, "LFVitaH");
+        text(3, 4, color, "%s", l1);
+        if (l2) text(3, 6, C_TEXT, "%s", l2);
+        if (l3) text(3, 7, C_TEXT, "%s", l3);
+        if (l4) text(3, 8, C_TEXT, "%s", l4);
+        text(3, 12, C_SEL, "%s", keys);
+        screen_flip();
+        sceCtrlPeekBufferPositive(0, &pad, 1);
+        unsigned press = pad.buttons & ~old.buttons;
+        old = pad;
+        if (press & SCE_CTRL_CROSS) return 1;
+        if (press & SCE_CTRL_CIRCLE) return 0;
+    }
+}
+
+static void busy(const char *msg)
+{
+    for (int i = 0; i < 2; i++) { /* both framebuffers */
+        fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
+        text(3, 10, C_TITLE, "%s", msg);
+        text(3, 12, C_DIM, "don't turn off the vita");
+        screen_flip();
+    }
+}
+
+static void reboot_prompt(void)
+{
+    if (ask(C_BAD, "REBOOT NEEDED",
+            "adrenaline's modules changed. they only work after a full reboot.",
+            "save anything you have open first.", NULL,
+            "x = reboot now     o = later"))
+        scePowerRequestColdReset();
+}
+
+static void install_booter(void)
+{
+    busy("installing bubble support into adrenaline...");
+    /* back up the stock adrenaline v7 modules first */
+    sceIoMkdir("ux0:data", 0777);
+    sceIoMkdir("ux0:data/LFVitaH", 0777);
+    if (!exists(ADR_BACKUP "/adrenaline_kernel.skprx"))
+        copy_tree(ADR_MODS, ADR_BACKUP);
+    int n = copy_tree(FILES "/booter/abm_v7", ADR_MODS);
+    booter_state = check_booter();
+    if (n <= 0 || booter_state != BOOTER_OK) {
+        set_status(C_BAD, "booter install failed, adrenaline untouched or restorable");
+        return;
+    }
+    set_status(C_GOOD, "bubble support installed, reboot to use it");
+    reboot_prompt();
+}
+
+static void restore_adrenaline(void)
+{
+    if (!exists(ADR_BACKUP "/adrenaline_kernel.skprx")) { set_status(C_BAD, "no backup found"); return; }
+    if (!ask(C_BAD, "restore stock adrenaline v7 modules?",
+             "this removes bubble support again.", NULL, NULL, "x = restore     o = cancel"))
+        return;
+    busy("restoring adrenaline...");
+    sceIoRemove(ADR_MODS "/adrbubblebooter.suprx");
+    sceIoRemove(ADR_MODS "/bootconv.suprx");
+    /* copy_file skips same-size files, so remove the modified ones first */
+    const char *m[] = { "adrenaline_kernel.skprx", "adrenaline_user.suprx", "adrenaline_vsh.suprx" };
+    for (int i = 0; i < 3; i++) {
+        char p[128];
+        snprintf(p, sizeof p, ADR_MODS "/%s", m[i]);
+        sceIoRemove(p);
+    }
+    copy_tree(ADR_BACKUP, ADR_MODS);
+    booter_state = check_booter();
+    set_status(C_GOOD, "stock adrenaline restored");
+    reboot_prompt();
+}
+
+static int load_paf(void)
+{
+    static uint32_t argp[] = { 0x180000, -1, -1, 1, -1, -1 };
+    int result = -1;
+    SceSysmoduleOpt opt;
+    opt.flags = sizeof(opt);
+    opt.result = &result;
+    opt.unused[0] = -1;
+    opt.unused[1] = -1;
+    return sceSysmoduleLoadModuleInternalWithArg(SCE_SYSMODULE_INTERNAL_PAF, sizeof(argp), argp, &opt);
+}
+
+static void unload_paf(void)
+{
+    SceSysmoduleOpt opt;
+    memset(&opt, 0, sizeof(opt));
+    sceSysmoduleUnloadModuleInternalWithArg(SCE_SYSMODULE_INTERNAL_PAF, 0, NULL, &opt);
+}
+
+/* copies one art file into the bubble, from your art if it's there */
+static void bubble_art(const char *name, const char *dst)
+{
+    char a[160], b[160];
+    snprintf(a, sizeof a, "ux0:ABM/ULUS10041/%s", name);
+    if (!exists(a)) snprintf(a, sizeof a, FILES "/abm/ULUS10041/%s", name);
+    snprintf(b, sizeof b, PKG_DIR "/%s", dst);
+    copy_file(a, b);
+}
+
+static void make_bubble(void)
+{
+    if (booter_state != BOOTER_OK) {
+        set_status(C_BAD, booter_state == BOOTER_MISSING ?
+                   "install bubble support first (restart LFVitaH)" :
+                   "unknown adrenaline version, bubble making is off");
+        return;
+    }
+    if (!exists(LCS_EBOOT)) { set_status(C_BAD, "lcs not found in PSP/GAME/ULUS10041"); return; }
+
+    busy("making the lcs bubble...");
+    rm_tree(PKG_DIR);
+    sceIoMkdir("ux0:data/LFVitaH", 0777);
+    if (copy_tree(FILES "/bubble", PKG_DIR) <= 0) { set_status(C_BAD, "couldn't copy bubble template"); return; }
+    bubble_art("icon0.png", "sce_sys/icon0.png");
+    bubble_art("pic0.png", "sce_sys/pic0.png");
+    bubble_art("bg0.png", "sce_sys/livearea/contents/bg0.png");
+    bubble_art("startup.png", "sce_sys/livearea/contents/startup.png");
+    bubble_art("boot.png", "data/boot.png");
+
+    int res = load_paf();
+    if (res >= 0) res = sceSysmoduleLoadModuleInternal(SCE_SYSMODULE_INTERNAL_PROMOTER_UTIL);
+    if (res >= 0) res = scePromoterUtilityInit();
+    if (res >= 0) {
+        int exist = 0;
+        /* remake it cleanly if an old one is there */
+        if (scePromoterUtilityCheckExist(BUBBLE_TITLEID, &exist) >= 0)
+            scePromoterUtilityDeletePkg(BUBBLE_TITLEID);
+        res = scePromoterUtilityPromotePkgWithRif(PKG_DIR, 1);
+        scePromoterUtilityExit();
+    }
+    sceSysmoduleUnloadModuleInternal(SCE_SYSMODULE_INTERNAL_PROMOTER_UTIL);
+    unload_paf();
+
+    if (res < 0) {
+        char msg[96];
+        snprintf(msg, sizeof msg, "bubble install failed: %08X", (unsigned)res);
+        set_status(C_BAD, msg);
+    } else {
+        rm_tree(PKG_DIR);
+        set_status(C_GOOD, "lcs bubble made! go back to the livearea and tap it");
+    }
+}
+
 /* ------------------------------------------------------------------ log */
 
 static void show_log(void)
@@ -387,7 +585,7 @@ static void show_log(void)
 
 /* ------------------------------------------------------------------ main */
 
-enum { M_INSTALL, M_MODE, M_SCAN8, M_SAVE, M_LOG, M_EXIT, M_FIXED };
+enum { M_INSTALL, M_BUBBLE, M_MODE, M_SCAN8, M_SAVE, M_LOG, M_RESTORE, M_EXIT, M_FIXED };
 
 int main(void)
 {
@@ -396,33 +594,47 @@ int main(void)
     config_load();
     gametxt_load();
 
+    /* bubble fix on launch: stock adrenaline 7 can't boot bubbles, ABM's booter can */
+    booter_state = check_booter();
+    if (booter_state == BOOTER_MISSING &&
+        ask(C_TITLE, "adrenaline 7 can't start game bubbles on its own.",
+            "LFVitaH can install the bubble booter from ABM into adrenaline",
+            "(your stock modules get backed up, 'restore stock adrenaline' undoes it).",
+            "you'll have to REBOOT the vita after.",
+            "x = install bubble support     o = skip"))
+        install_booter();
+
     int sel = 0;
     SceCtrlData pad, old;
     memset(&old, 0, sizeof old);
 
     for (;;) {
-        int total = M_FIXED + nlines;
+        int shown = nlines < 6 ? nlines : 6;
+        int total = M_FIXED + shown;
         fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
         fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.1");
+        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.2");
         text(COLS - 22, 0, C_DIM, "now with more chairs");
 
-        const char *items[M_FIXED] = { "install everything", "text mode", "also scan 8-bit text",
-                                       "save settings", "view plugin log", "exit" };
+        const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "text mode",
+                                       "also scan 8-bit text", "save settings", "view plugin log",
+                                       "restore stock adrenaline", "exit" };
         for (int i = 0; i < M_FIXED; i++) {
             uint32_t c = i == sel ? C_SEL : C_TEXT;
             text(2, 2 + i, c, "%s %s", i == sel ? ">" : " ", items[i]);
             if (i == M_MODE) text(30, 2 + i, c, "< %s >", modes[mode]);
             if (i == M_SCAN8) text(30, 2 + i, c, "< %s >", scan8 ? "on" : "off");
+            if (i == M_BUBBLE) text(30, 2 + i, booter_state == BOOTER_OK ? C_GOOD : C_BAD, "%s",
+                                    booter_state == BOOTER_OK ? "booter ready" : "no booter");
         }
 
-        text(2, 9, C_DIM, "plugins in game.txt (x = on/off):");
-        if (!nlines) text(4, 10, C_DIM, "none yet, pick install everything");
-        for (int i = 0; i < nlines && i < 8; i++) {
+        text(2, 11, C_DIM, "plugins in game.txt (x = on/off):");
+        if (!nlines) text(4, 12, C_DIM, "none yet, pick install everything");
+        for (int i = 0; i < nlines && i < 6; i++) {
             int idx = M_FIXED + i;
             uint32_t c = idx == sel ? C_SEL : C_TEXT;
-            text(2, 10 + i, c, "%s %-24s", idx == sel ? ">" : " ", line_name(i));
-            text(30, 10 + i, line_on(i) ? C_GOOD : C_BAD, "%s", line_on(i) ? "on" : "off");
+            text(2, 12 + i, c, "%s %-24s", idx == sel ? ">" : " ", line_name(i));
+            text(30, 12 + i, line_on(i) ? C_GOOD : C_BAD, "%s", line_on(i) ? "on" : "off");
         }
 
         text(2, 19, C_DIM, "chair: fuck->SEAT, longer->CHAIR | nativeres needs high memory OFF");
@@ -447,8 +659,10 @@ int main(void)
             if (sel == M_SCAN8) scan8 = !scan8;
             if (sel == M_SAVE) config_save();
             if (sel == M_LOG) show_log();
+            if (sel == M_BUBBLE) make_bubble();
+            if (sel == M_RESTORE) restore_adrenaline();
             if (sel == M_EXIT) break;
-            if (sel >= M_FIXED && sel - M_FIXED < nlines) {
+            if (sel >= M_FIXED && sel - M_FIXED < shown) {
                 line_toggle(sel - M_FIXED);
                 gametxt_save();
                 set_status(C_GOOD, "saved game.txt, restart lcs");
