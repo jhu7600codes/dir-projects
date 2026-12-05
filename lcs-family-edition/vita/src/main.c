@@ -118,8 +118,20 @@ static int exists(const char *p)
     return sceIoGetstat(p, &st) >= 0;
 }
 
+static SceOff file_size(const char *p)
+{
+    SceIoStat st;
+    if (sceIoGetstat(p, &st) < 0) return -1;
+    return st.st_size;
+}
+
 static int copy_file(const char *src, const char *dst)
 {
+    /* already there with the same size? then it's installed, don't touch it
+     * (adrenaline keeps loaded plugins locked while lcs runs in the background) */
+    SceOff ss = file_size(src);
+    if (ss >= 0 && ss == file_size(dst)) return 0;
+
     FILE *in = fopen(src, "rb");
     if (!in) return -1;
     FILE *out = fopen(dst, "wb");
@@ -294,7 +306,6 @@ static void install_all(void)
         snprintf(a, sizeof a, FILES "/%s", prx[i]);
         snprintf(b, sizeof b, SEPLUGINS "/%s", prx[i]);
         if (!exists(a)) { note_fail(prx[i]); note_fail("(not in vpk)"); continue; }
-        sceIoRemove(b); /* in case an old read-only copy is in the way */
         if (copy_file(a, b) < 0 || !exists(b)) note_fail(prx[i]);
     }
     if (copy_tree(FILES "/cheatdevice_remastered", PSPEMU "/PSP/PLUGINS/cheatdevice_remastered") <= 0 ||
@@ -319,7 +330,7 @@ static void install_all(void)
 
     if (failed[0]) {
         char msg[200];
-        snprintf(msg, sizeof msg, "failed: %s", failed);
+        snprintf(msg, sizeof msg, "failed: %s (close lcs/adrenaline first)", failed);
         set_status(C_BAD, msg);
     } else {
         set_status(C_GOOD, "all installed! bubble art is in ux0:ABM, make the bubble in ABM");
