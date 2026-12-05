@@ -634,7 +634,7 @@ int main(void)
         int total = M_FIXED + shown;
         fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
         fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.3");
+        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.4");
         text(COLS - 22, 0, C_DIM, "now with more chairs");
 
         const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "text mode",
