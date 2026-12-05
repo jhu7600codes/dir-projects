@@ -12,6 +12,8 @@
 #include <pspkernel.h>
 #include <pspiofilemgr.h>
 #include <psputils.h>
+#include <pspinit.h>
+#include <pspsysmem_kernel.h>
 
 PSP_MODULE_INFO("lcsfamily", PSP_MODULE_KERNEL, 1, 0);
 
@@ -24,7 +26,7 @@ PSP_MODULE_INFO("lcsfamily", PSP_MODULE_KERNEL, 1, 0);
 enum { MODE_OFF, MODE_BLEEP, MODE_CHAIR };
 
 static int mode = MODE_CHAIR;
-static int scan8 = 0;
+static int scan8 = 1; /* lcs text might be 8-bit, so scan both by default */
 static int delay_s = 4;
 
 static char words[MAX_WORDS][WORD_LEN];
@@ -43,7 +45,7 @@ static const char *builtin =
     "cock\ncocks\ncocksuck*\ndick\ndicks\npussy\ntwat*\nwank*\n"
     RENAMES;
 
-static const char *lcs_ids[] = { "ULUS-10041", "ULES-00151", "ULES-00182", 0 };
+static const char *lcs_ids[] = { "ULUS10041", "ULES00151", "ULES00182", 0 };
 
 /* ---------- tiny helpers, no libc in kernel mode ---------- */
 
@@ -230,23 +232,82 @@ static int scan_all(void)
 
 /* ---------- startup ---------- */
 
+/* true if s contains an lcs id, with or without the dash (ULUS-10041 / ULUS10041) */
+static int has_lcs_id(const char *s)
+{
+    if (!s) return 0;
+    for (; *s; s++) {
+        for (int k = 0; lcs_ids[k]; k++) {
+            const char *a = s, *b = lcs_ids[k];
+            int i = 0;
+            while (b[i] && a[0]) {
+                if (*a == '-' && i == 4) { a++; continue; }
+                if (*a != b[i]) break;
+                a++; i++;
+            }
+            if (!b[i]) return 1;
+        }
+    }
+    return 0;
+}
+
+static void log_str(const char *label, const char *val)
+{
+    char line[96];
+    int p = 0;
+    while (*label && p < 40) line[p++] = *label++;
+    line[p++] = ' ';
+    for (int i = 0; val && val[i] && p < 94 && i < 60; i++) line[p++] = printable(val[i]) ? val[i] : '.';
+    line[p] = 0;
+    log_line(line, -1);
+}
+
 static int is_lcs(void)
 {
+    /* 1. the game's eboot path (pkgj installs to PSP/GAME/ULUS10041/) */
+    char *fn = sceKernelInitFileName();
+    log_str("game file:", fn);
+    if (has_lcs_id(fn)) return 1;
+
+    /* 2. the system's game info */
+    SceGameInfo *gi = sceKernelGetGameInfo();
+    if (gi) {
+        log_str("game id:", gi->title_id);
+        if (has_lcs_id(gi->title_id) || has_lcs_id(gi->umd_data_string)) return 1;
+    }
+
+    /* 3. umd_data.bin, for iso / umd */
     char id[16];
-    for (int tries = 0; tries < 30; tries++) {
+    for (int tries = 0; tries < 10; tries++) {
         if (read_file("disc0:/UMD_DATA.BIN", id, 11) >= 10) {
-            for (int k = 0; lcs_ids[k]; k++)
-                if (starts(id, lcs_ids[k])) return 1;
-            return 0;
+            log_str("umd data:", id);
+            return has_lcs_id(id);
         }
         sceKernelDelayThread(1000000);
     }
     return 0;
 }
 
+/* debug: how often does "Toni" show up as 8-bit and as 16-bit text?
+ * tells us which way lcs stores its text */
+static void encoding_check(void)
+{
+    int c8 = 0, c16 = 0;
+    for (unsigned int p = MEM_START; p + 8 < MEM_END; p += 2) {
+        const unsigned char *b = (const unsigned char *)p;
+        if (b[0] == 'T' && b[1] == 'o' && b[2] == 'n' && b[3] == 'i') c8++;
+        if (b[1] == 'T' && b[2] == 'o' && b[3] == 'n' && b[4] == 'i') c8++;
+        if (b[0] == 'T' && b[1] == 0 && b[2] == 'o' && b[3] == 0 && b[4] == 'n' && b[5] == 0 && b[6] == 'i') c16++;
+        if ((p & 0xFFFF) == 0) sceKernelDelayThread(500);
+    }
+    log_line("toni as 8-bit text:", c8);
+    log_line("toni as 16-bit text:", c16);
+}
+
 static int main_thread(SceSize args, void *argp)
 {
-    if (!is_lcs()) return 0; /* plugin loads for every game, only work in lcs */
+    log_line("lcsfamily loaded", -1);
+    if (!is_lcs()) { log_line("not lcs, sleeping", -1); return 0; } /* loads for every game */
 
     load_config();
     log_line("lcsfamily started, mode", mode);
@@ -259,7 +320,7 @@ static int main_thread(SceSize args, void *argp)
         int h = scan_all();
         total += h;
         if (h) log_line("replaced words, total so far:", total);
-        if (++passes == 1) log_line("first scan done, hits:", h);
+        if (++passes == 1) { log_line("first scan done, hits:", h); encoding_check(); }
         sceKernelDelayThread(delay_s * 1000000);
     }
     return 0;

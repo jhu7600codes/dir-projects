@@ -22,7 +22,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define PLUGIN_LINE "ms0:/seplugins/lcsfamily.prx 1"
 
 static const char *modes[] = { "chair", "bleep", "off" };
-static int mode = 0, scan8 = 0;
+static int mode = 0, scan8 = 1;
 static char status[128] = "";
 static char appdir[256] = "";
 
@@ -53,6 +53,7 @@ static void load_config(void)
             if (!strncmp(line, want, strlen(want))) mode = i;
         }
         if (!strncmp(line, "scan8=1", 7)) scan8 = 1;
+        if (!strncmp(line, "scan8=0", 7)) scan8 = 0;
     }
     fclose(f);
 }
