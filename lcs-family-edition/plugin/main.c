@@ -212,20 +212,38 @@ static int NAME(T *mem, int count)                                            \
 }
 
 DEFINE_SCAN(scan_16, unsigned short)
-DEFINE_SCAN(scan_8, unsigned char)
+
+
+/* only touch real game text: the TDAT block of a loaded gxt (main text and
+ * mission text). scanning all of memory hit game data that just looked like
+ * letters (cutscene animations etc) and crashed the first cutscene. */
+static int scan_tdat(unsigned int p)
+{
+    unsigned int size = *(unsigned int *)(p + 4);
+    unsigned int start = p + 8, end = start + size;
+    if (size < 64 || size > 0x400000 || end > MEM_END || (size & 1)) return 0;
+    /* sanity: a real tdat is mostly utf-16 with a zero high byte */
+    const unsigned short *t = (const unsigned short *)start;
+    int ok = 0, n = size / 2 < 256 ? size / 2 : 256;
+    for (int i = 0; i < n; i++) if (t[i] < 128) ok++;
+    if (ok < n * 3 / 4) return 0;
+    return scan_16((unsigned short *)start, size / 2);
+}
+
+static int tdats_seen;
 
 static int scan_all(void)
 {
-    int hits = 0;
-    const int chunk = 0x40000; /* 256kb at a time, then let the game breathe */
-    for (unsigned int p = MEM_START; p < MEM_END; p += chunk) {
-        /* overlap a bit so words on a chunk edge don't get missed */
-        unsigned int end = p + chunk + 128;
-        if (end > MEM_END) end = MEM_END;
-        hits += scan_16((unsigned short *)p, (end - p) / 2);
-        if (scan8) hits += scan_8((unsigned char *)p, end - p);
-        sceKernelDelayThread(2000);
+    int hits = 0, found = 0;
+    for (unsigned int p = MEM_START; p + 8 < MEM_END; p += 4) {
+        const unsigned char *b = (const unsigned char *)p;
+        if (b[0] == 'T' && b[1] == 'D' && b[2] == 'A' && b[3] == 'T') {
+            found++;
+            hits += scan_tdat(p);
+        }
+        if ((p & 0x3FFFF) == 0) sceKernelDelayThread(2000); /* let the game breathe */
     }
+    if (found != tdats_seen) { tdats_seen = found; log_line("text blocks found:", found); }
     if (hits) sceKernelDcacheWritebackAll();
     return hits;
 }
