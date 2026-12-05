@@ -10,6 +10,7 @@
  *
  * ms0: on the psp side is ux0:pspemu/ on the vita side.
  */
+#include <psp2/appmgr.h>
 #include <psp2/ctrl.h>
 #include <psp2/display.h>
 #include <psp2/io/dirent.h>
@@ -729,7 +730,80 @@ static void show_log(void)
 
 #include "web.h"
 
-enum { M_INSTALL, M_BUBBLE, M_SHARE, M_MODE, M_SCAN8, M_SAVE, M_LOG, M_RESTORE, M_EXIT, M_FIXED };
+/* ------------------------------------------------------------------ pkgj iso */
+
+#define PKGJ_CFG     "ux0:pkgj/config.txt"
+#define PKGJ_PENDING "ux0:data/LFVitaH/pkgj_restore.txt"
+
+/* sets install_psp_as_pbp in pkgj's config. returns the old value
+ * (-1 = the line wasn't there), or -2 if the config can't be read */
+static int pkgj_set_pbp(int v)
+{
+    static char buf[16384], out[16384];
+    SceUID fd = sceIoOpen(PKGJ_CFG, SCE_O_RDONLY, 0);
+    int n = 0;
+    if (fd >= 0) { n = sceIoRead(fd, buf, sizeof buf - 1); sceIoClose(fd); }
+    if (n < 0) return -2;
+    buf[n] = 0;
+    int old = -1, o = 0;
+    for (char *line = buf; *line;) {
+        int l = strcspn(line, "\n");
+        if (!strncmp(line, "install_psp_as_pbp", 18)) {
+            old = atoi(line + 18);
+        } else if (l || line[l]) {
+            o += snprintf(out + o, sizeof out - o, "%.*s\n", l, line);
+        }
+        line += l;
+        if (*line) line++;
+    }
+    if (v >= 0) o += snprintf(out + o, sizeof out - o, "install_psp_as_pbp %d\n", v);
+    sceIoMkdir("ux0:pkgj", 0777);
+    fd = sceIoOpen(PKGJ_CFG, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    if (fd < 0) return -2;
+    sceIoWrite(fd, out, o);
+    sceIoClose(fd);
+    return old;
+}
+
+/* button: switch pkgj to iso, remember the old setting, open pkgj */
+static void get_iso(void)
+{
+    if (iso_find()) { set_status(C_GOOD, "the lcs iso is already there, use share game files"); return; }
+    if (!ask(C_TITLE, "get lcs as an iso",
+             "LFVitaH switches pkgj to iso mode and opens it.",
+             "download lcs again there (same game, comes out as an iso).",
+             "when it's done, open LFVitaH again: it switches pkgj back.",
+             "x = go     o = cancel"))
+        return;
+    int old = pkgj_set_pbp(0);
+    if (old == -2) { set_status(C_BAD, "couldn't edit ux0:pkgj/config.txt"); return; }
+    sceIoMkdir("ux0:data", 0777);
+    sceIoMkdir("ux0:data/LFVitaH", 0777);
+    FILE *f = fopen(PKGJ_PENDING, "w");
+    if (f) { fprintf(f, "%d\n", old); fclose(f); }
+    int r = sceAppMgrLaunchAppByUri(0x20000, "psgm:play?titleid=PKGJ00000");
+    if (r < 0) set_status(C_GOOD, "pkgj is in iso mode now, open pkgj and download lcs");
+    else sceKernelExitProcess(0);
+}
+
+/* on launch: if we switched pkgj and the iso is there now, switch it back */
+static void pkgj_restore_check(void)
+{
+    if (!exists(PKGJ_PENDING)) return;
+    if (!iso_find()) {
+        set_status(C_DIM, "waiting for the lcs iso from pkgj (it's in iso mode)");
+        return;
+    }
+    int old = 1;
+    FILE *f = fopen(PKGJ_PENDING, "r");
+    if (f) { if (fscanf(f, "%d", &old) != 1) old = 1; fclose(f); }
+    pkgj_set_pbp(old); /* -1: the line wasn't there before, so it's left out again */
+    sceIoRemove(PKGJ_PENDING);
+    set_status(C_GOOD, "got the iso! pkgj is back to normal. now use share game files");
+    passed("ISO PASSED!", "pkgj switched back to normal");
+}
+
+enum { M_INSTALL, M_BUBBLE, M_GETISO, M_SHARE, M_MODE, M_SCAN8, M_SAVE, M_LOG, M_RESTORE, M_EXIT, M_FIXED };
 
 int main(void)
 {
@@ -740,6 +814,7 @@ int main(void)
     gametxt_load();
 
     /* bubble fix on launch: stock adrenaline 7 can't boot bubbles, ABM's booter can */
+    pkgj_restore_check();
     booter_state = check_booter();
     if (booter_state == BOOTER_UNKNOWN) {
         char sz[96];
@@ -768,10 +843,10 @@ int main(void)
         int shown = nlines < 6 ? nlines : 6;
         int total = M_FIXED + shown;
         draw_bg();
-        draw_header("liberty family vita helper  v1.7");
+        draw_header("liberty family vita helper  v1.8");
         text(COLS - 21, 0, C_DIM, "now with more chairs");
 
-        const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "share game files (wifi)", "text mode",
+        const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "get lcs as iso (pkgj)", "share game files (wifi)", "text mode",
                                        "also scan 8-bit text", "save settings", "view plugin log",
                                        "restore stock adrenaline", "exit" };
         for (int i = 0; i < M_FIXED; i++) {
@@ -784,14 +859,14 @@ int main(void)
                                     booter_state == BOOTER_OK ? "booter ready" : "no booter");
         }
 
-        text(2, 11, C_TITLE, "plugins in game.txt (x = on/off):");
-        if (!nlines) text(4, 12, C_DIM, "none yet, pick install everything");
+        text(2, 12, C_TITLE, "plugins in game.txt (x = on/off):");
+        if (!nlines) text(4, 13, C_DIM, "none yet, pick install everything");
         for (int i = 0; i < nlines && i < 6; i++) {
             int idx = M_FIXED + i;
             uint32_t c = idx == sel ? C_SEL : C_TEXT;
-            if (idx == sel) sel_bar(12 + i);
-            text(2, 12 + i, c, "%s %-24s", idx == sel ? ">" : " ", line_name(i));
-            text(30, 12 + i, line_on(i) ? C_GOOD : C_BAD, "%s", line_on(i) ? "on" : "off");
+            if (idx == sel) sel_bar(13 + i);
+            text(2, 13 + i, c, "%s %-24s", idx == sel ? ">" : " ", line_name(i));
+            text(30, 13 + i, line_on(i) ? C_GOOD : C_BAD, "%s", line_on(i) ? "on" : "off");
         }
 
         text(2, 19, C_DIM, "chair: fuck->SEAT, longer->CHAIR | nativeres needs high memory OFF");
@@ -818,6 +893,7 @@ int main(void)
             if (sel == M_LOG) show_log();
             if (sel == M_BUBBLE) make_bubble();
             if (sel == M_SHARE) web_run();
+            if (sel == M_GETISO) get_iso();
             if (sel == M_RESTORE) restore_adrenaline();
             if (sel == M_EXIT) break;
             if (sel >= M_FIXED && sel - M_FIXED < shown) {
