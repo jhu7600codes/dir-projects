@@ -298,6 +298,7 @@ static void config_save(void)
 /* ------------------------------------------------------------------ install */
 
 static char failed[200];
+static void rm_tree(const char *path);
 
 static void note_fail(const char *what)
 {
@@ -341,8 +342,8 @@ static void install_all(void)
     /* bubble art for adrenaline bubbles manager: it reads ux0:ABM/<game id>/ */
     sceIoMkdir("ux0:ABM", 0777);
     /* never overwrite art that's already there (like your own custom art) */
-    if (!exists("ux0:ABM/ULUS10041/icon0.png") &&
-        copy_tree(FILES "/abm/ULUS10041", "ux0:ABM/ULUS10041") <= 0) note_fail("bubble art");
+    rm_tree("ux0:ABM/ULUS10041");
+    if (copy_tree(FILES "/abm/ULUS10041", "ux0:ABM/ULUS10041") <= 0) note_fail("bubble art");
 
     gametxt_load();
     gametxt_add("ms0:/seplugins/lcsfamily.prx 1", "lcsfamily.prx");
@@ -506,10 +507,15 @@ static void unload_paf(void)
 static void bubble_art(const char *name, const char *dst)
 {
     char a[160], b[160];
-    snprintf(a, sizeof a, "ux0:ABM/ULUS10041/%s", name);
-    if (!exists(a)) snprintf(a, sizeof a, FILES "/abm/ULUS10041/%s", name);
+    /* your art is bundled in the vpk, always use that one */
+    snprintf(a, sizeof a, FILES "/abm/ULUS10041/%s", name);
+    if (!exists(a)) snprintf(a, sizeof a, "ux0:ABM/ULUS10041/%s", name);
     snprintf(b, sizeof b, PKG_DIR "/%s", dst);
-    copy_file(a, b);
+    if (copy_file(a, b) < 0 || !exists(b)) {
+        char what[64];
+        snprintf(what, sizeof what, "%s %08X", name, (unsigned)last_err);
+        note_fail(what);
+    }
 }
 
 static void make_bubble(void)
@@ -529,6 +535,10 @@ static void make_bubble(void)
     rm_tree(PKG_DIR);
     sceIoMkdir("ux0:data/LFVitaH", 0777);
     if (copy_tree(FILES "/bubble", PKG_DIR) <= 0) { set_status(C_BAD, "couldn't copy bubble template"); return; }
+    failed[0] = 0;
+    sceIoMkdir(PKG_DIR "/data", 0777);
+    sceIoMkdir(PKG_DIR "/sce_sys/livearea", 0777);
+    sceIoMkdir(PKG_DIR "/sce_sys/livearea/contents", 0777);
     bubble_art("icon0.png", "sce_sys/icon0.png");
     bubble_art("pic0.png", "sce_sys/pic0.png");
     bubble_art("bg0.png", "sce_sys/livearea/contents/bg0.png");
@@ -555,7 +565,11 @@ static void make_bubble(void)
         set_status(C_BAD, msg);
     } else {
         rm_tree(PKG_DIR);
-        set_status(C_GOOD, "lcs bubble made! go back to the livearea and tap it");
+        if (failed[0]) {
+            char msg[240];
+            snprintf(msg, sizeof msg, "bubble made, but art failed: %s", failed);
+            set_status(C_BAD, msg);
+        } else set_status(C_GOOD, "lcs bubble made with your art! go tap it");
     }
 }
 
@@ -634,7 +648,7 @@ int main(void)
         int total = M_FIXED + shown;
         fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
         fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.4");
+        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.5");
         text(COLS - 22, 0, C_DIM, "now with more chairs");
 
         const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "text mode",
