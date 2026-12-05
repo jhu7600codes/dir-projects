@@ -304,7 +304,9 @@ static void install_all(void)
 
     /* bubble art for adrenaline bubbles manager: it reads ux0:ABM/<game id>/ */
     sceIoMkdir("ux0:ABM", 0777);
-    if (copy_tree(FILES "/abm/ULUS10041", "ux0:ABM/ULUS10041") <= 0) note_fail("bubble art");
+    /* never overwrite art that's already there (like your own custom art) */
+    if (!exists("ux0:ABM/ULUS10041/icon0.png") &&
+        copy_tree(FILES "/abm/ULUS10041", "ux0:ABM/ULUS10041") <= 0) note_fail("bubble art");
 
     gametxt_load();
     gametxt_add("ms0:/seplugins/lcsfamily.prx 1", "lcsfamily.prx");
