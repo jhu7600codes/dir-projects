@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 TITLE_ID = "PSPEMULCS"
-TITLE = "LCS Family Edition"
+TITLE = "GTA: Liberty City Stories"
 GAME = "ux0:pspemu/psp/game/ulus10041/eboot.pbp"
 
 abm = Path(sys.argv[1]) / "AdrenalineBubbleManager"
