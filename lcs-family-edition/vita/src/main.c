@@ -141,6 +141,10 @@ static int copy_file(const char *src, const char *dst)
     SceUID in = sceIoOpen(src, SCE_O_RDONLY, 0);
     if (in < 0) { last_err = in; return -1; }
     SceUID out = sceIoOpen(dst, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    if (out < 0) { /* old copy in the way (made by the psp side?): delete it and retry */
+        sceIoRemove(dst);
+        out = sceIoOpen(dst, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    }
     if (out < 0) { last_err = out; sceIoClose(in); return -1; }
     static char buf[64 * 1024];
     int n, res = 0;
@@ -154,10 +158,12 @@ static int copy_file(const char *src, const char *dst)
     return res;
 }
 
+static char last_fail[64];
+
 static int copy_tree(const char *src, const char *dst)
 {
     SceUID d = sceIoDopen(src);
-    if (d < 0) return -1;
+    if (d < 0) { last_err = d; snprintf(last_fail, sizeof last_fail, "open %s", src + 10); return -1; }
     sceIoMkdir(dst, 0777);
     SceIoDirent e;
     int n = 0;
@@ -168,6 +174,7 @@ static int copy_tree(const char *src, const char *dst)
         snprintf(b, sizeof b, "%s/%s", dst, e.d_name);
         if (SCE_S_ISDIR(e.d_stat.st_mode)) n += copy_tree(a, b) > 0 ? 1 : 0;
         else if (copy_file(a, b) == 0) n++;
+        else snprintf(last_fail, sizeof last_fail, "%.40s", e.d_name);
     }
     sceIoDclose(d);
     return n;
@@ -326,7 +333,7 @@ static void install_all(void)
         !exists(PSPEMU "/PSP/PLUGINS/cheatdevice_remastered/cdr_compat_loader.prx"))
     {
         char what[64];
-        snprintf(what, sizeof what, "cheat device %08X", (unsigned)last_err);
+        snprintf(what, sizeof what, "cheat device %08X %s", (unsigned)last_err, last_fail);
         note_fail(what);
     }
     if (!exists(LFH_DIR "/words.txt")) copy_file(FILES "/words.txt", LFH_DIR "/words.txt");
@@ -507,10 +514,13 @@ static void bubble_art(const char *name, const char *dst)
 
 static void make_bubble(void)
 {
+    if (booter_state == BOOTER_NO_ADRENALINE) { set_status(C_BAD, "adrenaline not found in ux0:app/PSPEMUCFW"); return; }
     if (booter_state != BOOTER_OK) {
-        set_status(C_BAD, booter_state == BOOTER_MISSING ?
-                   "install bubble support first (restart LFVitaH)" :
-                   "unknown adrenaline version, bubble making is off");
+        if (ask(C_BAD, "bubble support isn't installed yet.",
+                "it goes into adrenaline (your files get backed up first).",
+                "after it you have to REBOOT, then press this button again.", NULL,
+                "x = install bubble support     o = cancel"))
+            install_booter();
         return;
     }
     if (!exists(LCS_EBOOT)) { set_status(C_BAD, "lcs not found in PSP/GAME/ULUS10041"); return; }
@@ -596,7 +606,18 @@ int main(void)
 
     /* bubble fix on launch: stock adrenaline 7 can't boot bubbles, ABM's booter can */
     booter_state = check_booter();
-    if (booter_state == BOOTER_MISSING &&
+    if (booter_state == BOOTER_UNKNOWN) {
+        char sz[96];
+        snprintf(sz, sizeof sz, "kernel %d bytes, user %d bytes (stock v7 is %d / %d)",
+                 (int)file_size(ADR_MODS "/adrenaline_kernel.skprx"),
+                 (int)file_size(ADR_MODS "/adrenaline_user.suprx"),
+                 STOCK_V7_ADRENALINE_KERNEL, STOCK_V7_ADRENALINE_USER);
+        if (ask(C_BAD, "your adrenaline files aren't the ones i expected.", sz,
+                "bubble support can still go in, your files get backed up first.",
+                "if adrenaline breaks after: 'restore stock adrenaline' + REBOOT.",
+                "x = install anyway (then reboot)     o = skip"))
+            install_booter();
+    } else if (booter_state == BOOTER_MISSING &&
         ask(C_TITLE, "adrenaline 7 can't start game bubbles on its own.",
             "LFVitaH can install the bubble booter from ABM into adrenaline",
             "(your stock modules get backed up, 'restore stock adrenaline' undoes it).",
@@ -613,7 +634,7 @@ int main(void)
         int total = M_FIXED + shown;
         fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
         fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.2");
+        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.3");
         text(COLS - 22, 0, C_DIM, "now with more chairs");
 
         const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "text mode",
