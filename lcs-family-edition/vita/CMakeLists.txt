@@ -13,7 +13,7 @@ include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
 
 set(VITA_APP_NAME "LFVitaH")
 set(VITA_TITLEID  "LFVH00001")
-set(VITA_VERSION  "01.50")
+set(VITA_VERSION  "01.60")
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wall")
 

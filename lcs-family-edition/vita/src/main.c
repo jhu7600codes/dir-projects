@@ -39,14 +39,17 @@
 #define FILES     "app0:files"
 
 /* colors are ABGR */
-#define C_BG     0xFF1A1410
+/* liberty city at night: sunset sky, skyline, gold + pink hud */
+#define C_BG     0xFF180A10
 #define C_TEXT   0xFFFFFFFF
-#define C_DIM    0xFF9A9A9A
-#define C_TITLE  0xFFFFCC00
-#define C_SEL    0xFF00FFFF
-#define C_GOOD   0xFF66FF66
-#define C_BAD    0xFF6666FF
-#define C_BAR    0xFF3A2C22
+#define C_DIM    0xFFC8B8B0
+#define C_TITLE  0xFF30C8FF
+#define C_SEL    0xFFFFFFFF
+#define C_GOOD   0xFF50E870
+#define C_BAD    0xFF4848FF
+#define C_BAR    0xFF000000
+#define C_PINK   0xFF9028E8
+#define C_EDGE   0xFF000000
 
 /* ------------------------------------------------------------------ screen */
 
@@ -85,6 +88,95 @@ static void fill(int x, int y, int w, int h, uint32_t c)
             fb[cur][j * SCREEN_W + i] = c;
 }
 
+static void glyph(int x0, int y0, int c, int scale, uint32_t color)
+{
+    if (c < 32 || c > 126) c = '?';
+    const uint16_t *g = font_data[c - 32];
+    for (int y = 0; y < FONT_H; y++)
+        for (int x = 0; x < FONT_W; x++)
+            if (g[y] & (1 << (FONT_W - 1 - x))) {
+                int px = x0 + x * scale, py = y0 + y * scale;
+                for (int j = 0; j < scale; j++)
+                    for (int i = 0; i < scale; i++)
+                        if (px + i >= 0 && px + i < SCREEN_W && py + j >= 0 && py + j < SCREEN_H)
+                            fb[cur][(py + j) * SCREEN_W + px + i] = color;
+            }
+}
+
+/* chunky hud text: black outline all around, then the color on top */
+static void text_px(int x0, int y0, int scale, uint32_t color, const char *str)
+{
+    int o = scale + 1;
+    for (int k = 0; str[k]; k++) {
+        int x = x0 + k * FONT_W * scale;
+        for (int dy = -o; dy <= o; dy += o)
+            for (int dx = -o; dx <= o; dx += o)
+                if (dx || dy) glyph(x + dx, y0 + dy, (unsigned char)str[k], scale, C_EDGE);
+    }
+    for (int k = 0; str[k]; k++)
+        glyph(x0 + k * FONT_W * scale, y0, (unsigned char)str[k], scale, color);
+}
+
+static uint32_t *bg;
+
+static uint32_t mix(int r0, int g0, int b0, int r1, int g1, int b1, int t, int n)
+{
+    int r = r0 + (r1 - r0) * t / n, g = g0 + (g1 - g0) * t / n, b = b0 + (b1 - b0) * t / n;
+    return 0xFF000000 | (b << 16) | (g << 8) | r;
+}
+
+/* sunset over the city, drawn once */
+static void make_bg(void)
+{
+    static uint32_t buf[SCREEN_W * SCREEN_H];
+    bg = buf;
+    const int hz = 470;
+    for (int y = 0; y < SCREEN_H; y++) {
+        uint32_t c = y < hz ? mix(14, 8, 34, 130, 40, 78, y, hz) : mix(130, 40, 78, 200, 90, 60, y - hz, SCREEN_H - hz);
+        for (int x = 0; x < SCREEN_W; x++) buf[y * SCREEN_W + x] = c;
+    }
+    /* skyline: buildings with lit windows, same every time */
+    unsigned seed = 1997;
+    for (int x = 0; x < SCREEN_W;) {
+        seed = seed * 1103515245 + 12345;
+        int w = 30 + (seed >> 16) % 50;
+        int h = 50 + (seed >> 8) % 110;
+        if ((seed >> 20) % 7 == 0) h += 60; /* a tall one now and then */
+        int top = SCREEN_H - h;
+        for (int y = top; y < SCREEN_H; y++)
+            for (int i = x; i < x + w && i < SCREEN_W; i++) buf[y * SCREEN_W + i] = 0xFF140A0A;
+        for (int wy = top + 8; wy < SCREEN_H - 6; wy += 12)
+            for (int wx = x + 5; wx < x + w - 6; wx += 10) {
+                seed = seed * 1103515245 + 12345;
+                if ((seed >> 16) % 3) continue;
+                for (int j = 0; j < 5; j++)
+                    for (int i = 0; i < 4 && wx + i < SCREEN_W; i++)
+                        buf[(wy + j) * SCREEN_W + wx + i] = 0xFF40B8E8;
+            }
+        x += w + 2;
+    }
+}
+
+static void draw_bg(void)
+{
+    memcpy(fb[cur], bg, SCREEN_W * SCREEN_H * 4);
+}
+
+static void draw_header(const char *sub)
+{
+    fill(0, 0, SCREEN_W, 46, C_BAR);
+    fill(0, 46, SCREEN_W, 3, C_PINK);
+    text_px(12, 0, 2, C_TITLE, "LFVitaH");
+    text_px(12 + 8 * FONT_W * 2, 22, 1, C_DIM, sub);
+}
+
+/* highlight bar behind a menu row, like a pause menu */
+static void sel_bar(int row)
+{
+    fill(FONT_W, row * FONT_H, 27 * FONT_W, FONT_H, C_PINK);
+    fill(FONT_W, row * FONT_H, 4, FONT_H, C_TITLE);
+}
+
 /* text at a column/row grid position */
 static void text(int col, int row, uint32_t color, const char *fmt, ...)
 {
@@ -93,15 +185,18 @@ static void text(int col, int row, uint32_t color, const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
+    if ((int)strlen(buf) > COLS - col) buf[COLS - col > 0 ? COLS - col : 0] = 0;
+    /* thin 1px outline so it reads on top of the sky */
     int x0 = col * FONT_W, y0 = row * FONT_H;
-    for (int k = 0; buf[k] && col + k < COLS; k++) {
+    for (int k = 0; buf[k]; k++) {
         int c = (unsigned char)buf[k];
-        if (c < 32 || c > 126) c = '?';
-        const uint16_t *g = font_data[c - 32];
-        for (int y = 0; y < FONT_H; y++)
-            for (int x = 0; x < FONT_W; x++)
-                if (g[y] & (1 << (FONT_W - 1 - x)))
-                    fb[cur][(y0 + y) * SCREEN_W + x0 + k * FONT_W + x] = color;
+        if (c == ' ') continue;
+        glyph(x0 + k * FONT_W + 1, y0 + 1, c, 1, C_EDGE);
+        glyph(x0 + k * FONT_W - 1, y0, c, 1, C_EDGE);
+        glyph(x0 + k * FONT_W + 1, y0, c, 1, C_EDGE);
+        glyph(x0 + k * FONT_W, y0 + 1, c, 1, C_EDGE);
+        glyph(x0 + k * FONT_W, y0 - 1, c, 1, C_EDGE);
+        glyph(x0 + k * FONT_W, y0, c, 1, color);
     }
 }
 
@@ -299,6 +394,7 @@ static void config_save(void)
 
 static char failed[200];
 static void rm_tree(const char *path);
+static void passed(const char *big, const char *small);
 
 static void note_fail(const char *what)
 {
@@ -359,7 +455,8 @@ static void install_all(void)
         snprintf(msg, sizeof msg, "failed: %s", failed);
         set_status(C_BAD, msg);
     } else {
-        set_status(C_GOOD, "all installed! bubble art is in ux0:ABM, make the bubble in ABM");
+        set_status(C_GOOD, "all installed! now press make lcs bubble");
+        passed("INSTALL PASSED!", "+100 chairs");
     }
 }
 
@@ -408,9 +505,8 @@ static int ask(uint32_t color, const char *l1, const char *l2, const char *l3, c
     SceCtrlData pad, old;
     sceCtrlPeekBufferPositive(0, &old, 1);
     for (;;) {
-        fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
-        fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH");
+        draw_bg();
+        draw_header("liberty family vita helper");
         text(3, 4, color, "%s", l1);
         if (l2) text(3, 6, C_TEXT, "%s", l2);
         if (l3) text(3, 7, C_TEXT, "%s", l3);
@@ -428,10 +524,29 @@ static int ask(uint32_t color, const char *l1, const char *l2, const char *l3, c
 static void busy(const char *msg)
 {
     for (int i = 0; i < 2; i++) { /* both framebuffers */
-        fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
+        draw_bg();
+        draw_header("working...");
         text(3, 10, C_TITLE, "%s", msg);
         text(3, 12, C_DIM, "don't turn off the vita");
         screen_flip();
+    }
+}
+
+/* big gold banner when something worked, gone after ~2s or a button */
+static void passed(const char *big, const char *small)
+{
+    SceCtrlData pad;
+    for (int f = 0; f < 120; f++) {
+        draw_bg();
+        int sc = 3, w = strlen(big) * FONT_W * sc;
+        fill(0, 170, SCREEN_W, 130, 0xFF000000);
+        fill(0, 170, SCREEN_W, 3, C_PINK);
+        fill(0, 297, SCREEN_W, 3, C_PINK);
+        text_px((SCREEN_W - w) / 2, 180, sc, C_TITLE, big);
+        text_px((SCREEN_W - (int)strlen(small) * FONT_W) / 2, 260, 1, C_TEXT, small);
+        screen_flip();
+        sceCtrlPeekBufferPositive(0, &pad, 1);
+        if (f > 20 && pad.buttons) break;
     }
 }
 
@@ -569,7 +684,10 @@ static void make_bubble(void)
             char msg[240];
             snprintf(msg, sizeof msg, "bubble made, but art failed: %s", failed);
             set_status(C_BAD, msg);
-        } else set_status(C_GOOD, "lcs bubble made with your art! go tap it");
+        } else {
+            set_status(C_GOOD, "lcs bubble made with your art! go tap it");
+            passed("BUBBLE PASSED!", "go tap it on the livearea");
+        }
     }
 }
 
@@ -592,11 +710,11 @@ static void show_log(void)
     SceCtrlData pad, old;
     memset(&old, 0, sizeof old);
     for (;;) {
-        fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
-        text(1, 0, C_TITLE, "lcsfamily log (last %d lines)", n > 19 ? 19 : n);
-        int start = n > 19 ? n - 19 : 0;
-        if (!n) text(2, 2, C_DIM, "no log yet. play lcs with the plugin on first");
-        for (int i = start; i < n; i++) text(2, 1 + i - start, C_TEXT, "%s", l[i]);
+        draw_bg();
+        draw_header("lcsfamily log");
+        int start = n > 18 ? n - 18 : 0;
+        if (!n) text(2, 3, C_DIM, "no log yet. play lcs with the plugin on first");
+        for (int i = start; i < n; i++) text(2, 2 + i - start, C_TEXT, "%s", l[i]);
         text(1, 21, C_DIM, "o = back   square = clear log");
         screen_flip();
         sceCtrlPeekBufferPositive(0, &pad, 1);
@@ -615,6 +733,7 @@ int main(void)
 {
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_DIGITAL);
     screen_init();
+    make_bg();
     config_load();
     gametxt_load();
 
@@ -646,16 +765,16 @@ int main(void)
     for (;;) {
         int shown = nlines < 6 ? nlines : 6;
         int total = M_FIXED + shown;
-        fill(0, 0, SCREEN_W, SCREEN_H, C_BG);
-        fill(0, 0, SCREEN_W, FONT_H + 4, C_BAR);
-        text(1, 0, C_TITLE, "LFVitaH  -  liberty family vita helper  v1.5");
-        text(COLS - 22, 0, C_DIM, "now with more chairs");
+        draw_bg();
+        draw_header("liberty family vita helper  v1.6");
+        text(COLS - 21, 0, C_DIM, "now with more chairs");
 
         const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "text mode",
                                        "also scan 8-bit text", "save settings", "view plugin log",
                                        "restore stock adrenaline", "exit" };
         for (int i = 0; i < M_FIXED; i++) {
             uint32_t c = i == sel ? C_SEL : C_TEXT;
+            if (i == sel) sel_bar(2 + i);
             text(2, 2 + i, c, "%s %s", i == sel ? ">" : " ", items[i]);
             if (i == M_MODE) text(30, 2 + i, c, "< %s >", modes[mode]);
             if (i == M_SCAN8) text(30, 2 + i, c, "< %s >", scan8 ? "on" : "off");
@@ -663,11 +782,12 @@ int main(void)
                                     booter_state == BOOTER_OK ? "booter ready" : "no booter");
         }
 
-        text(2, 11, C_DIM, "plugins in game.txt (x = on/off):");
+        text(2, 11, C_TITLE, "plugins in game.txt (x = on/off):");
         if (!nlines) text(4, 12, C_DIM, "none yet, pick install everything");
         for (int i = 0; i < nlines && i < 6; i++) {
             int idx = M_FIXED + i;
             uint32_t c = idx == sel ? C_SEL : C_TEXT;
+            if (idx == sel) sel_bar(12 + i);
             text(2, 12 + i, c, "%s %-24s", idx == sel ? ">" : " ", line_name(i));
             text(30, 12 + i, line_on(i) ? C_GOOD : C_BAD, "%s", line_on(i) ? "on" : "off");
         }
