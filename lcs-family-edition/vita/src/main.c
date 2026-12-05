@@ -727,7 +727,9 @@ static void show_log(void)
 
 /* ------------------------------------------------------------------ main */
 
-enum { M_INSTALL, M_BUBBLE, M_MODE, M_SCAN8, M_SAVE, M_LOG, M_RESTORE, M_EXIT, M_FIXED };
+#include "web.h"
+
+enum { M_INSTALL, M_BUBBLE, M_SHARE, M_MODE, M_SCAN8, M_SAVE, M_LOG, M_RESTORE, M_EXIT, M_FIXED };
 
 int main(void)
 {
@@ -766,10 +768,10 @@ int main(void)
         int shown = nlines < 6 ? nlines : 6;
         int total = M_FIXED + shown;
         draw_bg();
-        draw_header("liberty family vita helper  v1.6");
+        draw_header("liberty family vita helper  v1.7");
         text(COLS - 21, 0, C_DIM, "now with more chairs");
 
-        const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "text mode",
+        const char *items[M_FIXED] = { "install everything", "make lcs bubble (your art)", "share game files (wifi)", "text mode",
                                        "also scan 8-bit text", "save settings", "view plugin log",
                                        "restore stock adrenaline", "exit" };
         for (int i = 0; i < M_FIXED; i++) {
@@ -815,6 +817,7 @@ int main(void)
             if (sel == M_SAVE) config_save();
             if (sel == M_LOG) show_log();
             if (sel == M_BUBBLE) make_bubble();
+            if (sel == M_SHARE) web_run();
             if (sel == M_RESTORE) restore_adrenaline();
             if (sel == M_EXIT) break;
             if (sel >= M_FIXED && sel - M_FIXED < shown) {
