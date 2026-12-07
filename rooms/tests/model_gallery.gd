@@ -78,6 +78,11 @@ func _ready() -> void:
 			a.position = Vector3(0, 0, -0.6)
 			s.add_child(a),
 		"arcade": func(s): s.add_arcade(Vector3(0, 0, -0.6), 0.0),
+		"car": func(s):
+			var c := Car.new()
+			c.rotation.y = -0.6
+			s.add_child(c)
+			c.set_physics_process(false),  # (no floor to stand on here)
 	}
 	var screens := ["desktop", "sheet", "email", "error", "saver", "nosignal", "off"]
 	for key in items:
@@ -89,6 +94,8 @@ func _ready() -> void:
 		await _frames(4)
 		var look := Vector3(500, 0.9, 500)
 		cam.global_position = look + Vector3(1.8, 1.1, 2.6)
+		if key == "car":
+			cam.global_position = look + Vector3(2.4, 1.3, 3.4)
 		if key.begins_with("desk"):
 			cam.global_position = look + Vector3(0.9, 0.9, 1.6)
 			look.y = 1.1

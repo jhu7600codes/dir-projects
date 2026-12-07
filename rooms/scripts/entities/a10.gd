@@ -28,9 +28,10 @@ var _leaving := false
 
 func begin() -> void:
 	id = "a10"
-	sprite = make_sprite("a10_face", 2.0)
-	set_sprite_texture(sprite, Faces.a10_tex())
-	sprite.pixel_size = 2.0 / maxf(1.0, sprite.texture.get_height())
+	sprite = make_sprite("a10_face", 2.2)
+	if not Assets.has_real("textures", "a10_face"):
+		set_sprite_texture(sprite, Faces.a10_tex())
+		sprite.pixel_size = 2.0 / maxf(1.0, sprite.texture.get_height())
 	sprite.modulate.a = 0.0
 	if player and player.hidden:
 		_start()

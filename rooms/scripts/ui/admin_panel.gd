@@ -50,6 +50,7 @@ func _ready() -> void:
 	v.add_child(UIKit.button("full heal", func(): Game.player.heal(100.0), 16))
 	v.add_child(UIKit.button("give items", _give, 16))
 	v.add_child(UIKit.button("+100 gold", func(): Save.data.gold = int(Save.data.gold) + 100, 16))
+	v.add_child(UIKit.button("spawn the car", _car, 16))
 	visible = false
 
 
@@ -88,6 +89,18 @@ func _open_next() -> void:
 	if r and r.exit_door and not r.exit_door.is_open:
 		r.exit_door.open()
 		Game.player.teleport(r.global_exit() * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0.1, 1.0)))
+
+
+## the car, right in front of you (it's 0.00000000000001% per room otherwise)
+func _car() -> void:
+	var p: Player = Game.player
+	if p == null or p.car or Game.generator == null:
+		return
+	var c := Car.new()
+	Game.generator.get_parent().add_child(c)
+	c.global_position = p.global_position + (-p.global_basis.z) * 3.0 + Vector3(0, 0.1, 0)
+	c.rotation.y = p.rotation.y
+	toggle()
 
 
 func _give() -> void:

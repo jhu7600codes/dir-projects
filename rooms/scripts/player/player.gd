@@ -27,6 +27,7 @@ var hidden := false
 var crouching := false
 var sprinting := false
 var current_locker: Locker = null
+var car: Car = null  # driving it (it moves you, you only look around)
 ## the hotbar: the item in your hand is used with left click
 const ITEMS := ["flashlight", "shakelight", "bandage", "vitamins", "stardevice", "starjug", "starhelp"]
 var selected := "flashlight"
@@ -169,6 +170,9 @@ func _look(rel: Vector2) -> void:
 	if hidden:
 		# a little peeking inside the locker, no turning around
 		head.rotation.y = clampf(head.rotation.y - rel.x * s, -0.5, 0.5)
+	elif car:
+		# in the car you turn your head, the car turns you
+		head.rotation.y = clampf(head.rotation.y - rel.x * s, -1.8, 1.8)
 	else:
 		rotate_y(-rel.x * s)
 		_turn_roll = clampf(_turn_roll - rel.x * s * 0.08, -0.03, 0.03)
@@ -220,7 +224,7 @@ func _update_camera(delta: float) -> void:
 # ---- movement ----------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
-	if dead or _busy or hidden:
+	if dead or _busy or hidden or car:
 		return
 	if noclip_on():
 		_noclip(delta)
@@ -358,7 +362,10 @@ func _update_target(delta: float) -> void:
 func _on_interact() -> void:
 	if _busy:
 		return
-	if hidden:
+	if car:
+		car.exit()
+		head.rotation.y = 0.0
+	elif hidden:
 		exit_locker()
 	elif _target and _target.hold_time <= 0.0:
 		_target.interact(self)
@@ -379,7 +386,7 @@ func enter_locker(lk: Locker) -> void:
 				return
 	if Game.seeker:
 		return  # the entity doesn't hide
-	if hidden or _busy or dead or lk.occupied or lk.broken:
+	if hidden or _busy or dead or car or lk.occupied or lk.broken:
 		return
 	if lk.mimic:
 		lk.trigger_mimic()
@@ -403,6 +410,8 @@ func enter_locker(lk: Locker) -> void:
 	tw.tween_property(head, "position:y", HEAD_TABLE if lk.style == "table" else HEAD_STAND, dur)
 	tw.chain().tween_callback(func():
 		_busy = false
+		if not is_instance_valid(lk) or current_locker != lk:
+			return  # teleported out (or the room went) while climbing in
 		lk.set_inside(true)
 		if hud:
 			hud.set_locker_view(lk.style != "table"))
@@ -422,9 +431,12 @@ func exit_locker() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "global_transform", t, dur)
 	tw.parallel().tween_property(head, "position:y", HEAD_STAND, dur)
+	var lk := current_locker
 	tw.tween_callback(func():
-		current_locker.occupied = false
-		Net.send_event(current_locker, "occupied", false)
+		# (the locker can be gone by now: a teleport or its room freed. used to softlock you)
+		if is_instance_valid(lk):
+			lk.occupied = false
+			Net.send_event(lk, "occupied", false)
 		current_locker = null
 		hidden = false
 		_busy = false
@@ -437,6 +449,8 @@ func exit_locker() -> void:
 
 
 func teleport(t: Transform3D) -> void:
+	if car:
+		car.exit()
 	if hidden and current_locker:
 		current_locker.occupied = false
 		current_locker.set_inside(false)
