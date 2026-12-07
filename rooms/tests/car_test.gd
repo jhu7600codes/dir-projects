@@ -16,9 +16,25 @@ func _ready() -> void:
 	gen.pool = [{"script": gen.HALLWAY, "weight": 1, "min": 1}]
 	gen.jump_to(10)
 	await _frames(10)
-	var r: RoomBase = gen.room(10)
-	var c := r.park_car()
-	c.position = Vector3(r.exit_local.origin.x, 0.1, 1.6)
+	await _drive(false)
+	for c in gen.get_parent().get_children():
+		if c is Car:
+			c.queue_free()  # (it'd be parked right where the bike starts)
+	# the bike: rides the same, then falls apart when its rooms run out (3 here, 500 in game)
+	gen.jump_to(30)
+	await _frames(10)
+	await _drive(true)
+	print("car test %s (%d failures)" % ["passed" if failures == 0 else "FAILED", failures])
+	get_tree().quit()
+
+
+func _drive(bike: bool) -> void:
+	var gen: RoomGenerator = Game.generator
+	var r: RoomBase = gen.room(Game.door)
+	var c := r.park_car(bike)
+	if bike:
+		c.rooms_left = 3
+	c.position = Vector3(0, 0.1, 1.6)  # middle of the hallway, clear of the bins by the walls
 	c.rotation.y = 0.0
 	c.rotation.y = PI  # facing the exit (+z)
 	await _frames(10)
@@ -48,19 +64,36 @@ func _ready() -> void:
 			var to: Vector3 = aim - c.global_position
 			var want := atan2(-to.x, -to.z)
 			c.rotation.y = lerp_angle(c.rotation.y, want, 0.15)
+		if i > 60 and absf(c.speed) < 2.0:
+			for k in c.get_slide_collision_count():
+				var col := c.get_slide_collision(k)
+				if absf(col.get_normal().y) > 0.5:
+					continue
+				var o = col.get_collider()
+				var what := ""
+				if o is StaticBody3D:
+					for cs in o.get_children():
+						if cs is CollisionShape3D and cs.shape is BoxShape3D:
+							var bb: AABB = (o.global_transform * cs.transform) * AABB(-cs.shape.size / 2, cs.shape.size)
+							if bb.grow(0.05).has_point(col.get_position()):
+								what += " box %s at %s" % [cs.shape.size, bb.get_center()]
+				print("  stuck on ", o.get_parent().name if o else "?", "/", o.name if o else "?", what, " at ", col.get_position(), " n ", col.get_normal())
 		if i % 60 == 0:
 			print("  t%d pos %s speed %.1f door %d" % [i, c.global_position, c.speed, Game.door])
-		if Game.door >= start + 3:
+		if Game.door >= start + 3 or c.broken:
 			break
 	Game.touch_move = Vector2.ZERO
-	print("drove from A-%03d to A-%03d, speed %.1f" % [start, Game.door, c.speed])
+	print("%s: from A-%03d to A-%03d, speed %.1f" % ["bike" if bike else "car", start, Game.door, c.speed])
 	_check(Game.door >= start + 2, "drove through doors")
 	await _frames(30)
+	if bike:
+		_check(c.broken and p.car == null, "the bike broke after its last room")
+		await _frames(10)
+		_check(not p._shape.disabled, "standing again after the bike broke")
+		return
 	p._on_interact()
 	await _frames(10)
 	_check(p.car == null and not p._shape.disabled, "got out")
-	print("car test %s (%d failures)" % ["passed" if failures == 0 else "FAILED", failures])
-	get_tree().quit()
 
 
 func _check(ok: bool, what: String) -> void:

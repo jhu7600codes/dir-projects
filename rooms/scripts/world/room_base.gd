@@ -76,16 +76,21 @@ func setup(num: int, seed_value: int) -> void:
 		_unclip_from_walls()  # and the plants / coolers it added
 	if Game.office_powered():
 		_populate()
-	# the car. 0.00000000000001% per room
-	if theme == "office" and not is_special and path_local.size() >= 2 and rng.randf() < Car.CHANCE:
-		park_car()
+	# the car (0.00000000000001% per room) or the bike (about one in 300)
+	if theme == "office" and not is_special and path_local.size() >= 2:
+		var roll := rng.randf()
+		if roll < Car.CHANCE:
+			park_car()
+		elif roll < Car.BIKE_CHANCE:
+			park_car(true)
 
 
-## the car, parked on the path through the room, facing the way out
-func park_car() -> Car:
+## the car (or the bike), parked on the path through the room, facing the way out
+func park_car(bike := false) -> Car:
 	var a: Vector3 = path_local[path_local.size() / 2]
 	var b: Vector3 = path_local[mini(path_local.size() / 2 + 1, path_local.size() - 1)]
 	var c := Car.new()
+	c.bike = bike
 	c.position = Vector3(a.x, 0.05, a.z)
 	var d := b - a
 	if Vector2(d.x, d.z).length() > 0.1:
