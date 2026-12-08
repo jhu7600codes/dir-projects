@@ -24,8 +24,53 @@ func _ready() -> void:
 	gen.jump_to(30)
 	await _frames(10)
 	await _drive(true)
+	await _smash_test()
 	print("car test %s (%d failures)" % ["passed" if failures == 0 else "FAILED", failures])
 	get_tree().quit()
+
+
+## honk, then floor it into the side wall: the car goes through, the bike wouldn't
+func _smash_test() -> void:
+	var gen: RoomGenerator = Game.generator
+	for c in gen.get_parent().get_children():
+		if c is Car:
+			c.queue_free()
+	gen.jump_to(50)
+	await _frames(20)
+	var r: RoomBase = gen.room(50)
+	var c := r.park_car(false)
+	c.position = Vector3(0, 0.1, r.shell_info.length * 0.5)
+	c.rotation.y = -PI / 2  # facing the +x wall
+	await _frames(5)
+	var p: Player = Game.player
+	c.enter(p)
+	await _frames(5)
+	Input.action_press("jump")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("jump")
+	var walls_before := _solid_walls(r)
+	c.speed = 12.0
+	for i in 90:
+		Game.touch_move = Vector2(0, -1)
+		await get_tree().physics_frame
+	Game.touch_move = Vector2.ZERO
+	var x1: float = r.shell_info.x1
+	var local := r.global_transform.affine_inverse() * c.global_position
+	print("  smash: car at x %.2f (wall at %.2f), solid walls %d -> %d" % [local.x, x1, walls_before, _solid_walls(r)])
+	_check(_solid_walls(r) < walls_before, "the car broke a wall")
+	_check(local.x > x1 - 0.2 or c.global_position.y < -1.0, "and went through it")
+	if p.car:
+		p._on_interact()
+	await _frames(10)
+
+
+func _solid_walls(r: RoomBase) -> int:
+	var n := 0
+	for cs in r._body.get_children():
+		if cs is CollisionShape3D and not cs.disabled and cs.shape is BoxShape3D and absf(cs.shape.size.x - RoomBase.WALL_T) < 0.01:
+			n += 1
+	return n
 
 
 func _drive(bike: bool) -> void:

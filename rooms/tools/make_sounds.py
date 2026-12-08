@@ -498,6 +498,10 @@ S["figure_kill"] = N(mx(stinger(1.1, (700, 400), 98, 1.2, 0, 5),
 S["seek_kill"] = N(mx(stinger(1.0, (1600, 900), 233, 1.0, 0, 6), lp(noise(0.35), 1500) * env_exp(0.35, 9) * 0.5))
 S["anomaly_scream"] = N(stinger(0.8, (1300, 2100), 185, 0.8, 0, 7))
 
+# the car's horn: two reedy tones a third apart, like a little hatchback. and the bike's bell
+S["honk"] = N(fade(dist(bp(square(415, 0.55, 0.4) + square(520, 0.55, 0.45) * 0.9, 300, 2600), 2.2) * adsr(0.55, 0.01, 0.05, 0.9, 0.08), 0.005, 0.04))
+S["bike_bell"] = N(mx(metal(0.9, 2100, 7) * 0.8, place(np.zeros(int(SR * 0.9)), metal(0.7, 2100, 8) * 0.6, 0.16)))
+
 S["menu_music"] = menu_music()
 S["a60b_theme"] = chase_music()
 

@@ -62,6 +62,8 @@ func _layout() -> void:
 		["run", "sprint", Vector2(bx + side * 150 * s, by + 35 * s), 40.0 * s, true],
 		["crouch", "crouch", Vector2(bx + side * 5 * s, by - 150 * s), 40.0 * s, true],
 		["||", "pause", Vector2(vs.x / 2 + 150, 34), 26.0, false],
+		# only there when it does something: honking in the car / bike, or admin jumping
+		["jump", "jump", Vector2(bx + side * 255 * s, by - 20 * s), 40.0 * s, false],
 	]
 	if Game.admin:
 		_buttons.append(["adm", "admin_panel", Vector2(vs.x / 2 - 150, 34), 26.0, false])
@@ -130,13 +132,27 @@ func _input(event: InputEvent) -> void:
 
 func _button_at(p: Vector2):
 	for b in _buttons:
+		if b[1] == "jump" and not _jump_ok():
+			continue
 		if p.distance_to(b[2]) <= b[3]:
 			return b
 	return null
 
 
+var _jump_shown := false
+
+
+func _jump_ok() -> bool:
+	var p: Player = Game.player
+	if p == null or p.dead:
+		return false
+	return p.car != null or (Game.admin and Game.admin_flags.jump)
+
+
 func _process(_delta: float) -> void:
-	pass
+	if _jump_ok() != _jump_shown:
+		_jump_shown = not _jump_shown
+		_pad.queue_redraw()
 
 
 func _tap(action: String) -> void:
@@ -176,6 +192,8 @@ func _draw_pad() -> void:
 	var a := float(Settings.data.touch_opacity)
 	var font := ThemeDB.fallback_font
 	for b in _buttons:
+		if b[1] == "jump" and not _jump_shown:
+			continue
 		var on: bool = _toggled.get(b[1], false)
 		_pad.draw_circle(b[2], b[3], Color(1, 1, 1, a * 0.45) if on else Color(0, 0, 0, a * 0.45))
 		_pad.draw_arc(b[2], b[3], 0, TAU, 32, Color(1, 1, 1, a), 2.0)
@@ -184,8 +202,11 @@ func _draw_pad() -> void:
 			_pad.draw_texture_rect(_icons[b[0]], Rect2(b[2] - Vector2(sz, sz) / 2, Vector2(sz, sz)), false, Color(0, 0, 0, a + 0.3) if on else Color(1, 1, 1, a + 0.3))
 			continue
 		var fs := int(b[3] * 0.42)
-		var w := font.get_string_size(UIKit.cap(b[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		_pad.draw_string(font, b[2] + Vector2(-w / 2, fs * 0.35), UIKit.cap(b[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a + 0.2))
+		var txt: String = Loc.t(b[0]) if b[1] == "jump" else b[0]
+		if b[1] == "jump" and Game.player and Game.player.car:
+			txt = Loc.t("ring") if Game.player.car.bike else Loc.t("honk")
+		var w := font.get_string_size(UIKit.cap(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_pad.draw_string(font, b[2] + Vector2(-w / 2, fs * 0.35), UIKit.cap(txt), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a + 0.2))
 	if _stick_finger != -1:
 		_pad.draw_circle(_stick_center, STICK_R, Color(1, 1, 1, a * 0.15))
 		var knob := _stick_center + (_stick_pos - _stick_center).limit_length(STICK_R)

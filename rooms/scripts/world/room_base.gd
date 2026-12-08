@@ -30,6 +30,8 @@ var _body: StaticBody3D
 var _flicker: Array[Light3D] = []
 var _flicker_t := 0.0
 var _merged := false
+var _merged_mi := {}   # material -> the merged MeshInstance3D
+var _merge_src := {}   # material -> [[mesh, transform]], what went into it (to take a wall back out)
 var theme := "office"
 ## filled by shell(): the room's box and where the door gaps are, so the dressing pass
 ## knows which wall spots are free. {x0, x1, length, height, gaps: {back/front: [x], left/right: [z]}}
@@ -284,6 +286,7 @@ func _merge_static() -> void:
 		mi.mesh = (groups[mat] as SurfaceTool).commit()
 		mi.material_override = mat
 		add_child(mi)
+		_merged_mi[mat] = mi
 
 
 func _collect_static(node: Node, xf: Transform3D, groups: Dictionary, to_free: Array[Node]) -> void:
@@ -312,11 +315,60 @@ func _collect_static(node: Node, xf: Transform3D, groups: Dictionary, to_free: A
 						st.begin(Mesh.PRIMITIVE_TRIANGLES)
 						groups[mat] = st
 					(groups[mat] as SurfaceTool).append_from(mi.mesh, 0, cxf)
+					if not _merge_src.has(mat):
+						_merge_src[mat] = []
+					_merge_src[mat].append([mi.mesh, cxf])
 					to_free.append(mi)
 				elif not mi.visible:
 					to_free.append(mi)  # invisible collision helpers don't need a mesh
 				continue
 		_collect_static(c, cxf, groups, to_free)
+
+
+## the car smashed through this wall piece: it stops being solid, and it (with its trim
+## and whatever hung on it) is taken out of the merged room mesh. the bits fly off
+func break_wall(cs: CollisionShape3D) -> void:
+	if cs.disabled or not cs.shape is BoxShape3D:
+		return
+	var sz: Vector3 = (cs.shape as BoxShape3D).size
+	var bb: AABB = cs.transform * AABB(-sz / 2.0, sz)
+	cs.set_deferred("disabled", true)
+	var region := bb.grow(0.2)
+	if _merged:
+		for mat in _merge_src:
+			var src: Array = _merge_src[mat]
+			var keep := src.filter(func(e): return not region.encloses((e[1] as Transform3D) * (e[0] as Mesh).get_aabb()))
+			if keep.size() == src.size():
+				continue
+			_merge_src[mat] = keep
+			var mi: MeshInstance3D = _merged_mi[mat]
+			if keep.is_empty():
+				mi.queue_free()
+				continue
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for e in keep:
+				st.append_from(e[0], 0, e[1])
+			mi.mesh = st.commit()
+	else:
+		for c in get_children():
+			if c is MeshInstance3D and c.mesh and region.encloses(c.transform * c.mesh.get_aabb()):
+				c.queue_free()
+	# chunks of wall flying off and landing on the floor
+	var mat := Mats.get_mat("concrete" if theme == "wires" else "wall")
+	for i in 14:
+		var chunk := MeshInstance3D.new()
+		chunk.mesh = box_mesh(Vector3(rng.randf_range(0.12, 0.35), rng.randf_range(0.1, 0.3), rng.randf_range(0.08, 0.2)))
+		chunk.material_override = mat
+		chunk.set_meta("no_merge", true)
+		chunk.position = Vector3(rng.randf_range(bb.position.x, bb.end.x), rng.randf_range(0.3, 2.2), rng.randf_range(bb.position.z, bb.end.z))
+		chunk.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+		add_child(chunk)
+		var land := chunk.position + Vector3(rng.randf_range(-1.5, 1.5), 0, rng.randf_range(-1.5, 1.5))
+		land.y = 0.06
+		var tw := chunk.create_tween().set_parallel()
+		tw.tween_property(chunk, "position", land, rng.randf_range(0.4, 0.8)).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(chunk, "rotation", chunk.rotation + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)), 0.6)
 
 
 ## override: build geometry, call set_exit(), fill path_local

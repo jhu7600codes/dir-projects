@@ -1129,6 +1129,24 @@
     "length": 0.8,
     "volume": 0.7
    }
+  },
+  "honk": {
+   "path": "res://assets/audio/honk.ogg",
+   "placeholder": {
+    "kind": "tone",
+    "freq": 440,
+    "length": 0.5,
+    "volume": 0.7
+   }
+  },
+  "bike_bell": {
+   "path": "res://assets/audio/bike_bell.ogg",
+   "placeholder": {
+    "kind": "tone",
+    "freq": 2000,
+    "length": 0.6,
+    "volume": 0.5
+   }
   }
  },
  "music": {

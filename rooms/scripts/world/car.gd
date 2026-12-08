@@ -10,6 +10,7 @@ extends CharacterBody3D
 const CHANCE := 0.0000000000000001
 const BIKE_CHANCE := 0.003      # about one in every 300 rooms
 const BIKE_ROOMS := 500         # rooms a bike lasts
+const SMASH_SPEED := 7.0        # the car breaks walls from this fast
 
 var bike := false
 var rooms_left := BIKE_ROOMS
@@ -307,15 +308,27 @@ func _physics_process(delta: float) -> void:
 	_bump_cd -= delta
 	if get_slide_collision_count() > 0:
 		var hard := false
+		var smashed := false
 		for i in get_slide_collision_count():
-			var n := get_slide_collision(i).get_normal()
+			var col := get_slide_collision(i)
+			var n := col.get_normal()
 			if absf(n.y) < 0.5 and n.dot(fwd * signf(before)) < -0.7:
 				hard = true
-		if hard:
+				# the car (not the bike) goes straight through a wall when it's going fast
+				if not bike and absf(before) >= SMASH_SPEED and _smash(col):
+					smashed = true
+		if smashed:
+			speed = before * 0.7
+			_crash(absf(before) + 4.0)
+			if driver and driver.hud:
+				driver.hud.flash(Color(1, 1, 1, 0.4), 0.35)
+		elif hard:
 			if absf(before) > 5.0 and _bump_cd <= 0.0:
 				_bump_cd = 0.5
 				_crash(absf(before))
 			speed = -before * 0.15
+	if driver and not Game.ui_open and Input.is_action_just_pressed("jump"):
+		honk()
 	_open_doors()
 	_count_rooms()
 	_animate(delta)
@@ -326,6 +339,35 @@ func _physics_process(delta: float) -> void:
 		driver.global_position = global_transform * SEAT
 		driver.rotation.y = rotation.y
 		driver.velocity = velocity
+
+
+## jump: the horn (the bike has a bell)
+func honk() -> void:
+	var a := AudioStreamPlayer3D.new()
+	a.stream = Assets.sound("bike_bell" if bike else "honk")
+	a.bus = "SFX"
+	a.unit_size = 12.0
+	a.volume_db = 2.0
+	a.position = Vector3(0, 0.8, -L / 2)
+	add_child(a)
+	a.play()
+	a.finished.connect(a.queue_free)
+
+
+## hit a room wall hard enough: it breaks. only real walls (not doors, lockers, furniture)
+func _smash(col: KinematicCollision3D) -> bool:
+	var body = col.get_collider()
+	var shape = col.get_collider_shape()
+	if not (body is StaticBody3D and shape is CollisionShape3D and body.get_parent() is RoomBase):
+		return false
+	var cs := shape as CollisionShape3D
+	if not cs.shape is BoxShape3D:
+		return false
+	var sz: Vector3 = (cs.shape as BoxShape3D).size
+	if absf(sz.x - RoomBase.WALL_T) > 0.01 and absf(sz.z - RoomBase.WALL_T) > 0.01:
+		return false
+	(body.get_parent() as RoomBase).break_wall(cs)
+	return true
 
 
 ## the bike wears out: every new room you ride into counts
