@@ -14,6 +14,7 @@ import app.thirdoption.data.ThirdCard
 import app.thirdoption.data.builtInCards
 import app.thirdoption.data.genericCards
 import app.thirdoption.sims.*
+import app.thirdoption.world.TriplWorldScreen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -32,6 +33,7 @@ fun AppNav() {
                 onOpen = { nav.navigate("sim/${it.id}") },
                 onAdd = { nav.navigate("add") },
                 onTrian = { nav.navigate("trian_egg") },
+                onWorld = { nav.navigate("world") },
             )
         }
         composable("add") {
@@ -43,6 +45,7 @@ fun AppNav() {
             )
         }
         composable("trian_egg") { TrianEggSim(back) }
+        composable("world") { TriplWorldScreen(back) }
         composable("sim/{id}") { entry ->
             val id = entry.arguments?.getString("id").orEmpty()
             val card: ThirdCard? = (builtInCards + genericCards + custom).find { it.id == id }

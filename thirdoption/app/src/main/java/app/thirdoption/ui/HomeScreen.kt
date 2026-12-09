@@ -65,6 +65,7 @@ private sealed interface Cell
 private data class Header(val text: String) : Cell
 private data class CardCell(val card: ThirdCard) : Cell
 private data object TrianCell : Cell
+private data object WorldCell : Cell
 
 @Composable
 fun HomeScreen(
@@ -72,11 +73,13 @@ fun HomeScreen(
     onOpen: (ThirdCard) -> Unit,
     onAdd: () -> Unit,
     onTrian: () -> Unit,
+    onWorld: () -> Unit,
 ) {
     val now = rememberNow()
     val trianTime = phaseOf(now.hour) == Phase.TRIAN
 
     val cells = buildList<Cell> {
+        add(WorldCell)
         if (trianTime) add(TrianCell)
         val all = builtInCards + genericCards + custom
         listOf(TIME, CALLS, PHYSICAL, TECH, GENERIC, YOURS).forEach { section ->
@@ -116,6 +119,7 @@ fun HomeScreen(
                     is CardCell -> if (cell.card.id == "dirf") DirfCard(cell.card) { onOpen(cell.card) }
                     else ThirdCardView(cell.card) { onOpen(cell.card) }
                     TrianCell -> TrianEggCard(onTrian)
+                    WorldCell -> WorldCard(onWorld)
                 }
             }
         }
@@ -201,6 +205,30 @@ private fun TrianEggCard(onClick: () -> Unit) {
                 "the unexplained ones finally make sense",
                 color = Color(0xFFE5FFE0),
                 style = MaterialTheme.typography.titleMedium,
+            )
+        }
+    }
+}
+
+// the big one: you live in a world made of third options
+@Composable
+private fun WorldCard(onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Text(
+                "tripl# world",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Text(
+                "live as a human in a world where every choice has a third option. explain twelve of them. find the dirf.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
         }
     }
