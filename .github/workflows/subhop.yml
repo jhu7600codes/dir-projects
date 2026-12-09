@@ -29,6 +29,13 @@ jobs:
       - name: unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: subhop-screens
+          path: subhop/app/build/screens/
+          if-no-files-found: ignore
+
       - name: build release apk
         run: |
           ./gradlew --no-daemon assembleRelease
