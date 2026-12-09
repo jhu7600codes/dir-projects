@@ -15,7 +15,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(0), navigationBarStyle = SystemBarStyle.dark(0))
         super.onCreate(savedInstanceState)
-        setContent { SubhopTheme { App() } }
+        setContent {
+            SubhopTheme {
+                // a surface sets the text color for everything inside, so nothing falls back to black
+                androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) { App() }
+            }
+        }
     }
 }
 

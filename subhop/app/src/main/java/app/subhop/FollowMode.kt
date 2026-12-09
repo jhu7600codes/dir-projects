@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.abs
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +62,11 @@ fun FollowMode(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClose) { Icon(Icons.Rounded.Close, "close") }
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(if (current == null) "all done" else "${queue.size} to go", fontWeight = FontWeight.SemiBold)
+                Row {
+                    Text(if (current == null) "all done" else "${queue.size} to go", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.weight(1f))
+                    Text("$moved moved", color = Pink, fontWeight = FontWeight.Bold)
+                }
                 LinearProgressIndicator(
                     progress = { if (goal == 0) 1f else moved / goal.toFloat() },
                     Modifier.fillMaxWidth().padding(top = 6.dp).height(6.dp).clip(CircleShape),
@@ -87,6 +95,14 @@ private fun SwipeCard(c: Creator, onFollow: (Creator) -> Unit, onSkip: (Creator)
     val offset = remember(c.id) { Animatable(0f) }
     val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     val threshold = widthPx * .28f
+    val haptics = LocalHapticFeedback.current
+    var armed by remember(c.id) { mutableStateOf(false) }
+    LaunchedEffect(c.id) {
+        snapshotFlow { abs(offset.value) > threshold }.collect { past ->
+            if (past && !armed) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            armed = past
+        }
+    }
 
     fun fling(right: Boolean) = scope.launch {
         offset.animateTo(if (right) widthPx * 1.4f else -widthPx * 1.4f)
@@ -133,27 +149,38 @@ private fun SwipeCard(c: Creator, onFollow: (Creator) -> Unit, onSkip: (Creator)
 
 @Composable
 private fun CreatorCard(c: Creator) {
+    val shape = RoundedCornerShape(32.dp)
     Box(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(32.dp))
-            .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceContainerLow)))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(32.dp)),
+        Modifier.fillMaxSize().clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(Brush.radialGradient(listOf(Pink.copy(alpha = .30f), Color.Transparent), center = Offset(0f, 0f), radius = 900f))
+            .background(Brush.radialGradient(listOf(Cyan.copy(alpha = .20f), Color.Transparent), center = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY), radius = 1100f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Box(Modifier.size(148.dp).clip(CircleShape).background(Brush.sweepGradient(listOf(Pink, Cyan, Pink))).padding(4.dp)) {
-                Avatar(c, 140.dp)
+        Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // youtube -> tiktok, the whole point of the app in one row
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill("youtube", Pink)
+                HopMark(Modifier.size(width = 44.dp, height = 28.dp))
+                Pill("tiktok", Cyan)
+            }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(156.dp).clip(CircleShape).background(Brush.sweepGradient(listOf(Pink, Cyan, Pink))).padding(5.dp)) {
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(3.dp)) {
+                    Avatar(c, 140.dp)
+                }
             }
             Spacer(Modifier.height(20.dp))
-            Text(c.title, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(6.dp))
-            Text("@${c.tiktok}", color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                c.title, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text("@${c.tiktok}", color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             c.ttName?.takeIf { it != c.title }?.let {
-                Text("on tiktok: $it", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text("called \"$it\" on tiktok", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 c.badge()?.let { (t, col) -> Pill(t, col) }
                 c.ttFollowers?.let { Pill("${compact(it)} followers", MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -165,6 +192,11 @@ private fun CreatorCard(c: Creator) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
                 )
             }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "swipe right to follow  ·  left to skip",
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .7f), style = MaterialTheme.typography.labelMedium,
+            )
         }
     }
 }
@@ -202,15 +234,16 @@ fun Done(moved: Int, onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        HopMark(Modifier.size(160.dp))
-        Spacer(Modifier.height(16.dp))
-        Text("that's everyone", fontSize = 28.sp, fontWeight = FontWeight.Black)
+        HopMark(Modifier.size(width = 180.dp, height = 126.dp))
+        Spacer(Modifier.height(20.dp))
         Text(
-            if (moved == 1) "you moved 1 creator to tiktok" else "you moved $moved creators to tiktok",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "$moved", fontSize = 72.sp, lineHeight = 72.sp, fontWeight = FontWeight.Black,
+            style = MaterialTheme.typography.displayLarge.copy(brush = Brush.linearGradient(listOf(Pink, Cyan))),
         )
-        Spacer(Modifier.height(24.dp))
-        Button(onBack) { Text("back to the list") }
+        Text(if (moved == 1) "creator moved to tiktok" else "creators moved to tiktok", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        Text("that's everyone", fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(28.dp))
+        Button(onBack, Modifier.height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("back to the list", fontWeight = FontWeight.Bold) }
     }
 }
-

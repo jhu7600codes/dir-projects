@@ -40,7 +40,7 @@ class ScreensTest {
         // the hop logo and spinners never stop animating, so drive the clock by hand
         rule.mainClock.autoAdvance = false
         rule.setContent {
-            SubhopTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
+            SubhopTheme { androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() } }
         }
         rule.mainClock.advanceTimeBy(900)
         // draw the window ourselves: captureToImage hangs under robolectric

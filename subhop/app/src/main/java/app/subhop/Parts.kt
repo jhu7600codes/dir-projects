@@ -95,7 +95,6 @@ fun Creator.badge(): Pair<String, Color>? = when {
     match == Match.MANUAL -> "added by you" to Cyan
     match == Match.GUESS && sameName -> "same name" to Amber
     match == Match.GUESS -> "check it's them" to Amber
-    match == Match.NONE -> "not found" to MaterialTheme.colorScheme.onSurfaceVariant
     match == Match.ERROR -> "couldn't check" to Pink
     else -> null
 }
@@ -105,6 +104,14 @@ fun Creator.subtitle(): String = when {
     match == Match.UNCHECKED -> "not checked yet"
     match == Match.ERROR -> "youtube or tiktok didn't answer"
     else -> "no tiktok found"
+}
+
+/** the second line of a list row: where they are on tiktok, short */
+fun Creator.rowLine(): String = when {
+    tiktok != null && hasTiktok -> "@$tiktok" + (ttFollowers?.let { " · ${compact(it)}" } ?: "")
+    match == Match.UNCHECKED -> "not checked yet"
+    match == Match.ERROR -> "try again later"
+    else -> "not on tiktok as far as we can tell"
 }
 
 fun compact(n: Long): String = when {

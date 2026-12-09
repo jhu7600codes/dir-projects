@@ -101,6 +101,11 @@ fun ListScreen(
                         onClick = { onFilter(f) },
                         label = { Text("${f.label}  $n") },
                         shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Pink, selectedLabelColor = Color.White,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        ),
+                        border = null,
                     )
                 }
             }
@@ -139,7 +144,10 @@ private fun Tools(query: String, sort: Sort, onQuery: (String) -> Unit, onSort: 
         )
         var open by remember { mutableStateOf(false) }
         Box {
-            FilledTonalIconButton({ open = true }, Modifier.size(56.dp)) { Icon(Icons.AutoMirrored.Rounded.Sort, "sort") }
+            FilledTonalIconButton(
+            { open = true }, Modifier.size(56.dp),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface),
+        ) { Icon(Icons.AutoMirrored.Rounded.Sort, "sort") }
             DropdownMenu(open, { open = false }) {
                 Text("sort by", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Sort.entries.forEach { s ->
@@ -225,20 +233,27 @@ private fun CreatorRow(c: Creator, onFollow: (Creator) -> Unit, onSearch: (Creat
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Rounded.Check, null, Modifier.size(12.dp), tint = Ink) }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(c.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                c.badge()?.let { (t, col) -> Pill(t, col) }
-                Text(
-                    c.subtitle(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                c.rowLine(), style = MaterialTheme.typography.bodySmall,
+                color = if (c.hasTiktok && !c.followed && !c.skipped) Cyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            c.badge()?.let { (t, col) -> Pill(t, col) }
         }
         when {
             c.followed || c.skipped -> {}
-            c.hasTiktok -> FilledTonalButton({ onFollow(c) }, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("follow") }
-            c.match == Match.NONE -> OutlinedButton({ onSearch(c) }, contentPadding = PaddingValues(horizontal = 14.dp)) { Text("search") }
+            c.hasTiktok -> Button(
+                { onFollow(c) },
+                contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Pink.copy(alpha = .16f), contentColor = Pink),
+            ) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("follow", fontWeight = FontWeight.Bold)
+            }
+            c.match == Match.NONE -> OutlinedButton({ onSearch(c) }, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("search")
+            }
             else -> {}
         }
     }
