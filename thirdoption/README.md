@@ -21,7 +21,7 @@ kotlin, jetpack compose, material you (dark only), min sdk 26. no network, no pe
 ./gradlew assembleDebug
 ```
 
-the apk ends up in `app/build/outputs/apk/debug/app-debug.apk`, signed with the debug key.
+the apk ends up in `app/build/outputs/apk/debug/app-debug.apk`, signed with the debug key. a prebuilt copy lives in `dist/third-option-debug.apk`.
 
 ## layout
 
