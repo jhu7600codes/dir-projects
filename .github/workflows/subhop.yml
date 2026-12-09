@@ -1,0 +1,56 @@
+name: subhop apk
+
+on:
+  push:
+    paths:
+      - "subhop/**"
+      - ".github/workflows/subhop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: subhop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: build release apk
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk subhop.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: subhop
+          path: subhop/subhop.apk
+          if-no-files-found: error
+
+      # a github release per version, so there's a plain download link:
+      # https://github.com/<repo>/releases/download/subhop-v<version>/subhop.apk
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          tag="subhop-v$v"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" subhop.apk --clobber
+          else
+            gh release create "$tag" subhop.apk --target "$GITHUB_SHA" --title "subhop $v" \
+              --notes "move your youtube subscriptions to tiktok. download subhop.apk and install it."
+          fi
