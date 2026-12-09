@@ -234,8 +234,8 @@ private fun Scrim(content: @Composable () -> Unit) {
 @Composable
 private fun CallOverlay(world: World) {
     val caller = world.calling ?: return
-    var line by remember(caller) { mutableStateOf("incoming call") }
-    var accepted by remember(caller) { mutableStateOf(false) }
+    var line by remember { mutableStateOf("incoming call") }
+    var accepted by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf<String?>(null) }
     var held by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(holding) { while (holding != null) { delay(100); held += 0.1f } }
@@ -245,7 +245,7 @@ private fun CallOverlay(world: World) {
             Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(caller, style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    holding?.let { "$it in progress  ${"%.1f".format(held)}s" } ?: line,
+                    holding?.let { if (it == "sicnorp") "$line  ${"%.1f".format(held)}s" else "$it in progress  ${"%.1f".format(held)}s" } ?: line,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
                 if (accepted) {
@@ -263,7 +263,10 @@ private fun CallOverlay(world: World) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("sicnorp", "cline", "ac").forEach { name ->
-                            HoldChip(name, onDown = { held = 0f; holding = name }, onUp = {
+                            HoldChip(name, onDown = {
+                                held = 0f; holding = name
+                                if (name == "sicnorp") line = world.sicnorpLine()
+                            }, onUp = {
                                 val secs = held
                                 holding = null
                                 world.endHold(name, secs)

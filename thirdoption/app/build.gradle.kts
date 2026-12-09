@@ -12,8 +12,12 @@ android {
         applicationId = "app.thirdoption"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
+
+        // krala's supabase project, only used to open krala keys. the publishable key is meant to ship.
+        buildConfigField("String", "KRALA_SUPABASE_URL", "\"${findProperty("krala.SUPABASE_URL") ?: ""}\"")
+        buildConfigField("String", "KRALA_SUPABASE_KEY", "\"${findProperty("krala.SUPABASE_ANON_KEY") ?: ""}\"")
     }
 
     buildTypes {
@@ -34,7 +38,10 @@ android {
             "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
         )
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 dependencies {
@@ -51,4 +58,5 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.7")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

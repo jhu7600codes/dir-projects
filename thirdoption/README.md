@@ -3,7 +3,7 @@
 an android app that simulates the made up third options from the third option theory meme.
 every pair has its two normal options, and then the third one, which always feels slightly wrong.
 
-kotlin, jetpack compose, material you (dark only), min sdk 26. no network, no permissions.
+kotlin, jetpack compose, material you (dark only), min sdk 26. the only permission is internet, used by the sicnorping simulator and nothing else.
 
 ## tripl# world
 
@@ -17,6 +17,15 @@ finishes so you get through slowly, a gor cat moves whenever you get close to it
 
 explain twelve third options by picking them, then find the dirf in the yard during trian. it runs from you
 until then. the game saves on the phone.
+
+## sicnorping simulator
+
+hold sicnorp and it picks up a random line: the dirf, the gran lamp, a kralked door, centeday on alpha centauri, hip, and more.
+you actually talk with them (ai). type something, then hold sicnorp. the reply only comes through while you hold, let go and the
+line goes quiet (temporarily).
+
+the lines run through krala free (no key needed). to use your own providers, make a krala key in krala and paste it in
+(krala key button). only the providers are kept, encrypted with the phone's keystore. chats and memory in the key are ignored.
 
 ## the other simulations
 

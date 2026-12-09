@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import app.thirdoption.data.ai.randomLines
 import app.thirdoption.ui.Buzz
 import app.thirdoption.ui.Hint
 import app.thirdoption.ui.SimScaffold
@@ -116,7 +117,11 @@ fun SicnorpSim(onBack: () -> Unit) {
                 listOf("sicnorp", "cline", "ac").forEach { name ->
                     HoldButton(
                         name,
-                        onDown = { buzz(Buzz.TAP); heldWith = name; seconds = 0; state = CallState.HELD },
+                        onDown = {
+                            buzz(Buzz.TAP); heldWith = name; seconds = 0; state = CallState.HELD
+                            // sicnorp does not keep the call you had. it picks up a random line.
+                            if (name == "sicnorp") randomLines.random().let { (who, line) -> caller = who; whisper = line }
+                        },
                         onUp = { if (state == CallState.HELD) state = CallState.PAUSED },
                     )
                 }

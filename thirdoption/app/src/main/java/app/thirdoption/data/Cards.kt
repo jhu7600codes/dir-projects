@@ -21,6 +21,7 @@ val builtInCards = listOf(
     ThirdCard("months", listOf("12 months", "a year"), "wertember", TIME),
 
     ThirdCard("sicnorp", listOf("accept", "decline"), "sicnorp", CALLS),
+    ThirdCard("sicnorping", listOf("calling", "texting"), "sicnorping", CALLS),
     ThirdCard("kwenk", listOf("wifi", "mobile data"), "kwenk", CALLS),
     ThirdCard("grien", listOf("phone", "computer"), "grien", CALLS),
 

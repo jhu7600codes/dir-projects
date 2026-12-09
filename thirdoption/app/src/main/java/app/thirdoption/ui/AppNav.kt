@@ -61,6 +61,7 @@ private fun SimFor(id: String, card: ThirdCard?, back: () -> Unit) {
         "week" -> WeekSim(back)
         "months" -> MonthsSim(back)
         "sicnorp" -> SicnorpSim(back)
+        "sicnorping" -> SicnorpingSim(back)
         "kwenk" -> KwenkSim(back)
         "grien" -> GrienSim(back)
         "pord" -> PordSim(back)

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.thirdoption.data.Phase
 import app.thirdoption.data.ThirdCard
+import app.thirdoption.data.ai.randomLines
 import app.thirdoption.data.genericCards
 import app.thirdoption.data.phaseOf
 import kotlin.math.abs
@@ -544,10 +545,13 @@ class World {
         thought = "you declined. they will call again."
     }
 
+    // sicnorp does not keep the call you had. it picks up a random line instead.
+    fun sicnorpLine(): String = randomLines.random().let { (who, line) -> calling = who; "$who: \"$line\"" }
+
     fun endHold(name: String, seconds: Float) {
         calling = null
         callIn = 20f
-        thought = "$name held the call for ${"%.1f".format(seconds)} seconds. then it ended. temporarily." +
+        thought = "$name held the line for ${"%.1f".format(seconds)} seconds. then it ended. temporarily." +
             if (name == "sicnorp") discover("sicnorp") else ""
     }
 
