@@ -83,8 +83,8 @@ fun DayNightTrianSim(onBack: () -> Unit) {
             Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(24.dp)).background(sky),
         ) {
             BoxWithSize { w, h ->
-                AnimatedVisibility(
-                    green,
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = green,
                     enter = scaleIn() + fadeIn(tween(80)),
                     exit = fadeOut(tween(120)) + scaleOut(),
                     modifier = Modifier.offset(w * gx * 0.8f, h * gy * 0.8f),
