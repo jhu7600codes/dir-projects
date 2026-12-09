@@ -38,10 +38,12 @@ class ScreensTest {
     )
 
     private fun shot(name: String, content: @Composable () -> Unit) {
+        // the hop logo and spinners never stop animating, so drive the clock by hand
+        rule.mainClock.autoAdvance = false
         rule.setContent {
             SubhopTheme { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() } }
         }
-        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(900)
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("build/screens").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
