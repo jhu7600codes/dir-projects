@@ -5,6 +5,10 @@
 
     <!-- lets the app see if tiktok and youtube are installed so links open right in them -->
     <queries>
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.zhiliaoapp.musically.go" />
+        <package android:name="com.tiktok.lite.go" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />

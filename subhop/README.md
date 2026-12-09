@@ -10,7 +10,7 @@ moving from youtube shorts to tiktok? subhop takes the channels you're subscribe
    - **found:** their youtube channel links to a tiktok (header link, description, any `tiktok.com/@` or `vm.tiktok.com` link on the page)
    - **maybe:** they don't link one, but a tiktok with their youtube handle or name exists. shows "same name" when the tiktok name matches, otherwise "check it's them"
    - **not found:** a search button opens tiktok's user search for their name
-4. **follow mode.** one creator at a time on a big card. swipe right (or tap the heart) and their profile opens in the tiktok app, you tap follow there. swipe left to skip them, "not them" to fix a wrong match, undo at the top. linked ones come first, maybes after.
+4. **follow mode.** one creator at a time on a big card. swipe right (or tap the heart) and their profile opens in the tiktok app or tiktok lite (pick which in the menu, "open follows in…"; the browser is only used when neither is installed), you tap follow there. swipe left to skip them, "not them" to fix a wrong match, undo at the top. linked ones come first, maybes after.
 
 tiktok has no api for following people, and bots that auto-follow get accounts flagged, so the last tap is always yours.
 

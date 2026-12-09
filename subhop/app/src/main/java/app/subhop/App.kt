@@ -51,6 +51,7 @@ fun App(vm: MainViewModel = viewModel()) {
     var followMode by rememberSaveable { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Creator?>(null) }
     var editing by remember { mutableStateOf<Creator?>(null) }
     // the creator as it was before the last follow or skip in follow mode
@@ -69,7 +70,7 @@ fun App(vm: MainViewModel = viewModel()) {
 
     fun follow(c: Creator, quiet: Boolean = false) {
         val h = c.tiktok ?: return
-        ctx.open(tiktokProfile(h))
+        ctx.openTiktok(tiktokProfile(h))
         vm.setFollowed(c, true)
         if (!quiet) undoable("marked @$h as followed", c)
     }
@@ -94,6 +95,7 @@ fun App(vm: MainViewModel = viewModel()) {
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.shareText())
                                 ctx.startActivity(Intent.createChooser(send, "share your list"))
                             }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
+                            DropdownMenuItem({ Text("open follows in…") }, { menu = false; choosing = true }, leadingIcon = { Icon(Icons.Rounded.PhoneAndroid, null) })
                             DropdownMenuItem({ Text("save as csv") }, { menu = false; exporter.launch("subhop.csv") }, leadingIcon = { Icon(Icons.Rounded.Download, null) })
                             HorizontalDivider()
                             DropdownMenuItem({ Text("start over") }, { menu = false; clearing = true }, leadingIcon = { Icon(Icons.Rounded.DeleteSweep, null) })
@@ -132,13 +134,14 @@ fun App(vm: MainViewModel = viewModel()) {
                     onStop = vm::stop,
                     onStartFollow = { lastBefore = null; followMode = true },
                     onFollow = { follow(it) },
-                    onSearch = { ctx.open(tiktokSearch(it.title)) },
+                    onSearch = { ctx.openTiktok(tiktokSearch(it.title)) },
                     onOpen = { selected = it },
                 )
             }
         }
     }
 
+    if (choosing) OpenWithDialog(onDismiss = { choosing = false })
     if (adding) AddDialog(onDismiss = { adding = false }, onAdd = vm::addManual)
     if (clearing) AlertDialog(
         onDismissRequest = { clearing = false },
@@ -156,8 +159,8 @@ fun App(vm: MainViewModel = viewModel()) {
             onToggleFollowed = { vm.setFollowed(c, !c.followed) },
             onToggleSkipped = { vm.setSkipped(c, !c.skipped) },
             onYoutube = { ctx.open(c.ytUrl) },
-            onTiktok = { c.tiktok?.let { ctx.open(tiktokProfile(it)) } },
-            onSearch = { ctx.open(tiktokSearch(c.title)) },
+            onTiktok = { c.tiktok?.let { ctx.openTiktok(tiktokProfile(it)) } },
+            onSearch = { ctx.openTiktok(tiktokSearch(c.title)) },
             onEdit = { selected = null; editing = c },
             onRecheck = { selected = null; vm.recheck(c) },
             onRemove = {
@@ -276,5 +279,35 @@ private fun HandleDialog(c: Creator, onDismiss: () -> Unit, onSave: (String) -> 
         },
         confirmButton = { TextButton({ onSave(text) }) { Text("save") } },
         dismissButton = { TextButton(onDismiss) { Text("cancel") } },
+    )
+}
+
+@Composable
+private fun OpenWithDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val apps = remember { TikTok.installed(ctx) }
+    var pick by remember { mutableStateOf(TikTok.choice(ctx)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("open follows in") },
+        text = {
+            Column {
+                if (apps.isEmpty()) Text(
+                    "no tiktok app found on this phone, so links open in the browser. install tiktok or tiktok lite and they'll open there.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val options = listOf(TikTok.AUTO to "whichever is installed") + apps.map { it.pkg to it.name }
+                if (apps.isNotEmpty()) options.forEach { (pkg, name) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { pick = pkg; TikTok.setChoice(ctx, pkg) }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(pick == pkg, { pick = pkg; TikTok.setChoice(ctx, pkg) })
+                        Text(name)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("done") } },
     )
 }
