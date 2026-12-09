@@ -1,0 +1,6 @@
+-dontobfuscate
+-keep class app.subhop.** { *; }
+-keepattributes *Annotation*, InnerClasses, Signature, EnclosingMethod
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
