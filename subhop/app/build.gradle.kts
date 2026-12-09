@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -20,7 +22,7 @@ android {
     // one fixed key for every build so updates install over the old version. the key is kept out
     // of git: put it at signing/subhop.jks and its passwords in local.properties
     // (subhop.storePassword, subhop.keyPassword). without it builds fall back to the debug key.
-    val localProps = java.util.Properties().apply {
+    val localProps = Properties().apply {
         rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
     }
     val keyFile = rootProject.file("signing/subhop.jks")
