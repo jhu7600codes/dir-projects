@@ -15,8 +15,8 @@ android {
         applicationId = "app.subhop"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.4.2"
     }
 
     // one fixed key for every build so updates install over the old version. the key is kept out
