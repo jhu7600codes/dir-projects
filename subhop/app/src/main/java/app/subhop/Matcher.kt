@@ -56,6 +56,11 @@ class Matcher(private val http: OkHttpClient = defaultClient()) {
     private fun Creator.found(p: TtProfile, m: Match) =
         copy(tiktok = p.handle, ttName = p.name, ttAvatar = p.avatar, ttFollowers = p.followers, match = m)
 
+    /** looks up one tiktok profile, for handles typed by hand */
+    suspend fun profile(handle: String): TtProfile? = withContext(Dispatchers.IO) {
+        (tiktok(handle) as? Links.TtResult.Exists)?.profile
+    }
+
     private suspend fun tiktok(handle: String): Links.TtResult {
         val html = try { get("https://www.tiktok.com/@$handle", desktop = false) } catch (e: IOException) { null }
         delay(250) // be gentle

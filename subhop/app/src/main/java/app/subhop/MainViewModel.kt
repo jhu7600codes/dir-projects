@@ -15,7 +15,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-enum class Filter { ALL, FOUND, MAYBE, MISSING, FOLLOWED }
+enum class Filter { ALL, FOUND, MAYBE, MISSING, FOLLOWED, SKIPPED }
+enum class Sort { ADDED, NAME, FOLLOWERS, STATUS }
 
 data class Progress(val done: Int, val total: Int)
 
@@ -30,6 +31,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val progress: StateFlow<Progress?> = _progress.asStateFlow()
 
     val filter = MutableStateFlow(Filter.ALL)
+    val sort = MutableStateFlow(Sort.ADDED)
+    val query = MutableStateFlow("")
     val message = MutableStateFlow<String?>(null)
 
     private var job: Job? = null
@@ -73,7 +76,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true) return
         val todo = _creators.value.filter {
             !it.followed && it.match != Match.MANUAL &&
-                (again || it.match == Match.UNCHECKED || it.match == Match.ERROR)
+                !it.skipped && (again || it.match == Match.UNCHECKED || it.match == Match.ERROR)
         }
         if (todo.isEmpty()) { message.value = "everyone's been checked already"; return }
         job = viewModelScope.launch {
@@ -85,7 +88,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     gate.withPermit {
                         val r = runCatching { matcher.match(c) }.getOrElse { c.copy(match = Match.ERROR) }
                         // keep anything the user did while we were looking
-                        edit { list -> list.map { if (it.id == c.id) r.copy(followed = it.followed) else it } }
+                        edit { list -> list.map { if (it.id == c.id) r.copy(followed = it.followed, skipped = it.skipped) else it } }
                         _progress.value = Progress(++done, todo.size)
                     }
                 }
@@ -98,14 +101,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun stop() { job?.cancel(); _progress.value = null }
 
-    fun recheck(c: Creator) = viewModelScope.launch { replace(matcher.match(c.copy(match = Match.UNCHECKED)).copy(followed = c.followed)) }
+    fun recheck(c: Creator) = viewModelScope.launch {
+        val r = matcher.match(c.copy(match = Match.UNCHECKED))
+        val now = _creators.value.firstOrNull { it.id == c.id } ?: return@launch
+        replace(r.copy(followed = now.followed, skipped = now.skipped))
+    }
 
-    fun setFollowed(c: Creator, followed: Boolean) = replace(c.copy(followed = followed))
+    fun setFollowed(c: Creator, followed: Boolean) = replace(c.copy(followed = followed, skipped = if (followed) false else c.skipped))
+
+    fun setSkipped(c: Creator, skipped: Boolean) = replace(c.copy(skipped = skipped, followed = if (skipped) false else c.followed))
+
+    /** puts a creator back exactly how it was, for undo */
+    fun put(c: Creator) = replace(c)
 
     fun setHandle(c: Creator, handle: String) {
         val h = handle.trim().removePrefix("https://").removePrefix("www.").removePrefix("tiktok.com/").removePrefix("@").trim('/').lowercase()
         if (h.isBlank()) replace(c.copy(tiktok = null, ttName = null, ttAvatar = null, ttFollowers = null, match = Match.NONE))
-        else replace(c.copy(tiktok = h, ttName = null, ttAvatar = null, ttFollowers = null, match = Match.MANUAL))
+        else {
+            replace(c.copy(tiktok = h, ttName = null, ttAvatar = null, ttFollowers = null, match = Match.MANUAL))
+            // fill in their picture and name if tiktok answers
+            viewModelScope.launch {
+                val p = matcher.profile(h) ?: return@launch
+                val now = _creators.value.firstOrNull { it.id == c.id && it.tiktok == h } ?: return@launch
+                replace(now.copy(ttName = p.name, ttAvatar = p.avatar, ttFollowers = p.followers))
+            }
+        }
     }
 
     fun remove(c: Creator) = edit { list -> list.filter { it.id != c.id } }
@@ -117,6 +137,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAll() { stop(); edit { emptyList() } }
 
     /** the next creator worth following, for the big button */
-    fun next(): Creator? = _creators.value.filter { it.hasTiktok && !it.followed }
-        .minByOrNull { if (it.match == Match.GUESS) 1 else 0 }
+    fun next(): Creator? = queue(_creators.value).firstOrNull()
+
+    /** tiktok handles as text, for the share sheet */
+    fun shareText(): String {
+        val list = _creators.value.filter { it.hasTiktok && !it.skipped }
+        return "my tiktok list, moved from youtube with subhop\n\n" +
+            list.joinToString("\n") { "${it.title}: ${tiktokProfile(it.tiktok!!)}" }
+    }
+
+    fun exportCsv(uri: Uri) = viewModelScope.launch {
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { w ->
+                    w.write("youtube channel,youtube url,tiktok,tiktok url,match,followed,skipped\n")
+                    for (c in _creators.value) {
+                        w.write(listOf(c.title, c.ytUrl, c.tiktok?.let { "@$it" }.orEmpty(), c.tiktok?.let(::tiktokProfile).orEmpty(),
+                            c.match.name.lowercase(), c.followed.toString(), c.skipped.toString()).joinToString(",", transform = ::csvCell))
+                        w.write("\n")
+                    }
+                } ?: error("no stream")
+            }.isSuccess
+        }
+        message.value = if (ok) "saved" else "couldn't save the file"
+    }
+
+    companion object {
+        fun queue(list: List<Creator>) = list.filter { it.todo }.sortedBy { if (it.match == Match.GUESS) 1 else 0 }
+        fun csvCell(s: String) = if (s.any { it == ',' || it == '"' || it == '\n' }) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    }
 }

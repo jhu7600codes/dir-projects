@@ -68,4 +68,14 @@ class ParsingTest {
         assertNull(Links.manualCreator("hi"))
         assertEquals("149.6m", compact(149_600_000))
     }
+
+    @Test fun queueAndCsv() {
+        val a = Creator("a", "A", "u", tiktok = "a", match = Match.GUESS)
+        val b = Creator("b", "B", "u", tiktok = "b", match = Match.LINKED)
+        val c = Creator("c", "C", "u", tiktok = "c", match = Match.LINKED, skipped = true)
+        val d = Creator("d", "D", "u", tiktok = "d", match = Match.LINKED, followed = true)
+        assertEquals(listOf("b", "a"), MainViewModel.queue(listOf(a, b, c, d)).map { it.id })
+        assertEquals("\"a, \"\"b\"\"\"", MainViewModel.csvCell("a, \"b\""))
+        assertEquals("plain", MainViewModel.csvCell("plain"))
+    }
 }
