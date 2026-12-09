@@ -18,6 +18,7 @@ object TikTok {
         App("com.zhiliaoapp.musically", "tiktok"),
         App("com.ss.android.ugc.trill", "tiktok"),
         App("com.zhiliaoapp.musically.go", "tiktok lite"),
+        App("com.zhiliaoapp.musically.gt", "tiktok lite"),
         App("com.tiktok.lite.go", "tiktok lite"),
     )
 

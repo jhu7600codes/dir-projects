@@ -12,6 +12,7 @@
         <package android:name="com.zhiliaoapp.musically" />
         <package android:name="com.ss.android.ugc.trill" />
         <package android:name="com.zhiliaoapp.musically.go" />
+        <package android:name="com.zhiliaoapp.musically.gt" />
         <package android:name="com.tiktok.lite.go" />
         <!-- to spot tiktok builds by name, whatever their package is -->
         <intent>
