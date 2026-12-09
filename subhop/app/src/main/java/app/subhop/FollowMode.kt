@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PictureInPicture
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -52,6 +53,8 @@ fun FollowMode(
     onSkip: (Creator) -> Unit,
     onNotThem: (Creator) -> Unit,
     onUndo: (() -> Unit)?,
+    overlayOn: Boolean = true,
+    onOverlay: () -> Unit = {},
 ) {
     val queue = remember(creators) { MainViewModel.queue(creators) }
     val current = queue.firstOrNull()
@@ -74,6 +77,22 @@ fun FollowMode(
                 )
             }
             IconButton({ onUndo?.invoke() }, enabled = onUndo != null) { Icon(Icons.AutoMirrored.Rounded.Undo, "undo") }
+        }
+
+        if (!overlayOn && current != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.PictureInPicture, null, Modifier.size(18.dp), tint = Cyan)
+                Text(
+                    "float a next button over tiktok, no coming back here each time",
+                    Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onOverlay) { Text("turn on") }
+            }
         }
 
         AnimatedContent(

@@ -21,11 +21,10 @@ enum class Sort { ADDED, NAME, FOLLOWERS, STATUS }
 data class Progress(val done: Int, val total: Int)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = Store(app)
+    init { Repo.init(app) }
     private val matcher = Matcher()
 
-    private val _creators = MutableStateFlow(store.load())
-    val creators: StateFlow<List<Creator>> = _creators.asStateFlow()
+    val creators: StateFlow<List<Creator>> = Repo.creators
 
     private val _progress = MutableStateFlow<Progress?>(null)
     val progress: StateFlow<Progress?> = _progress.asStateFlow()
@@ -38,9 +37,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var job: Job? = null
 
     private fun edit(block: (List<Creator>) -> List<Creator>) {
-        _creators.update(block)
-        val snapshot = _creators.value
-        viewModelScope.launch(Dispatchers.IO) { store.save(snapshot) }
+        Repo.edit(block)
     }
 
     private fun replace(c: Creator) = edit { list -> list.map { if (it.id == c.id) c else it } }
@@ -53,7 +50,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             message.value = "no subscriptions in that file. pick subscriptions.csv or the takeout zip"
             return@launch
         }
-        val have = _creators.value.map { it.id }.toSet()
+        val have = creators.value.map { it.id }.toSet()
         val fresh = found.filter { it.id !in have }
         edit { it + fresh }
         message.value = if (fresh.isEmpty()) "you already have all ${found.size} of those" else "added ${fresh.size} channels"
@@ -62,7 +59,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addManual(input: String): Boolean {
         val c = Links.manualCreator(input) ?: return false
-        if (_creators.value.any { it.id == c.id || (it.ytHandle != null && it.ytHandle.equals(c.ytHandle, true)) }) {
+        if (creators.value.any { it.id == c.id || (it.ytHandle != null && it.ytHandle.equals(c.ytHandle, true)) }) {
             message.value = "that one's already on your list"
             return true
         }
@@ -74,7 +71,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** looks up everyone not found yet (or everyone, with [again]) */
     fun findAll(again: Boolean = false) {
         if (job?.isActive == true) return
-        val todo = _creators.value.filter {
+        val todo = creators.value.filter {
             !it.followed && it.match != Match.MANUAL &&
                 !it.skipped && (again || it.match == Match.UNCHECKED || it.match == Match.ERROR)
         }
@@ -94,7 +91,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.forEach { it.join() }
             _progress.value = null
-            val errors = _creators.value.count { it.match == Match.ERROR }
+            val errors = creators.value.count { it.match == Match.ERROR }
             if (errors > 0) message.value = "$errors couldn't be checked, tap check again later"
         }
     }
@@ -103,7 +100,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun recheck(c: Creator) = viewModelScope.launch {
         val r = matcher.match(c.copy(match = Match.UNCHECKED))
-        val now = _creators.value.firstOrNull { it.id == c.id } ?: return@launch
+        val now = creators.value.firstOrNull { it.id == c.id } ?: return@launch
         replace(r.copy(followed = now.followed, skipped = now.skipped))
     }
 
@@ -122,7 +119,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // fill in their picture and name if tiktok answers
             viewModelScope.launch {
                 val p = matcher.profile(h) ?: return@launch
-                val now = _creators.value.firstOrNull { it.id == c.id && it.tiktok == h } ?: return@launch
+                val now = creators.value.firstOrNull { it.id == c.id && it.tiktok == h } ?: return@launch
                 replace(now.copy(ttName = p.name, ttAvatar = p.avatar, ttFollowers = p.followers))
             }
         }
@@ -137,11 +134,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearAll() { stop(); edit { emptyList() } }
 
     /** the next creator worth following, for the big button */
-    fun next(): Creator? = queue(_creators.value).firstOrNull()
+    fun next(): Creator? = queue(creators.value).firstOrNull()
 
     /** tiktok handles as text, for the share sheet */
     fun shareText(): String {
-        val list = _creators.value.filter { it.hasTiktok && !it.skipped }
+        val list = creators.value.filter { it.hasTiktok && !it.skipped }
         return "my tiktok list, moved from youtube with subhop\n\n" +
             list.joinToString("\n") { "${it.title}: ${tiktokProfile(it.tiktok!!)}" }
     }
@@ -151,7 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             runCatching {
                 getApplication<Application>().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { w ->
                     w.write("youtube channel,youtube url,tiktok,tiktok url,match,followed,skipped\n")
-                    for (c in _creators.value) {
+                    for (c in creators.value) {
                         w.write(listOf(c.title, c.ytUrl, c.tiktok?.let { "@$it" }.orEmpty(), c.tiktok?.let(::tiktokProfile).orEmpty(),
                             c.match.name.lowercase(), c.followed.toString(), c.skipped.toString()).joinToString(",", transform = ::csvCell))
                         w.write("\n")

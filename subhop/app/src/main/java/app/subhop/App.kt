@@ -22,6 +22,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,18 @@ fun App(vm: MainViewModel = viewModel()) {
     var adding by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
+    var overlayOn by remember { mutableStateOf(Overlay.on(ctx)) }
+    var overlayAsk by remember { mutableStateOf(false) }
+    // the permission is granted in android settings, so look again whenever we come back
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (Overlay.wanted(ctx) && Overlay.allowed(ctx)) overlayOn = true
+        if (!Overlay.allowed(ctx)) overlayOn = false
+    }
+    fun toggleOverlay() {
+        if (overlayOn) { Overlay.setWanted(ctx, false); overlayOn = false }
+        else if (Overlay.allowed(ctx)) { Overlay.setWanted(ctx, true); overlayOn = true }
+        else overlayAsk = true
+    }
     var selected by remember { mutableStateOf<Creator?>(null) }
     var editing by remember { mutableStateOf<Creator?>(null) }
     // the creator as it was before the last follow or skip in follow mode
@@ -72,6 +87,7 @@ fun App(vm: MainViewModel = viewModel()) {
         val h = c.tiktok ?: return
         ctx.openTiktok(tiktokProfile(h))
         vm.setFollowed(c, true)
+        Overlay.show(ctx, c)
         if (!quiet) undoable("marked @$h as followed", c)
     }
 
@@ -95,6 +111,11 @@ fun App(vm: MainViewModel = viewModel()) {
                                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.shareText())
                                 ctx.startActivity(Intent.createChooser(send, "share your list"))
                             }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
+                            DropdownMenuItem(
+                                { Text("floating bar over tiktok") }, { menu = false; toggleOverlay() },
+                                leadingIcon = { Icon(Icons.Rounded.PictureInPicture, null) },
+                                trailingIcon = { Switch(overlayOn, null, Modifier.scale(.8f)) },
+                            )
                             DropdownMenuItem({ Text("open follows in…") }, { menu = false; choosing = true }, leadingIcon = { Icon(Icons.Rounded.PhoneAndroid, null) })
                             DropdownMenuItem({ Text("save as csv") }, { menu = false; exporter.launch("subhop.csv") }, leadingIcon = { Icon(Icons.Rounded.Download, null) })
                             HorizontalDivider()
@@ -120,6 +141,8 @@ fun App(vm: MainViewModel = viewModel()) {
                     onSkip = { lastBefore = it; vm.setSkipped(it, true) },
                     onNotThem = { editing = it },
                     onUndo = lastBefore?.let { b -> { vm.put(b); lastBefore = null } },
+                    overlayOn = overlayOn,
+                    onOverlay = ::toggleOverlay,
                 )
                 else -> ListScreen(
                     creators = creators,
@@ -141,6 +164,25 @@ fun App(vm: MainViewModel = viewModel()) {
         }
     }
 
+    if (overlayAsk) AlertDialog(
+        onDismissRequest = { overlayAsk = false },
+        icon = { Icon(Icons.Rounded.PictureInPicture, null) },
+        title = { Text("floating bar over tiktok") },
+        text = {
+            Text(
+                "while you're in tiktok, a little bar floats on top with \"‹ subhop\" to come back and \"next ›\" to jump to the next creator. " +
+                    "android needs you to allow \"display over other apps\" for subhop. find subhop on the next screen and turn it on.",
+            )
+        },
+        confirmButton = {
+            TextButton({
+                overlayAsk = false
+                Overlay.setWanted(ctx, true)
+                ctx.startActivity(Overlay.permissionIntent(ctx))
+            }) { Text("allow it") }
+        },
+        dismissButton = { TextButton({ overlayAsk = false }) { Text("not now") } },
+    )
     if (choosing) OpenWithDialog(onDismiss = { choosing = false })
     if (adding) AddDialog(onDismiss = { adding = false }, onAdd = vm::addManual)
     if (clearing) AlertDialog(

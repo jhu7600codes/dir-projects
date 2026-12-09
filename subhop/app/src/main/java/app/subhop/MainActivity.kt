@@ -22,6 +22,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // back in subhop, so the floating bar over tiktok isn't needed
+        Overlay.hide(this)
+    }
 }
 
 fun Context.open(url: String) {

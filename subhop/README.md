@@ -14,6 +14,10 @@ moving from youtube shorts to tiktok? subhop takes the channels you're subscribe
 
 tiktok has no api for following people, and bots that auto-follow get accounts flagged, so the last tap is always yours.
 
+## floating bar over tiktok
+
+turn it on in the menu ("floating bar over tiktok") or from the tip in follow mode. while you're in tiktok a small bar floats on top: `‹ subhop` takes you back, `next ›` opens the next creator right in tiktok, drag it by the middle, `×` hides it. it uses android's "display over other apps" permission (not accessibility), shows a quiet notification while it's up, and goes away when you're back in subhop. it never taps follow for you.
+
 ## other bits
 
 - add channels by hand: a youtube link, `@handle` or `/channel/UC...` link
