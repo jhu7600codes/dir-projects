@@ -10,6 +10,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // same maven central on its other host, for when repo.maven.apache.org rate limits
+        maven("https://repo1.maven.org/maven2/")
     }
 }
 

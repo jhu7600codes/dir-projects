@@ -13,17 +13,38 @@ android {
         applicationId = "app.subhop"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.4.1"
     }
 
+    // one fixed key for every build so updates install over the old version. the key is kept out
+    // of git: put it at signing/subhop.jks and its passwords in local.properties
+    // (subhop.storePassword, subhop.keyPassword). without it builds fall back to the debug key.
+    val localProps = java.util.Properties().apply {
+        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    val keyFile = rootProject.file("signing/subhop.jks")
+    signingConfigs {
+        create("subhop") {
+            if (keyFile.exists()) {
+                storeFile = keyFile
+                storePassword = localProps.getProperty("subhop.storePassword")
+                keyAlias = "subhop"
+                keyPassword = localProps.getProperty("subhop.keyPassword")
+            }
+        }
+    }
+    val signer = if (keyFile.exists()) signingConfigs.getByName("subhop") else signingConfigs.getByName("debug")
+
     buildTypes {
+        debug {
+            signingConfig = signer
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // signs with the debug key unless you wire up your own release keystore
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signer
         }
     }
 
