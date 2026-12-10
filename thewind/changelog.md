@@ -2,6 +2,13 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.2001 (hotfix)
+- real weather actually loads now: asks for a fresh location when the phone has none saved, remembers the last place, refreshes when you come back to the app
+- backup weather source (wttr.in) when open-meteo is down
+- settings shows the weather status and has a refresh weather button. "use my location" opens app settings if android stopped asking
+- menu text was black on the dark theme, now it follows the theme
+- a little visual fix in the sky
+
 ## 2.200 (native android)
 - theWIND is now a real android app (kotlin + jetpack compose), rebuilt from the web version
 - swipe anywhere to blow: up, down, left, right. no touch zones. the wind keeps blowing softly and fades out
