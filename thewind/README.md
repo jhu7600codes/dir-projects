@@ -2,7 +2,7 @@
 
 you are the wind. a plastic bag is your friend. native android version of theWIND, kotlin + jetpack compose, material you, min sdk 26.
 
-current version: **2.2002** (see [changelog.md](changelog.md))
+current version: **2.2003** (see [changelog.md](changelog.md))
 
 ## how it plays
 - swipe anywhere: up, down, left, right. no buttons, no touch zones. your swipe becomes wind, the wind keeps blowing softly after you let go and fades out

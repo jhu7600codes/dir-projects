@@ -9,7 +9,6 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,8 +68,8 @@ object WeatherRepo {
         busy = true
         if (source == "default") source = "checking..."
         try {
-            // never hang on "checking": location 10 s + two weather sources 8 s each, tops
-            if (withTimeoutOrNull(30_000) { doRefresh(ctx, force) } == null && source == "checking...")
+            // never hang on "checking": location 15 s + the weather sources, 45 s tops
+            if (withTimeoutOrNull(45_000) { doRefresh(ctx, force) } == null && source == "checking...")
                 source = if (Save.cachedWeather() != null) "cached, timed out" else "timed out"
         } catch (e: Exception) {
             if (source == "checking...") source = "error"
@@ -91,6 +90,12 @@ object WeatherRepo {
         // no fix right now? the last place we knew is still close enough for weather
         val loc = fresh ?: Save.lastLat.takeIf { !it.isNaN() }?.let { it.toDouble() to Save.lastLon.toDouble() }
         if (loc == null) {
+            val approx = withContext(Dispatchers.IO) { wttr(null) }
+            if (approx != null) {
+                current = approx.first; windKmh = approx.second; source = "live, rough area"
+                Save.cacheWeather(approx.first.name); Save.cachedWindKmh = approx.second
+                return
+            }
             source = when {
                 !hasPermission(ctx) -> "no location permission"
                 !locationOn(ctx) -> "location is off"
@@ -110,39 +115,45 @@ object WeatherRepo {
         if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled else lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
     }.getOrDefault(false)
 
-    /** a recent cached fix if the phone has one, otherwise ask for a fresh coarse one (10 s max) */
+    /**
+     * a recent saved fix if the phone has one. otherwise listen on every enabled location source at
+     * once (network, fused, gps...) and take whichever answers first, 15 s max. an old saved fix
+     * (up to a month) is still fine for weather if nothing answers.
+     */
     @SuppressLint("MissingPermission")
     private suspend fun findLocation(ctx: Context): Pair<Double, Double>? {
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val providers = runCatching { lm.getProviders(true) }.getOrDefault(emptyList())
-        val known = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+            .filter { it != LocationManager.PASSIVE_PROVIDER }
+        val all = runCatching { lm.allProviders }.getOrDefault(emptyList())
+        val known = all.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
         if (known != null && System.currentTimeMillis() - known.time < 6 * 3600_000L) return known.latitude to known.longitude
-        val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
-            .firstOrNull { it in providers }
-        val fresh = provider?.let { p ->
-            withTimeoutOrNull(10_000) {
-                suspendCancellableCoroutine<Location?> { cont ->
-                    runCatching {
-                        if (Build.VERSION.SDK_INT >= 30) {
-                            val cancel = CancellationSignal()
-                            cont.invokeOnCancellation { cancel.cancel() }
-                            lm.getCurrentLocation(p, cancel, ctx.mainExecutor) { if (cont.isActive) cont.resume(it) }
-                        } else {
-                            val listener = object : LocationListener {
-                                override fun onLocationChanged(l: Location) { if (cont.isActive) cont.resume(l) }
-                                @Deprecated("old api") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
-                                override fun onProviderEnabled(p: String) {}
-                                override fun onProviderDisabled(p: String) { if (cont.isActive) cont.resume(null) }
-                            }
-                            cont.invokeOnCancellation { lm.removeUpdates(listener) }
-                            @Suppress("DEPRECATION") lm.requestSingleUpdate(p, listener, Looper.getMainLooper())
-                        }
-                    }.onFailure { if (cont.isActive) cont.resume(null) }
+        val fresh = if (providers.isEmpty()) null else withTimeoutOrNull(15_000) {
+            suspendCancellableCoroutine<Location?> { cont ->
+                val listeners = ArrayList<LocationListener>()
+                fun done(l: Location?) {
+                    if (!cont.isActive) return
+                    listeners.forEach { runCatching { lm.removeUpdates(it) } }
+                    cont.resume(l)
                 }
+                for (p in providers) {
+                    val listener = object : LocationListener {
+                        override fun onLocationChanged(l: Location) = done(l)
+                        @Deprecated("old api") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                        override fun onProviderEnabled(p: String) {}
+                        override fun onProviderDisabled(p: String) {}
+                    }
+                    runCatching {
+                        lm.requestLocationUpdates(p, 1000L, 0f, listener, Looper.getMainLooper())
+                        listeners += listener
+                    }
+                }
+                if (listeners.isEmpty()) done(null)
+                cont.invokeOnCancellation { listeners.forEach { runCatching { lm.removeUpdates(it) } } }
             }
         }
-        val best = fresh ?: known
-        return best?.let { it.latitude to it.longitude }
+        val old = known?.takeIf { System.currentTimeMillis() - it.time < 30 * 24 * 3600_000L }
+        return (fresh ?: old)?.let { it.latitude to it.longitude }
     }
 
     private fun get(url: String): String {
@@ -164,8 +175,10 @@ object WeatherRepo {
     }.getOrNull()
 
     /** backup if open-meteo is down or rate limited: wttr.in, also no key */
-    private fun wttr(loc: Pair<Double, Double>) = runCatching {
-        val body = get("https://wttr.in/%.2f,%.2f?format=j1".format(java.util.Locale.US, loc.first, loc.second))
+    private fun wttr(loc: Pair<Double, Double>?) = runCatching {
+        // with no position wttr.in guesses the city from the connection, good enough for a sky
+        val body = get(if (loc == null) "https://wttr.in/?format=j1"
+            else "https://wttr.in/%.2f,%.2f?format=j1".format(java.util.Locale.US, loc.first, loc.second))
         val cur = JSONObject(body).getJSONArray("current_condition").getJSONObject(0)
         fromWwo(cur.getString("weatherCode").toInt()) to cur.optString("windspeedKmph", "0").toFloat()
     }.getOrNull()

@@ -2,9 +2,13 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.2003 (hotfix)
+- "no location fix" fixed: the game now listens on every location source at once (network, fused, gps) for up to 15 s and takes the first answer, and an older saved position still counts
+- if the phone still can't find itself, the sky uses wttr.in's rough guess of your city instead of giving up
+
 ## 2.2002 (hotfix)
 - mode cards, skins and achievements had black text on the dark theme, now everything follows the theme
-- the weather chip says "checking..." while it looks outside, and never hangs: it gives up after 30 s and tells you why
+- the weather chip says "checking..." while it looks outside, and never hangs: it gives up after 45 s and tells you why
 
 ## 2.2001 (hotfix)
 - real weather actually loads now: asks for a fresh location when the phone has none saved, remembers the last place, refreshes when you come back to the app
