@@ -20,7 +20,7 @@ import app.thewind.sky.Weather
 import kotlin.random.Random
 
 /**
- * endless: open sky with lamps hanging from heaven. daily/story: the city, buildings just bounce you
+ * normal/daily/story: the city, buildings just bounce you. free roam: open sky with lamps hanging from heaven
  * (the humans get disturbed), and don't go up where the planes are.
  * also runs the daily challenge (fixed seed + a modifier) and free roam (no fail state).
  */
@@ -127,7 +127,10 @@ open class NormalSession(
         // the edges of the world
         if (sky) {
             if (bag.y < Physics.SKY_CEILING_Y) { bag.y = Physics.SKY_CEILING_Y; bag.vy = kotlin.math.abs(bag.vy) * 0.4f + 40f; pilot.wind.y = maxOf(pilot.wind.y, 0f) }
-            if (bag.y - bag.radius > Physics.SKY_FLOOR_Y) crash("fell", "the bag sank into the clouds")
+            if (freeRoam) {
+                val floor = Physics.SKY_FLOOR_Y - 90f
+                if (bag.y > floor) { bag.y = floor; bag.vy = -kotlin.math.abs(bag.vy) * 0.5f - 60f; pilot.wind.y = minOf(pilot.wind.y, 0f) }
+            } else if (bag.y - bag.radius > Physics.SKY_FLOOR_Y) crash("fell", "the bag sank into the clouds")
             return
         }
         if (freeRoam) {

@@ -40,22 +40,22 @@ object Modes {
 
     val all = mutableListOf(
         ModeInfo(
-            "normal", "endless", "endless flight through the open sky", Icons.Rounded.Air, "m",
+            "normal", "normal", "endless survival through the city", Icons.Rounded.Air, "m",
+            windTutorial + listOf(
+                "don't touch the ground. buildings and hotels are solid, you just bump off them.",
+                "don't fly too high, the planes up there will suck you into an engine.",
+            ),
+        ) { NormalSession("normal", WeatherRepo.forRun()) },
+        ModeInfo(
+            "free", "free roam", "just the open sky. light poles hang from heaven", Icons.Rounded.Cloud, "m",
             windTutorial + listOf(
                 "no city up here. light poles hang from heaven on long chains, hook onto them to rest.",
-                "don't sink into the sea of clouds below, that ends the run. the top of the sky just bounces you back.",
+                "nothing can end your run. the clouds below and the top of the sky just bounce you back. chill, fly forever.",
             ),
         ) {
-            NormalSession("normal", WeatherRepo.forRun(),
+            NormalSession("free", WeatherRepo.forRun(),
                 cfg = WorldCfg(buildings = false, humans = false, planes = false, skyPoles = true, poleSpacing = Physics.SKY_POLE_SPACING),
-                sky = true)
-        },
-        ModeInfo(
-            "free", "free roam", "no buildings, no people, no planes. just fly", Icons.Rounded.Cloud, "m",
-            windTutorial + listOf("nothing can end your run here. bounce off the street, chill, fly forever."),
-        ) {
-            NormalSession("free", WeatherRepo.forRun(), cfg = WorldCfg(buildings = false, humans = false, planes = false),
-                freeRoam = true, ghostKey = null)
+                freeRoam = true, ghostKey = null, sky = true)
         },
         ModeInfo(
             "bird", "bird mode", "be a bird. snatch plastic bags out of the air", Icons.Rounded.FlutterDash, "bags",

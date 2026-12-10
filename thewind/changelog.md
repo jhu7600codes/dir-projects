@@ -2,8 +2,11 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.2101 (hotfix)
+- oops, the sky went to the wrong mode. normal is back in the city, and free roam is now the open sky with the lamps hanging from heaven. nothing ends a free roam run, the clouds just bounce you up
+
 ## 2.210 (big patch)
-- endless mode is now just the open sky: no city, light poles hang from heaven on long chains, and a sea of clouds waits below. the top of the sky bounces you back
+- the open sky: no city, light poles hang from heaven on long chains, and a sea of clouds waits below
 - buildings got way less absurd (shorter, thinner, more space between them) and they're solid now: you bump off them instead of losing the run
 - the jitter meter is gone. the people are still around, they just don't care how you fly anymore
 - ui refresh: glassy hud pills, centered banners, achievement toasts with a trophy, run stats on the game over card, colored mode icons and a progress bar on the daily card
