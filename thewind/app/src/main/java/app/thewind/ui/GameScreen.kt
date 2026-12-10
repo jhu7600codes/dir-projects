@@ -129,9 +129,10 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
 
         Hud(session, frame, onPause = { paused = true })
 
+        GlassTheme {
         AnimatedVisibility(paused && !session.over, enter = fadeIn(), exit = fadeOut()) {
             Scrim {
-                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)) {
+                Card(Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2E).copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("paused", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("${Clock.format(session.env.hour)} · ${session.env.weather.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -150,6 +151,7 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
         }
 
         if (tutorial) Tutorial(mode) { Save.markTutorialSeen(mode.id); tutorial = false }
+        }
     }
 }
 
@@ -181,8 +183,8 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
                 fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("${phase.label} · ${session.env.weather.label}", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
         }
-        FilledTonalIconButton(onClick = onPause, modifier = Modifier.align(Alignment.TopEnd)) {
-            Icon(Icons.Rounded.Pause, "pause")
+        Box(Modifier.align(Alignment.TopEnd).size(48.dp).pressable(onPause).glassPanel(50), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Pause, "pause", tint = Color.White)
         }
         session.banner?.let { b ->
             Column(
@@ -218,7 +220,7 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
 
 @Composable
 private fun Scrim(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Color(0xFF070B14).copy(alpha = 0.55f)).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
 }
@@ -227,8 +229,8 @@ private fun Scrim(content: @Composable () -> Unit) {
 private fun GameOver(session: Session, mode: ModeInfo, onRetry: () -> Unit, onExit: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
         Card(
-            Modifier.widthIn(max = 420.dp).padding(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
+            Modifier.widthIn(max = 460.dp).padding(16.dp).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2E).copy(alpha = 0.88f), contentColor = MaterialTheme.colorScheme.onSurface),
             shape = RoundedCornerShape(28.dp),
         ) {
             Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -261,7 +263,7 @@ private fun GameOver(session: Session, mode: ModeInfo, onRetry: () -> Unit, onEx
 private fun Tutorial(mode: ModeInfo, onDone: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
-        Card(Modifier.widthIn(max = 480.dp).padding(16.dp), shape = RoundedCornerShape(28.dp)) {
+        Card(Modifier.widthIn(max = 480.dp).padding(16.dp).border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp)), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A2E).copy(alpha = 0.9f), contentColor = Color.White)) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(mode.icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(8.dp))

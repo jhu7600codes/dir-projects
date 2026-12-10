@@ -41,3 +41,24 @@ fun WindTheme(content: @Composable () -> Unit) {
         )
     }
 }
+
+/** pages float on a dimmed sky, so they always use the dark scheme, with see-through containers */
+@Composable
+fun GlassTheme(content: @Composable () -> Unit) {
+    val ctx = LocalContext.current
+    val base = if (Build.VERSION.SDK_INT >= 31) dynamicDarkColorScheme(ctx) else darkFallback
+    val scheme = base.copy(
+        background = Color.Transparent, surface = Color.Transparent,
+        surfaceContainer = Color(0xFF0D1524).copy(alpha = 0.62f),
+        surfaceContainerHigh = Color(0xFF16213A).copy(alpha = 0.8f),
+        surfaceContainerHighest = Color(0xFF1C2944).copy(alpha = 0.85f),
+        primaryContainer = base.primaryContainer.copy(alpha = 0.75f),
+        onSurface = Color.White, onBackground = Color.White,
+        onSurfaceVariant = Color.White.copy(alpha = 0.72f),
+    )
+    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides Color.White, content = content,
+        )
+    }
+}

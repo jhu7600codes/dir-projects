@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.thewind.BuildConfig
 import app.thewind.audio.SoundEngine
 import app.thewind.data.Catalog
@@ -71,16 +72,22 @@ import java.time.LocalDate
 
 @Composable
 fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
-    // a surface so text picks up the theme's on-background color (it was falling back to black)
-    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground) {
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "back") }
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    // the same live sky as the hub, dimmed, with the page floating on top
+    Box(Modifier.fillMaxSize()) {
+        Backdrop()
+        Box(Modifier.fillMaxSize().background(Color(0xFF070B14).copy(alpha = 0.55f)))
+        GlassTheme {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).pressable(onBack).glassPanel(50), contentAlignment = Alignment.Center) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "back", tint = Color.White)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(title, fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White)
+                }
+                Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { content() }
+            }
         }
-        Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { content() }
-    }
     }
 }
 

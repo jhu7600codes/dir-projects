@@ -2,6 +2,12 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.220 (big patch)
+- brand new hub: the menus live in the open sky now, with the hanging lamps and the sea of clouds drifting by
+- a big play button for normal mode, glass tiles for every other mode (each with its own color), a gold daily card with a progress bar
+- skins, achievements, high scores and settings float on the same sky, frosted glass everywhere
+- pause, game over and tutorials got the glass look too, buttons squish a little when you press them
+
 ## 2.2101 (hotfix)
 - oops, the sky went to the wrong mode. normal is back in the city, and free roam is now the open sky with the lamps hanging from heaven. nothing ends a free roam run, the clouds just bounce you up
 
