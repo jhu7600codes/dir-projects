@@ -121,18 +121,28 @@ object Art {
         drawCircle(sky.copy(alpha = a), r * 0.92f, c + Offset(r * 0.45f, -r * 0.25f))
     }
 
-    /** the trian, like the drawing: a big green triangle with little ones orbiting it */
+    /**
+     * the trian, like the drawing: a tilted green triangle with three small triangles fixed
+     * just outside the middle of each edge, pointing outward like sun rays. they don't move.
+     */
     fun DrawScope.trianGlyph(c: Offset, r: Float, t: Float, a: Float = 1f) {
-        drawCircle(Color(0xFF7CFF7A).copy(alpha = 0.18f * a), r * 2.1f, c)
-        tri(c, r, t * 0.3f, Color(0xFF3FBF4A).copy(alpha = a))
-        tri(c, r * 0.7f, t * 0.3f, Color(0xFF66D96B).copy(alpha = a * 0.6f))
+        val fill = Color(0xFF5CCB5F).copy(alpha = a)
+        val edge = Color(0xFF2E8B36).copy(alpha = a)
+        val tilt = -0.87f                       // big triangle points up-left, right and down
+        drawCircle(Color(0xFF7CFF7A).copy(alpha = (0.16f + 0.04f * sin(t * 1.5f)) * a), r * 2.2f, c)
+        tri(c, r, tilt, fill)
+        tri(c, r, tilt, edge, Stroke(r * 0.07f))
         for (i in 0 until 3) {
-            val ang = t * 0.6f + i * 2.094f
-            tri(c + Offset(cos(ang), sin(ang)) * (r * 1.6f), r * 0.22f, -t, Color(0xFF3FBF4A).copy(alpha = a))
+            // outward direction of each edge = vertex direction + 60 degrees
+            val dir = tilt - PI.toFloat() / 2 + i * 2.094f + PI.toFloat() / 3
+            val p = c + Offset(cos(dir), sin(dir)) * (r * 1.3f)
+            val rot = dir + PI.toFloat() / 2      // apex points away from the center
+            tri(p, r * 0.26f, rot, fill)
+            tri(p, r * 0.26f, rot, edge, Stroke(r * 0.05f))
         }
     }
 
-    private fun DrawScope.tri(c: Offset, r: Float, rot: Float, col: Color) {
+    private fun DrawScope.tri(c: Offset, r: Float, rot: Float, col: Color, style: Stroke? = null) {
         path.reset()
         for (i in 0 until 3) {
             val ang = rot + i * 2.094f - PI.toFloat() / 2
@@ -140,7 +150,7 @@ object Art {
             if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
         }
         path.close()
-        drawPath(path, col)
+        if (style == null) drawPath(path, col) else drawPath(path, col, style = style)
     }
 
     private fun DrawScope.cloud(o: Offset, s: Float, col: Color) {
