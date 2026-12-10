@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- wind streaks -->
+    <path android:strokeColor="#CCFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M24,42 C34,38 40,46 50,42" />
+    <path android:strokeColor="#99FFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
+        android:pathData="M22,66 C32,62 38,70 46,66" />
+    <!-- the bag -->
+    <path android:fillColor="#FFF7F7F2"
+        android:pathData="M54,40 L60,40 C60,34 64,32 66,36 C68,32 72,34 72,40 L80,40 L84,74 C78,78 60,80 52,74 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#66000000" android:strokeWidth="1.5"
+        android:pathData="M60,50 C64,56 70,56 76,50" />
+</vector>

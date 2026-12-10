@@ -1,0 +1,38 @@
+package app.thewind.ui
+
+import android.os.Build
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+
+val TrianGreen = Color(0xFF3FBF4A)
+
+private val darkFallback = darkColorScheme(
+    primary = Color(0xFF8FCBEF), onPrimary = Color(0xFF00344B),
+    primaryContainer = Color(0xFF1C4C66), onPrimaryContainer = Color(0xFFC6E7FF),
+    secondary = Color(0xFFB5C9D7), tertiary = Color(0xFFCBC1E9),
+    background = Color(0xFF0F1417), surface = Color(0xFF0F1417),
+    surfaceContainer = Color(0xFF1B2125), surfaceContainerHigh = Color(0xFF252B2F),
+)
+private val lightFallback = lightColorScheme(
+    primary = Color(0xFF266687), primaryContainer = Color(0xFFC6E7FF),
+    secondary = Color(0xFF4E616D), tertiary = Color(0xFF625B7D),
+)
+
+@Composable
+fun WindTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    val ctx = LocalContext.current
+    val scheme = when {
+        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+        dark -> darkFallback
+        else -> lightFallback
+    }
+    MaterialTheme(colorScheme = scheme, content = content)
+}

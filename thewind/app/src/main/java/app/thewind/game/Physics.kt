@@ -1,0 +1,116 @@
+package app.thewind.game
+
+/**
+ * every physics knob in the game lives here so a physics patch (2.201) only touches this file.
+ * units: the world is VIEW_H units tall (screen height), x grows to the right, y grows down.
+ * time is in seconds, speeds in units/second.
+ */
+object Physics {
+    // ---- world frame ----
+    const val VIEW_H = 1000f
+    const val GROUND_Y = 900f              // street level
+    const val CAMERA_LEAD = 0.34f          // bag sits at this fraction of screen width
+    const val CAMERA_FOLLOW = 3.2f         // how fast the camera catches up (1/s)
+
+    // ---- the wind (your finger) ----
+    const val SWIPE_GAIN = 1.6f            // wind added per world unit your finger travels
+    const val SWIPE_MIN_SPEED = 120f       // world units/s, slower drags are ignored
+    const val WIND_MAX = 900f              // cap on how hard you can blow
+    const val WIND_FADE = 1.35f            // exponential fade after you let go (1/s), lower = longer tail
+    const val WIND_HOLD_FADE = 0.55f       // fade while the finger is still down
+    const val AMBIENT_BREEZE = 70f         // soft forward breeze so the city keeps coming
+
+    // ---- the bag ----
+    const val BAG_RADIUS = 26f
+    const val BAG_DRAG = 1.9f              // how quickly the bag matches the wind (1/s)
+    const val BAG_GRAVITY = 95f            // plastic is light: very gentle fall
+    const val BAG_MAX_SPEED = 1500f
+    const val FLUTTER_FORCE = 55f          // random wobble, keeps it alive and floaty
+    const val FLUTTER_RATE = 1.7f          // how often the flutter changes direction (hz-ish)
+    const val BAG_SPIN_DAMP = 2.5f
+
+    // ---- light poles, hooks and the slingshot ----
+    const val POLE_HEIGHT = 300f           // lamp head sits this far above the street
+    const val POLE_SPACING_MIN = 620f
+    const val POLE_SPACING_MAX = 1300f
+    const val HOOK_RADIUS = 46f            // how close the bag has to drift to snag
+    const val HOOK_MAX_SPEED = 900f        // faster than this and the bag just whips past
+    const val HOOK_SWING_SPRING = 18f
+    const val HOOK_SWING_DAMP = 3.5f
+    const val HOOK_LENGTH = 40f
+    const val HOOK_TIMEOUT = 6f            // the wind tears it loose after this many seconds
+    const val HOOK_COOLDOWN = 0.6f         // can't re-hook the same pole right away
+    const val SLINGSHOT_SPEED = 1350f      // the giant boost
+    const val SLINGSHOT_WIND = 650f        // plus a big forward gust that fades out
+    const val SLINGSHOT_LIFT = 0.28f       // a little upward kick so you don't faceplant
+    const val UNHOOK_NUDGE = 260f          // swiping any other way just lets go
+
+    // ---- gusts and weather ----
+    const val GUST_INTERVAL_MIN = 5f
+    const val GUST_INTERVAL_MAX = 12f
+    const val GUST_STRENGTH = 260f
+    const val GUST_DURATION = 1.6f
+    const val RAIN_GRAVITY = 85f           // wet bag is heavier
+    const val SNOW_GRAVITY = 35f
+    const val STORM_GUST_MULT = 2.2f
+    const val CLOUDY_GUST_MULT = 1.25f
+    const val REAL_WIND_GUST_PER_KMH = 0.015f   // real outside wind speed makes gusts a bit stronger
+
+    // ---- normal mode fail states ----
+    const val CEILING_WARN_Y = 170f        // planes up here, engines get loud
+    const val CEILING_DEATH_Y = 55f        // sucked into the engine
+    const val ERRATIC_PER_TURN = 3.0f      // meter added per full reversal, per 1000 units of finger travel
+    const val ERRATIC_PER_SPEED = 0.00012f // meter added per second per unit over the calm speed
+    const val ERRATIC_CALM_SPEED = 950f
+    const val ERRATIC_DECAY = 0.11f        // meter drains per second
+    const val ERRATIC_SWIPE_WINDOW = 0.45f // swipes closer than this count as "flailing"
+
+    // ---- buildings ----
+    const val BUILDING_GAP_MIN = 380f
+    const val BUILDING_GAP_MAX = 900f
+    const val BUILDING_W_MIN = 160f
+    const val BUILDING_W_MAX = 320f
+    const val BUILDING_H_MIN = 160f
+    const val BUILDING_H_MAX = 480f
+    const val HOTEL_CHANCE = 0.22f
+    const val HOTEL_H_MIN = 480f
+    const val HOTEL_H_MAX = 600f
+    const val SAFE_START = 1400f           // no buildings this close to the start
+
+    // ---- scoring ----
+    const val SCORE_PER_UNIT = 0.01f       // 100 units = 1 meter-ish
+
+    // ---- bird mode ----
+    const val BIRD_DRAG = 3.4f
+    const val BIRD_GRAVITY = 40f
+    const val BIRD_SWIPE_GAIN = 1.15f
+    const val BIRD_MAX_SPEED = 1100f
+    const val BIRD_CATCH_RADIUS = 52f
+    const val BIRD_LIVES = 3
+
+    // ---- human mode ----
+    const val FRAME_W = 300f
+    const val FRAME_H = 220f
+    const val FRAME_DRAG = 3.8f
+    const val FRAME_SWIPE_GAIN = 1.0f
+    const val SNAP_HOLD = 0.75f            // seconds the bag must stay framed
+    const val BATTERY_DRAIN = 2.4f         // percent per second
+    const val BATTERY_PER_PHOTO = 14f
+
+    // ---- party modes ----
+    const val PARTY_SHARED_WEIGHT = 0.65f  // how much of a player's swipe goes into the shared wind
+    const val PARTY_PERSONAL_WEIGHT = 0.6f // how much pushes only their own bag
+    const val PARTY_WANDER = 90f           // bags drift on their own when the wind is light
+    const val PARTY_LIGHT_WIND = 160f
+    const val MANAGER_GAIN = 1.2f
+    const val PARTY_ROUND_SECONDS = 90f
+
+    // ---- trian ----
+    const val TRIAN_ROLL_EVERY = 10f       // seconds between rolls
+    const val TRIAN_CHANCE = 0.025f        // per roll, so roughly once every ~7 minutes of flight
+    const val TRIAN_RADIUS = 46f
+    const val TRIAN_DRIFT = 60f
+
+    // ---- clock ----
+    const val GAME_SECONDS_PER_HOUR = 18f  // one in-game hour = 18 real seconds, a 36h day ~ 11 min
+}

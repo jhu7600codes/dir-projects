@@ -1,0 +1,18 @@
+# theWIND changelog
+
+versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
+
+## 2.200 (native android)
+- theWIND is now a real android app (kotlin + jetpack compose), rebuilt from the web version
+- swipe anywhere to blow: up, down, left, right. no touch zones. the wind keeps blowing softly and fades out
+- light poles: drift into one to hook on, swipe forward while hooked for a giant slingshot
+- mode hub with a card for every mode and your best score
+- modes: normal, free roam, bird, human, story, multiplayer, bag party, plus a daily challenge
+- real weather: the sky matches the weather outside (open-meteo, coarse location, cached, works offline). or random weather in settings
+- 36 hour days with a 36h clock and smooth sky transitions
+- skins for bags, birds and humans, trails, achievements
+- ghost replay of your best run, local high scores, haptics, synthesized sound and music
+- settings: swipe sensitivity, graphics quality, volumes, haptics, tutorials
+
+## 2.201 (planned)
+- physics fixes. all tunables live in game/Physics.kt
