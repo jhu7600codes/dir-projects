@@ -2,7 +2,7 @@
 
 you are the wind. a plastic bag is your friend. native android version of theWIND, kotlin + jetpack compose, material you, min sdk 26.
 
-current version: **2.2003** (see [changelog.md](changelog.md))
+current version: **2.210** (see [changelog.md](changelog.md))
 
 ## how it plays
 - swipe anywhere: up, down, left, right. no buttons, no touch zones. your swipe becomes wind, the wind keeps blowing softly after you let go and fades out
@@ -11,7 +11,7 @@ current version: **2.2003** (see [changelog.md](changelog.md))
 - days are 36 hours long, there's a 36h clock in the hud
 
 ## modes
-- **normal**: endless survival. don't touch the street, don't hit buildings or hotels, don't fly too wild (the humans get disturbed), don't go up where the planes are
+- **endless**: just the open sky. light poles hang from heaven on chains, don't sink into the sea of clouds below
 - **free roam**: no buildings, no people, no planes, no game over. just fly
 - **bird mode**: you're a bird, snatch plastic bags out of the air
 - **human mode**: aim your phone, frame the bag, post the photo, get likes

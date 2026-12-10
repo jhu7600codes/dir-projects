@@ -251,6 +251,7 @@ object Art {
             val top = p.headY * v.s
             val g = Physics.GROUND_Y * v.s
             val poleCol = lerp(Color(0xFF3B4048), Color(0xFF15181E), look.dark * 0.6f)
+            if (p.hang != null) { hangingLamp(v, env, x, top, poleCol, p == highlight); continue }
             drawLine(poleCol, Offset(x, g), Offset(x, top - 10f * v.s), strokeWidth = 9f * v.s)
             drawLine(poleCol, Offset(x, top - 10f * v.s), Offset(x + 40f * v.s, top - 6f * v.s), strokeWidth = 7f * v.s, cap = StrokeCap.Round)
             val hx = (p.headX - v.camX) * v.s
@@ -266,6 +267,79 @@ object Art {
         }
     }
 
+    /** a lamp hanging from heaven on a long chain */
+    private fun hangingLamp(v: View, env: Env, x: Float, top: Float, col: Color, hl: Boolean) = with(v.scope) {
+        val look = env.look
+        val chain = lerp(Color(0xFFB9C2CC), Color(0xFF4A5260), look.dark * 0.7f)
+        drawLine(Brush.verticalGradient(listOf(chain.copy(alpha = 0f), chain), 0f, top * 0.5f), Offset(x, 0f), Offset(x, top - 22f * v.s), strokeWidth = 3f * v.s)
+        if (v.quality > 0) {
+            var y = top * 0.45f
+            while (y < top - 26f * v.s) { drawCircle(chain, 3.2f * v.s, Offset(x, y), style = Stroke(1.6f * v.s)); y += 14f * v.s }
+        }
+        val lampOn = look.dark > 0.35f
+        val glow = if (look.green > 0.5f) Color(0xFFB8FF9A) else Color(0xFFFFE7A0)
+        if (v.quality > 0) drawCircle(Brush.radialGradient(listOf(glow.copy(alpha = if (lampOn) 0.5f * look.dark else 0.18f), Color.Transparent),
+            center = Offset(x, top + 8f * v.s), radius = 120f * v.s), radius = 120f * v.s, center = Offset(x, top + 8f * v.s))
+        // shade: a little trapezoid
+        path.reset()
+        path.moveTo(x - 10f * v.s, top - 22f * v.s); path.lineTo(x + 10f * v.s, top - 22f * v.s)
+        path.lineTo(x + 22f * v.s, top + 2f * v.s); path.lineTo(x - 22f * v.s, top + 2f * v.s); path.close()
+        drawPath(path, col)
+        drawCircle(if (lampOn) Color(0xFFFFF3C4) else Color(0xFFEDEFF2), 9f * v.s, Offset(x, top + 6f * v.s))
+        if (hl) drawCircle(Color.White.copy(alpha = 0.5f), Physics.HOOK_RADIUS * v.s, Offset(x, top), style = Stroke(2f * v.s))
+    }
+
+    // ---------------- open sky (endless) ----------------
+    private fun cloudTint(env: Env, a: Float): Color {
+        val look = env.look
+        val c = lerp(Color(0xFFF7F9FC), Color(0xFF39425A), look.dark * 0.85f)
+        return lerp(c, Color(0xFF8FD18A), look.green * 0.45f).copy(alpha = a)
+    }
+
+    fun farClouds(v: View, env: Env, time: Float) = with(v.scope) {
+        for (layer in 0..1) {
+            val par = 0.15f + layer * 0.15f
+            val col = cloudTint(env, 0.22f + layer * 0.12f)
+            val w = 420f
+            val start = ((v.camX * par) / w).toInt() - 1
+            for (i in start until start + (v.viewW / w).toInt() + 3) {
+                val k = i * 7 + layer * 1000
+                if (hash(k) < 0.35f) continue
+                val cx = (i * w + hash(k + 1) * 200f - v.camX * par) * v.s
+                val cy = (250f + layer * 220f + hash(k + 2) * 180f) * v.s
+                val r = (40f + hash(k + 3) * 40f) * v.s
+                drawCircle(col, r, Offset(cx, cy)); drawCircle(col, r * 0.8f, Offset(cx - r, cy + r * 0.25f))
+                drawCircle(col, r * 0.85f, Offset(cx + r, cy + r * 0.2f))
+                drawRoundRect(col, Offset(cx - r * 1.8f, cy), Size(r * 3.6f, r * 0.9f), CornerRadius(r * 0.45f))
+            }
+        }
+    }
+
+    fun heaven(v: View, env: Env) = with(v.scope) {
+        val glow = if (env.look.green > 0.5f) Color(0xFFD6FFC8) else Color(0xFFFFF6DA)
+        val a = 0.55f - env.look.dark * 0.3f
+        drawRect(Brush.verticalGradient(listOf(glow.copy(alpha = a), Color.Transparent), 0f, 200f * v.s), Offset.Zero, Size(size.width, 200f * v.s))
+    }
+
+    /** the sea of clouds you fall into */
+    fun cloudSea(v: View, env: Env, time: Float) = with(v.scope) {
+        for (row in 0..2) {
+            val par = 0.7f + row * 0.15f
+            val col = cloudTint(env, 0.55f + row * 0.2f)
+            val step = 110f
+            val baseY = 930f + row * 30f
+            val start = ((v.camX * par) / step).toInt() - 1
+            for (i in start until start + (v.viewW / step).toInt() + 3) {
+                val k = i * 13 + row * 501
+                val cx = (i * step - v.camX * par) * v.s
+                val bob = sin(time * 0.8f + i * 0.9f + row) * 6f
+                val r = (60f + hash(k) * 45f) * v.s
+                drawCircle(col, r, Offset(cx, (baseY + bob + hash(k + 1) * 20f) * v.s))
+            }
+            drawRect(col, Offset(0f, (baseY + 25f) * v.s), Size(size.width, size.height))
+        }
+    }
+
     fun humans(v: View, world: World, env: Env) = with(v.scope) {
         val look = env.look
         for (h in world.humans) {
@@ -278,13 +352,7 @@ object Art {
             drawLine(Color(0xFF2B2E3A), Offset(x, g - 30f * v.s), Offset(x + leg, g), strokeWidth = 6f * v.s, cap = StrokeCap.Round)
             drawLine(Color(0xFF2B2E3A), Offset(x, g - 30f * v.s), Offset(x - leg, g), strokeWidth = 6f * v.s, cap = StrokeCap.Round)
             drawRoundRect(c, Offset(x - 10f * v.s, g - 72f * v.s), Size(20f * v.s, 44f * v.s), CornerRadius(7f * v.s))
-            val headY = g - 84f * v.s - h.lookUp * 2f * v.s
-            drawCircle(skin, 11f * v.s, Offset(x + h.lookUp * 3f * v.s, headY))
-            if (h.lookUp > 0.5f) {
-                // pointing at the sky, very disturbed
-                drawLine(c, Offset(x + 6f * v.s, g - 66f * v.s), Offset(x + 22f * v.s, g - 98f * v.s), strokeWidth = 5f * v.s, cap = StrokeCap.Round)
-                drawCircle(Color.White, 4f * v.s, Offset(x + 4f * v.s, headY - 24f * v.s))
-            }
+            drawCircle(skin, 11f * v.s, Offset(x, g - 84f * v.s))
         }
     }
 

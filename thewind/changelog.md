@@ -2,6 +2,12 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.210 (big patch)
+- endless mode is now just the open sky: no city, light poles hang from heaven on long chains, and a sea of clouds waits below. the top of the sky bounces you back
+- buildings got way less absurd (shorter, thinner, more space between them) and they're solid now: you bump off them instead of losing the run
+- the jitter meter is gone. the people are still around, they just don't care how you fly anymore
+- ui refresh: glassy hud pills, centered banners, achievement toasts with a trophy, run stats on the game over card, colored mode icons and a progress bar on the daily card
+
 ## 2.2003 (hotfix)
 - "no location fix" fixed: the game now listens on every location source at once (network, fused, gps) for up to 15 s and takes the first answer, and an older saved position still counts
 - if the phone still can't find itself, the sky uses wttr.in's rough guess of your city instead of giving up

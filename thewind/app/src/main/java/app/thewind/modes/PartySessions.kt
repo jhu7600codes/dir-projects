@@ -72,17 +72,17 @@ class MultiSession(weather: Weather, val n: Int) : Session("multi", weather) {
         for (i in 0 until n) {
             val b = bags[i]
             if (!b.alive) continue
-            pilots[i].steer(dt, mine[i], gain = Physics.PARTY_PERSONAL_WEIGHT, trackErratic = false)
+            pilots[i].steer(dt, mine[i], gain = Physics.PARTY_PERSONAL_WEIGHT)
             pilots[i].update(dt, world, env, mine[i].any { it.down }, extraX = shared.x, extraY = shared.y)
             if (pilots[i].slingEvent) { stats.slings++; SoundEngine.play(Sfx.SLING); Haptics.sling() }
             if (pilots[i].hookedEvent) { stats.hooks++; SoundEngine.play(Sfx.HOOK) }
             // little differences in drag make the bags drift apart
             b.vx *= 1f - (drag[i] - 1f) * dt
+            if (b.hooked == null) world.bounceOffBuildings(b)?.let { pilots[i].wind.x *= 0.3f; pilots[i].wind.y *= 0.3f }
             val dead = when {
                 b.y + b.radius * 0.7f >= Physics.GROUND_Y -> "hit the street"
                 b.y < Physics.CEILING_DEATH_Y -> "flew off into the sky"
                 b.x < camX - 60f -> "got left behind"
-                world.hitBuilding(b.x, b.y, b.radius * 0.72f) != null -> "hit a building"
                 else -> null
             }
             if (dead != null) {
@@ -175,7 +175,7 @@ class BagPartySession(weather: Weather, val n: Int) : Session("party", weather) 
             }
             // stragglers get a friendly push so nobody falls off screen
             val catchUp = ((centerX - b.x) * 0.25f).coerceIn(-200f, 200f)
-            pilots[i].steer(dt, mine[i], gain = 0.55f, trackErratic = false)
+            pilots[i].steer(dt, mine[i], gain = 0.55f)
             pilots[i].update(dt, world, env, mine[i].any { it.down }, breeze = 50f,
                 extraX = manager.x + wanderX[i] * calm + catchUp, extraY = manager.y + wanderY[i] * calm)
             if (pilots[i].slingEvent) { SoundEngine.play(Sfx.SLING); Haptics.sling() }

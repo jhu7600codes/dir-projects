@@ -20,7 +20,7 @@ import app.thewind.sky.Weather
 import kotlin.random.Random
 
 /**
- * normal: endless survival. don't touch the ground, don't hit buildings, don't fly like a maniac
+ * endless: open sky with lamps hanging from heaven. daily/story: the city, buildings just bounce you
  * (the humans get disturbed), and don't go up where the planes are.
  * also runs the daily challenge (fixed seed + a modifier) and free roam (no fail state).
  */
@@ -33,6 +33,8 @@ open class NormalSession(
     bagRadius: Float = Physics.BAG_RADIUS,
     val ghostKey: String? = modeId,
     val target: Int = 0,
+    /** endless sky: no city, lamps hang from heaven, falling into the clouds ends the run */
+    val sky: Boolean = false,
 ) : Session(modeId, weather) {
     override val world = World(cfg, seed)
     val bag = Bag(300f, 420f, Catalog.bag()).also { it.radius = bagRadius }
@@ -40,6 +42,7 @@ open class NormalSession(
     private val trail = Catalog.trail()
     protected var lastX = bag.x
     private var danger = 0f
+    private var bumpCool = 0f
 
     // ghost: x,y pairs sampled at 30 hz
     private val ghost = ghostKey?.let { Save.loadGhost(it) }
@@ -54,13 +57,12 @@ open class NormalSession(
 
     override val score get() = stats.distance.toInt()
     override val scoreText get() = "${score} m"
-    override val meter get() = if (freeRoam) null else "jitter" to pilot.erratic.coerceIn(0f, 1f)
     override val hudExtra: String? get() = if (target > 0) "target ${target} m" else null
     override fun catcher() = bag.x to bag.y
     override fun windForFx() = pilot.wind.x
 
     override fun update(dt: Float, strokes: List<Input.Stroke>) {
-        pilot.steer(dt, strokes, trackErratic = !freeRoam)
+        pilot.steer(dt, strokes)
         pilot.update(dt, world, env, strokes.any { it.down })
         if (pilot.hookedEvent) {
             stats.hooks++
@@ -90,11 +92,6 @@ open class NormalSession(
             }
             lastX = bag.x
         }
-        if (pilot.erratic > 0.5f) stats.erraticHalf = true
-
-        // humans react to erratic flying
-        val look = ((pilot.erratic - 0.45f) / 0.4f).coerceIn(0f, 1f)
-        for (h in world.humans) h.lookUp += (look - h.lookUp) * (1f - kotlin.math.exp(-3f * dt))
 
         // ghost recording
         recT += dt
@@ -106,9 +103,9 @@ open class NormalSession(
 
         // sound
         SoundEngine.wind = (pilot.wind.strength / 700f + bag.speed / 2200f).coerceIn(0f, 1f)
-        danger = if (freeRoam) 0f else ((Physics.CEILING_WARN_Y - bag.y) / (Physics.CEILING_WARN_Y - Physics.CEILING_DEATH_Y)).coerceIn(0f, 1f)
+        danger = if (freeRoam || !world.cfg.planes) 0f else ((Physics.CEILING_WARN_Y - bag.y) / (Physics.CEILING_WARN_Y - Physics.CEILING_DEATH_Y)).coerceIn(0f, 1f)
         val planeNear = world.planes.any { kotlin.math.abs(it.x - bag.x) < 900f }
-        SoundEngine.engine = if (freeRoam) 0f else maxOf(danger, if (planeNear) 0.25f else 0f)
+        SoundEngine.engine = if (freeRoam || !world.cfg.planes) 0f else maxOf(danger, if (planeNear) 0.25f else 0f)
 
         if (target > 0 && score >= this.target && !stats.dailyTarget) {
             stats.dailyTarget = true
@@ -116,7 +113,23 @@ open class NormalSession(
             SoundEngine.play(Sfx.CHECKPOINT)
         }
 
+        // buildings are solid but they don't end the run: you just bump off
+        if (bumpCool > 0) bumpCool -= dt
+        if (bag.hooked == null) world.bounceOffBuildings(bag)?.let {
+            if (bumpCool <= 0) {
+                bumpCool = 0.35f
+                pilot.wind.x *= 0.3f; pilot.wind.y *= 0.3f
+                SoundEngine.play(Sfx.TICK); Haptics.tick()
+                world.burst(bag.x, bag.y, 6, Color.White.copy(alpha = 0.7f), speed = 120f, life = 0.4f, size = 4f, gravity = 0f)
+            }
+        }
+
         // the edges of the world
+        if (sky) {
+            if (bag.y < Physics.SKY_CEILING_Y) { bag.y = Physics.SKY_CEILING_Y; bag.vy = kotlin.math.abs(bag.vy) * 0.4f + 40f; pilot.wind.y = maxOf(pilot.wind.y, 0f) }
+            if (bag.y - bag.radius > Physics.SKY_FLOOR_Y) crash("fell", "the bag sank into the clouds")
+            return
+        }
         if (freeRoam) {
             if (bag.y > Physics.GROUND_Y - bag.radius) {
                 bag.y = Physics.GROUND_Y - bag.radius
@@ -129,10 +142,6 @@ open class NormalSession(
         when {
             bag.y + bag.radius * 0.7f >= Physics.GROUND_Y -> crash("splat", "the bag touched the ground")
             bag.y <= Physics.CEILING_DEATH_Y -> crash("whoosh", "sucked into a plane engine")
-            pilot.erratic >= 1f -> crash("too much", "you flew too wild and disturbed the humans")
-            else -> world.hitBuilding(bag.x, bag.y, bag.radius * 0.72f)?.let {
-                crash("bonk", if (it.hotel) "smacked into a hotel" else "smacked into a building")
-            }
         }
     }
 
@@ -159,7 +168,7 @@ open class NormalSession(
             if (stats.distance >= 100f) grant("m100")
             if (stats.distance >= 500f) grant("m500")
             if (stats.distance >= 1500f) grant("m1500")
-            if (stats.time >= 60f && !stats.erraticHalf) grant("calm")
+            if (stats.time >= 120f) grant("calm")
         }
         if (freeRoam && stats.time >= 180f) grant("freeroam")
     }
@@ -175,7 +184,16 @@ open class NormalSession(
 
     protected open fun drawStoryBits(v: View) {}
 
+    override val cityVisible get() = !sky
+
     override fun drawWorld(v: View) {
+        if (sky) {
+            Art.heaven(v, env)
+            Art.poles(v, world, env, if (bag.hooked == null) pilot.nearPole else null)
+            drawActors(v)
+            Art.cloudSea(v, env, time)
+            return
+        }
         Art.buildings(v, world, env)
         Art.street(v, env)
         Art.poles(v, world, env, if (bag.hooked == null) pilot.nearPole else null)

@@ -33,7 +33,7 @@ class StorySession(weather: Weather) : NormalSession(
             2600f to "fun fact: i was supposed to hold three oranges. now look at me.",
             3600f to "do NOT let me touch the street. the street is where bags go to give up.",
             4600f to "a checkpoint! if i crash we come back here. not that i'll crash.",
-            5600f to "hotel row. fancy. if i hit one they'll put me in a lost and found.",
+            5600f to "hotel row. fancy. if i bump one the doorman will glare at me.",
             6600f to "those humans down there. if you fling me around like crazy they'll freak out.",
             7700f to "the planes up top eat bags like me. stay low-ish. low-ish!",
             8900f to "i saw a trash bag once. huge. so confident. i want that energy.",
@@ -64,7 +64,6 @@ class StorySession(weather: Weather) : NormalSession(
 
     override val score get() = ((bag.x - 300f) / (LENGTH - 300f) * 100f).toInt().coerceIn(0, 100)
     override val scoreText get() = "$score%"
-    override val meter get() = "jitter" to pilot.erratic.coerceIn(0f, 1f)
     override val hudExtra: String get() = chapters[chapterIndex].second
 
     private fun say(s: String, secs: Float = 4.2f) { line = s; lineT = secs }
@@ -103,7 +102,6 @@ class StorySession(weather: Weather) : NormalSession(
         bag.hooked = null
         bag.x = checkpoint + 200f; bag.y = 380f; bag.vx = 0f; bag.vy = 0f
         pilot.wind.x = 160f; pilot.wind.y = -60f
-        pilot.erratic = 0f
         lastX = bag.x
         camX = bag.x - viewW * Physics.CAMERA_LEAD
     }

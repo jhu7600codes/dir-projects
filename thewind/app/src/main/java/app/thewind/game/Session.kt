@@ -9,7 +9,6 @@ import app.thewind.data.Save
 import app.thewind.sky.Phase
 import app.thewind.sky.Weather
 import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.hypot
 
 class RunStats {
@@ -17,7 +16,6 @@ class RunStats {
     var distance = 0f        // meters
     var hooks = 0
     var slings = 0
-    var erraticHalf = false
     var wetTime = 0f
     var snowTime = 0f
     var nightDist = 0f
@@ -112,13 +110,15 @@ abstract class Session(val modeId: String, weather: Weather, allowTrianSun: Bool
     }
 
     open val gustsOn get() = true
+    /** false = the open sky: no skyline behind, just far clouds */
+    open val cityVisible get() = true
     open fun windForFx() = 0f
 
     protected abstract fun update(dt: Float, strokes: List<Input.Stroke>)
 
     fun render(v: View) {
         Art.sky(v, env, time)
-        Art.farCity(v, env, env.weather == Weather.FOG)
+        if (cityVisible) Art.farCity(v, env, env.weather == Weather.FOG) else Art.farClouds(v, env, time)
         drawWorld(v)
         Art.particles(v, world)
         env.trianSun?.let { Art.trianSun(v, it, time) }
@@ -198,10 +198,6 @@ abstract class Session(val modeId: String, weather: Weather, allowTrianSun: Bool
  */
 class Pilot(val bag: Bag) {
     val wind = Wind()
-    var erratic = 0f
-    private var lastDir = 0f
-    private var lastDirTime = -10f
-    private var clock = 0f
     private val used = HashSet<Long>()
     var hookedEvent = false
     var slingEvent = false
@@ -209,22 +205,12 @@ class Pilot(val bag: Bag) {
     var nearPole: Pole? = null
 
     /** feed this pilot's strokes. gain lets party modes weaken or strengthen a player. */
-    fun steer(dt: Float, strokes: List<Input.Stroke>, gain: Float = 1f, trackErratic: Boolean = true) {
-        clock += dt
+    fun steer(dt: Float, strokes: List<Input.Stroke>, gain: Float = 1f) {
         val g = Physics.SWIPE_GAIN * Save.sensitivity * gain
         for (s in strokes) {
             val d = hypot(s.frameX, s.frameY)
             if (d > 0.01f && d / dt.coerceAtLeast(0.001f) >= Physics.SWIPE_MIN_SPEED) {
                 wind.push(s.frameX, s.frameY, g)
-                if (trackErratic && d > 6f) {
-                    val a = atan2(s.frameY, s.frameX)
-                    if (clock - lastDirTime < Physics.ERRATIC_SWIPE_WINDOW) {
-                        var diff = abs(a - lastDir)
-                        if (diff > Math.PI) diff = (2 * Math.PI - diff).toFloat()
-                        erratic += (diff / Math.PI.toFloat()) * (d / 1000f) * Physics.ERRATIC_PER_TURN
-                    }
-                    lastDir = a; lastDirTime = clock
-                }
             }
             // hooked: one clear stroke decides what happens
             if (bag.hooked != null && s.id !in used && hypot(s.totalX, s.totalY) > 70f) {
@@ -253,14 +239,12 @@ class Pilot(val bag: Bag) {
                hooks: Boolean = true, extraX: Float = 0f, extraY: Float = 0f) {
         hookedEvent = false; slingEvent = false; releasedEvent = false
         wind.fade(dt, anyFingerDown)
-        erratic = (erratic - Physics.ERRATIC_DECAY * dt).coerceAtLeast(0f)
         if (bag.hooked != null) {
             bag.hang(dt, wind.x + env.gustX)
             if (bag.hookTime > Physics.HOOK_TIMEOUT) { bag.release(200f, -120f); releasedEvent = true }
         } else {
             bag.fly(dt, wind.x + breeze + env.gustX + extraX, wind.y + env.gustY + extraY, env.extraGravity)
             val sp = bag.speed
-            if (sp > Physics.ERRATIC_CALM_SPEED) erratic += (sp - Physics.ERRATIC_CALM_SPEED) * Physics.ERRATIC_PER_SPEED * dt
             nearPole = if (hooks) world.nearestPole(bag.x, bag.y, Physics.HOOK_RADIUS * 2.2f) else null
             if (hooks) {
                 val p = world.nearestPole(bag.x, bag.y, Physics.HOOK_RADIUS)

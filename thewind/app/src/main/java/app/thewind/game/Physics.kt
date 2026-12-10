@@ -56,26 +56,30 @@ object Physics {
     const val CLOUDY_GUST_MULT = 1.25f
     const val REAL_WIND_GUST_PER_KMH = 0.015f   // real outside wind speed makes gusts a bit stronger
 
-    // ---- normal mode fail states ----
+    // ---- city fail states (daily) ----
     const val CEILING_WARN_Y = 170f        // planes up here, engines get loud
     const val CEILING_DEATH_Y = 55f        // sucked into the engine
-    const val ERRATIC_PER_TURN = 3.0f      // meter added per full reversal, per 1000 units of finger travel
-    const val ERRATIC_PER_SPEED = 0.00012f // meter added per second per unit over the calm speed
-    const val ERRATIC_CALM_SPEED = 950f
-    const val ERRATIC_DECAY = 0.11f        // meter drains per second
-    const val ERRATIC_SWIPE_WINDOW = 0.45f // swipes closer than this count as "flailing"
 
     // ---- buildings ----
-    const val BUILDING_GAP_MIN = 380f
-    const val BUILDING_GAP_MAX = 900f
-    const val BUILDING_W_MIN = 160f
-    const val BUILDING_W_MAX = 320f
-    const val BUILDING_H_MIN = 160f
-    const val BUILDING_H_MAX = 480f
-    const val HOTEL_CHANCE = 0.22f
-    const val HOTEL_H_MIN = 480f
-    const val HOTEL_H_MAX = 600f
+    const val BUILDING_GAP_MIN = 520f
+    const val BUILDING_GAP_MAX = 1100f
+    const val BUILDING_W_MIN = 180f
+    const val BUILDING_W_MAX = 300f
+    const val BUILDING_H_MIN = 130f
+    const val BUILDING_H_MAX = 330f
+    const val HOTEL_CHANCE = 0.14f
+    const val HOTEL_H_MIN = 320f
+    const val HOTEL_H_MAX = 420f
     const val SAFE_START = 1400f           // no buildings this close to the start
+    const val BUILDING_BOUNCE = 0.45f      // hitting a building just bumps you off, this much speed comes back
+    const val BUILDING_BUMP = 180f         // extra push away from the wall so you don't stick
+
+    // ---- endless sky: light poles hang from heaven ----
+    const val SKY_LAMP_MIN_Y = 260f        // highest a hanging lamp sits
+    const val SKY_LAMP_MAX_Y = 640f        // lowest
+    const val SKY_POLE_SPACING = 0.8f      // multiplier on POLE_SPACING_*
+    const val SKY_FLOOR_Y = 1010f          // fall below this (into the cloud sea) and the run ends
+    const val SKY_CEILING_Y = 40f          // heaven is soft: you bounce off it
 
     // ---- scoring ----
     const val SCORE_PER_UNIT = 0.01f       // 100 units = 1 meter-ish

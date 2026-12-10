@@ -11,14 +11,14 @@ class Building(val x: Float, val w: Float, val h: Float, val hotel: Boolean, val
     val right get() = x + w
 }
 
-class Pole(val x: Float) {
-    val headX get() = x + 34f
-    val headY get() = Physics.GROUND_Y - Physics.POLE_HEIGHT
+/** a street lamp, or with [hang] set, a lamp hanging on a chain from heaven with its light at y = hang */
+class Pole(val x: Float, val hang: Float? = null) {
+    val headX get() = if (hang != null) x else x + 34f
+    val headY get() = hang ?: (Physics.GROUND_Y - Physics.POLE_HEIGHT)
     var cooldown = 0f
 }
 
 class Human(var x: Float, var speed: Float, val seed: Int) {
-    var lookUp = 0f      // 0 walking, 1 staring at the sky
     var phase = Random.nextFloat() * 6f
 }
 
@@ -38,6 +38,7 @@ data class WorldCfg(
     val buildingScale: Float = 1f,
     val poleSpacing: Float = 1f,
     val length: Float = Float.MAX_VALUE,  // story levels end somewhere
+    val skyPoles: Boolean = false,        // endless sky: lamps hang from heaven instead of standing on a street
 )
 
 /** the endless city, generated just ahead of the camera and thrown away behind it */
@@ -67,7 +68,7 @@ class World(val cfg: WorldCfg, seed: Long) {
         humans.removeAll { it.x < camLeft - 800f }
         planes.removeAll { it.x < camLeft - 1200f || it.x > camRight + 4000f }
         for (p in poles) if (p.cooldown > 0) p.cooldown -= dt
-        for (h in humans) { h.x += h.speed * dt * (1f - h.lookUp); h.phase += dt * 6f * (1f - h.lookUp) }
+        for (h in humans) { h.x += h.speed * dt; h.phase += dt * 6f }
         for (pl in planes) pl.x += pl.speed * dt
         val it = particles.iterator()
         while (it.hasNext()) {
@@ -105,7 +106,7 @@ class World(val cfg: WorldCfg, seed: Long) {
                 val x = nextPoleX
                 // poles stand in the gaps, never inside a building
                 val blocked = buildings.any { x + 60f > it.x - 40f && x < it.right + 40f }
-                if (!blocked) poles += Pole(x)
+                if (!blocked) poles += if (cfg.skyPoles) Pole(x, range(Physics.SKY_LAMP_MIN_Y, Physics.SKY_LAMP_MAX_Y)) else Pole(x)
                 nextPoleX += range(Physics.POLE_SPACING_MIN, Physics.POLE_SPACING_MAX) * cfg.poleSpacing *
                     (if (blocked) 0.35f else 1f)
             }
@@ -126,6 +127,40 @@ class World(val cfg: WorldCfg, seed: Long) {
             val cy = max(b.top, min(y, Physics.GROUND_Y))
             val dx = x - cx; val dy = y - cy
             if (dx * dx + dy * dy < r * r) return b
+        }
+        return null
+    }
+
+    /**
+     * buildings are solid but harmless: push the bag out of the wall and bounce it off.
+     * @return the building it bumped, or null
+     */
+    fun bounceOffBuildings(bag: Bag): Building? {
+        val r = bag.radius * 0.8f
+        for (b in buildings) {
+            val cx = max(b.x, min(bag.x, b.right))
+            val cy = max(b.top, min(bag.y, Physics.GROUND_Y))
+            var nx = bag.x - cx; var ny = bag.y - cy
+            val d2 = nx * nx + ny * ny
+            if (d2 >= r * r) continue
+            var d = kotlin.math.sqrt(d2)
+            if (d < 0.001f) {
+                // center got inside: leave through the closest face
+                val toLeft = bag.x - b.x; val toRight = b.right - bag.x; val toTop = bag.y - b.top
+                when (minOf(toLeft, toRight, toTop)) {
+                    toTop -> { nx = 0f; ny = -1f; d = 0f; bag.y = b.top }
+                    toLeft -> { nx = -1f; ny = 0f; d = 0f; bag.x = b.x }
+                    else -> { nx = 1f; ny = 0f; d = 0f; bag.x = b.right }
+                }
+            } else { nx /= d; ny /= d }
+            bag.x += nx * (r - d); bag.y += ny * (r - d)
+            val vn = bag.vx * nx + bag.vy * ny
+            if (vn < 0) {
+                bag.vx -= (1 + Physics.BUILDING_BOUNCE) * vn * nx
+                bag.vy -= (1 + Physics.BUILDING_BOUNCE) * vn * ny
+            }
+            bag.vx += nx * Physics.BUILDING_BUMP; bag.vy += ny * Physics.BUILDING_BUMP
+            return b
         }
         return null
     }

@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -159,8 +161,8 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
     val shadow = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.45f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f))
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides shadow) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
-        Column(Modifier.align(Alignment.TopStart)) {
-            Text(session.scoreText, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
+        Column(Modifier.align(Alignment.TopStart).glass().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(session.scoreText, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
             Text("best ${Save.best(session.modeId)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
             session.hudExtra?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp) }
             session.meter?.let { (label, k) ->
@@ -174,7 +176,7 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
             }
         }
         // the 36 hour clock
-        Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.align(Alignment.TopCenter).glass().padding(horizontal = 18.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(Clock.format(session.env.hour), color = if (phase == Phase.TRIAN) Color(0xFFB8FFB0) else Color.White,
                 fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text("${phase.label} · ${session.env.weather.label}", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
@@ -184,8 +186,8 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
         }
         session.banner?.let { b ->
             Column(
-                Modifier.align(Alignment.TopCenter).padding(top = 70.dp)
-                    .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(18.dp)).padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.align(Alignment.Center).padding(bottom = 120.dp)
+                    .glass(0.4f).padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 val green = b.startsWith("triantime")
@@ -196,11 +198,15 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
         Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (t in session.toasts.takeLast(3)) {
                 Row(
-                    Modifier.background(if (t.trian) Color(0xCC1F5E2A) else Color(0xCC1B2025), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                    Modifier.background(if (t.trian) Color(0xDD1F5E2A) else Color(0xDD1B2025), RoundedCornerShape(16.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(22.dp), tint = if (t.trian) Color(0xFF9CFF8F) else Color(0xFFFFD36E))
+                    Spacer(Modifier.width(10.dp))
                     Column {
-                        Text("achievement · ${t.title}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(t.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text(t.sub, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
                     }
                 }
@@ -233,7 +239,15 @@ private fun GameOver(session: Session, mode: ModeInfo, onRetry: () -> Unit, onEx
                 Text(session.scoreText, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
                 if (session.newBest) Text("new best!", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 else Text("best ${Save.best(mode.id)} ${mode.unit}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
+                val st = session.stats
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    Stat("time", "${st.time.toInt() / 60}:${(st.time.toInt() % 60).toString().padStart(2, '0')}")
+                    Stat("distance", "${st.distance.toInt()} m")
+                    Stat("hooks", "${st.hooks}")
+                    Stat("slings", "${st.slings}")
+                }
+                Spacer(Modifier.height(18.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedButton(onClick = onExit) { Text("hub") }
                     Button(onClick = onRetry) { Text("again") }
@@ -266,5 +280,18 @@ private fun Tutorial(mode: ModeInfo, onDone: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** a soft dark glass pill for hud bits so they read over any sky */
+private fun Modifier.glass(a: Float = 0.28f) = this
+    .background(Color.Black.copy(alpha = a), RoundedCornerShape(20.dp))
+    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
+
+@Composable
+private fun Stat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Today
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.thewind.game.ModeOptions
 import app.thewind.game.Session
+import app.thewind.game.Physics
 import app.thewind.game.WorldCfg
 import app.thewind.sky.WeatherRepo
 
@@ -39,13 +40,16 @@ object Modes {
 
     val all = mutableListOf(
         ModeInfo(
-            "normal", "normal", "endless survival through the city", Icons.Rounded.Air, "m",
+            "normal", "endless", "endless flight through the open sky", Icons.Rounded.Air, "m",
             windTutorial + listOf(
-                "don't touch the ground. don't hit buildings or hotels.",
-                "don't fly too wild, the jitter meter fills up and the humans get disturbed.",
-                "don't fly too high, the planes up there will suck you into an engine.",
+                "no city up here. light poles hang from heaven on long chains, hook onto them to rest.",
+                "don't sink into the sea of clouds below, that ends the run. the top of the sky just bounces you back.",
             ),
-        ) { NormalSession("normal", WeatherRepo.forRun()) },
+        ) {
+            NormalSession("normal", WeatherRepo.forRun(),
+                cfg = WorldCfg(buildings = false, humans = false, planes = false, skyPoles = true, poleSpacing = Physics.SKY_POLE_SPACING),
+                sky = true)
+        },
         ModeInfo(
             "free", "free roam", "no buildings, no people, no planes. just fly", Icons.Rounded.Cloud, "m",
             windTutorial + listOf("nothing can end your run here. bounce off the street, chill, fly forever."),

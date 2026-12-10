@@ -29,6 +29,8 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -155,9 +157,10 @@ private fun ModeCard(m: ModeInfo, onClick: () -> Unit) {
             contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(52.dp)) {
+            val accent = modeAccent(m.id)
+            Surface(shape = RoundedCornerShape(18.dp), color = accent.copy(alpha = 0.22f), modifier = Modifier.size(54.dp)) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(m.icon, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+                    Icon(m.icon, null, tint = accent, modifier = Modifier.size(30.dp))
                 }
             }
             Spacer(Modifier.width(12.dp))
@@ -169,6 +172,7 @@ private fun ModeCard(m: ModeInfo, onClick: () -> Unit) {
                 Text("best ${Save.best(m.id)} ${m.unit}", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary)
             }
+            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -190,7 +194,15 @@ private fun DailyCard(onClick: () -> Unit) {
                     color = MaterialTheme.colorScheme.onTertiaryContainer)
                 Text("${d.desc} · reach ${d.target} m", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer)
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (Save.dailyBest(d.day).toFloat() / d.target.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(0.85f).height(6.dp),
+                    color = MaterialTheme.colorScheme.tertiary,
+                    trackColor = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.15f),
+                )
             }
+            Spacer(Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.End) {
                 Text("today ${Save.dailyBest(d.day)} m", style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onTertiaryContainer)
@@ -199,4 +211,16 @@ private fun DailyCard(onClick: () -> Unit) {
             }
         }
     }
+}
+
+/** each mode gets its own little color so the hub isn't one flat wall */
+private fun modeAccent(id: String) = when (id) {
+    "normal" -> androidx.compose.ui.graphics.Color(0xFF6EC6FF)
+    "free" -> androidx.compose.ui.graphics.Color(0xFF9AD7E8)
+    "bird" -> androidx.compose.ui.graphics.Color(0xFFFFB74D)
+    "human" -> androidx.compose.ui.graphics.Color(0xFFF48FB1)
+    "story" -> androidx.compose.ui.graphics.Color(0xFFB39DDB)
+    "multi" -> androidx.compose.ui.graphics.Color(0xFF81C784)
+    "party" -> androidx.compose.ui.graphics.Color(0xFFFFD54F)
+    else -> androidx.compose.ui.graphics.Color(0xFF90A4AE)
 }

@@ -34,7 +34,7 @@ object Catalog {
         Achievement("m1500", "long haul", "fly 1500 m in one normal run"),
         Achievement("chain3", "chain reaction", "3 slingshots in one run"),
         Achievement("sling25", "rubber band", "25 slingshots total"),
-        Achievement("calm", "chill wind", "survive 60 s without the jitter meter passing half"),
+        Achievement("calm", "chill wind", "stay up for 2 minutes in one endless run"),
         Achievement("storm", "storm rider", "survive 45 s in rain or a storm"),
         Achievement("snow", "snow globe", "survive 45 s in snow"),
         Achievement("night", "night owl", "fly 200 m at night"),
