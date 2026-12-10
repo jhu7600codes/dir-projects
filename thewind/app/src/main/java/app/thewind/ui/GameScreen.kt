@@ -129,11 +129,16 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
 
         AnimatedVisibility(paused && !session.over, enter = fadeIn(), exit = fadeOut()) {
             Scrim {
-                Text("paused", style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = { paused = false }, Modifier.width(220.dp)) { Text("keep blowing") }
-                FilledTonalButton(onClick = { paused = false; runId++ }, Modifier.width(220.dp)) { Text("restart") }
-                OutlinedButton(onClick = { session.quit(); onExit() }, Modifier.width(220.dp)) { Text("back to hub") }
+                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                    Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("paused", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("${Clock.format(session.env.hour)} · ${session.env.weather.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { paused = false }, Modifier.width(220.dp)) { Text("keep blowing") }
+                        FilledTonalButton(onClick = { paused = false; runId++ }, Modifier.width(220.dp)) { Text("restart") }
+                        OutlinedButton(onClick = { session.quit(); onExit() }, Modifier.width(220.dp)) { Text("back to hub") }
+                    }
+                }
             }
         }
 
@@ -151,6 +156,8 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
     frame
     val trian = Save.trianUnlocked
     val phase = Clock.phase(session.env.hour, trian)
+    val shadow = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.45f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f))
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides shadow) {
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
         Column(Modifier.align(Alignment.TopStart)) {
             Text(session.scoreText, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
@@ -199,6 +206,7 @@ private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
                 }
             }
         }
+    }
     }
 }
 

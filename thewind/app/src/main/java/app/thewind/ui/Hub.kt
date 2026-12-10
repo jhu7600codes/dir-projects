@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -148,7 +149,7 @@ private fun SkyChip() {
 @Composable
 private fun ModeCard(m: ModeInfo, onClick: () -> Unit) {
     Card(
-        Modifier.fillMaxWidth().height(118.dp).clickable(onClick = onClick),
+        Modifier.fillMaxWidth().heightIn(min = 118.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)),
     ) {

@@ -37,6 +37,7 @@ object SoundEngine {
 
     fun start() {
         if (running) return
+        if (android.os.Build.FINGERPRINT == "robolectric") return // headless tests have no speakers
         running = true
         thread = Thread({ loop() }, "thewind-audio").apply { priority = Thread.MAX_PRIORITY; start() }
     }

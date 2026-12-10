@@ -36,6 +36,13 @@ android {
     }
     // the changelog.md at the project root ships inside the app too
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/changelog"))
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxHeapSize = "3g"
+            it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -53,6 +60,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
+
+    // headless smoke tests: every mode runs for a while and gets screenshotted
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
 
 val copyChangelog by tasks.registering(Copy::class) {

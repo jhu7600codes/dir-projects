@@ -21,7 +21,7 @@ object Physics {
     const val AMBIENT_BREEZE = 70f         // soft forward breeze so the city keeps coming
 
     // ---- the bag ----
-    const val BAG_RADIUS = 26f
+    const val BAG_RADIUS = 34f
     const val BAG_DRAG = 1.9f              // how quickly the bag matches the wind (1/s)
     const val BAG_GRAVITY = 95f            // plastic is light: very gentle fall
     const val BAG_MAX_SPEED = 1500f
@@ -33,7 +33,7 @@ object Physics {
     const val POLE_HEIGHT = 300f           // lamp head sits this far above the street
     const val POLE_SPACING_MIN = 620f
     const val POLE_SPACING_MAX = 1300f
-    const val HOOK_RADIUS = 46f            // how close the bag has to drift to snag
+    const val HOOK_RADIUS = 54f            // how close the bag has to drift to snag
     const val HOOK_MAX_SPEED = 900f        // faster than this and the bag just whips past
     const val HOOK_SWING_SPRING = 18f
     const val HOOK_SWING_DAMP = 3.5f
@@ -85,7 +85,7 @@ object Physics {
     const val BIRD_GRAVITY = 40f
     const val BIRD_SWIPE_GAIN = 1.15f
     const val BIRD_MAX_SPEED = 1100f
-    const val BIRD_CATCH_RADIUS = 52f
+    const val BIRD_CATCH_RADIUS = 66f
     const val BIRD_LIVES = 3
 
     // ---- human mode ----

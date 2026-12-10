@@ -56,6 +56,8 @@ class HumanSession(weather: Weather) : Session("human", weather) {
     override val hudExtra get() = "${stats.photos} posts"
     override val meter get() = "battery" to (battery / 100f).coerceIn(0f, 1f)
     override fun windForFx() = bagWindX
+    /** point your camera at anything rare in the sky and you've got it */
+    override fun catcher() = (camX + fx) to fy
     override val trackDistance get() = false
 
     override fun update(dt: Float, strokes: List<Input.Stroke>) {

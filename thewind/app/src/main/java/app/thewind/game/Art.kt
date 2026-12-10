@@ -440,7 +440,7 @@ object Art {
     fun bird(v: View, x: Float, y: Float, vx: Float, vy: Float, skin: Skin, t: Float, carrying: Skin?) = with(v.scope) {
         val cx = (x - v.camX) * v.s
         val cy = y * v.s
-        val s = v.s
+        val s = v.s * 1.35f
         val dir = if (vx >= 0) 1f else -1f
         val flap = sin(t * 14f)
         withTransform({ translate(cx, cy); rotateRad((vy / 2400f).coerceIn(-0.5f, 0.5f) * dir, Offset.Zero); scale(dir, 1f, Offset.Zero) }) {
