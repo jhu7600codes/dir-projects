@@ -121,24 +121,26 @@ object Art {
         drawCircle(sky.copy(alpha = a), r * 0.92f, c + Offset(r * 0.45f, -r * 0.25f))
     }
 
-    /**
-     * the trian, like the drawing: a tilted green triangle with three small triangles fixed
-     * just outside the middle of each edge, pointing outward like sun rays. they don't move.
-     */
+    // the trian, traced from the drawing. unit space: centered on the big triangle, 1 = its size
+    private val trianShapes = arrayOf(
+        floatArrayOf(-0.667f, -0.736f, 0.979f, -0.236f, -0.313f, 0.972f),   // the big one
+        floatArrayOf(0f, -0.799f, 0.313f, -1.07f, 0.396f, -0.674f),         // top
+        floatArrayOf(-1.083f, 0.159f, -0.75f, -0.111f, -0.688f, 0.284f),    // left
+        floatArrayOf(0.292f, 0.639f, 0.604f, 0.368f, 0.708f, 0.806f),       // bottom right
+    )
+    private val trianFill = Color(0xFF7FE47B)
+    private val trianLine = Color(0xFF3F6B45)
+
+    /** the trian, exactly like the drawing: everything stays in place */
     fun DrawScope.trianGlyph(c: Offset, r: Float, t: Float, a: Float = 1f) {
-        val fill = Color(0xFF5CCB5F).copy(alpha = a)
-        val edge = Color(0xFF2E8B36).copy(alpha = a)
-        val tilt = -0.87f                       // big triangle points up-left, right and down
-        drawCircle(Color(0xFF7CFF7A).copy(alpha = (0.16f + 0.04f * sin(t * 1.5f)) * a), r * 2.2f, c)
-        tri(c, r, tilt, fill)
-        tri(c, r, tilt, edge, Stroke(r * 0.07f))
-        for (i in 0 until 3) {
-            // outward direction of each edge = vertex direction + 60 degrees
-            val dir = tilt - PI.toFloat() / 2 + i * 2.094f + PI.toFloat() / 3
-            val p = c + Offset(cos(dir), sin(dir)) * (r * 1.3f)
-            val rot = dir + PI.toFloat() / 2      // apex points away from the center
-            tri(p, r * 0.26f, rot, fill)
-            tri(p, r * 0.26f, rot, edge, Stroke(r * 0.05f))
+        for (sh in trianShapes) {
+            path.reset()
+            path.moveTo(c.x + sh[0] * r, c.y + sh[1] * r)
+            path.lineTo(c.x + sh[2] * r, c.y + sh[3] * r)
+            path.lineTo(c.x + sh[4] * r, c.y + sh[5] * r)
+            path.close()
+            drawPath(path, trianFill.copy(alpha = a))
+            drawPath(path, trianLine.copy(alpha = a), style = Stroke(r * 0.045f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
     }
 

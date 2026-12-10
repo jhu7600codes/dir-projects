@@ -4,13 +4,22 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.thewind.data.Save
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -52,45 +61,116 @@ object WeatherRepo {
         }
     }
 
-    suspend fun refresh(ctx: Context) {
+    private var busy = false
+
+    /** @param force skip the 30 minute cache (the refresh button in settings) */
+    suspend fun refresh(ctx: Context, force: Boolean = false) {
+        if (busy) return
+        busy = true
+        try { doRefresh(ctx, force) } finally { busy = false }
+    }
+
+    private suspend fun doRefresh(ctx: Context, force: Boolean) {
         // cached copy first, so the menu has something right away
         Save.cachedWeather()?.let { (code, time) ->
             runCatching { Weather.valueOf(code) }.getOrNull()?.let {
                 current = it; windKmh = Save.cachedWindKmh; source = "cached"
             }
-            if (System.currentTimeMillis() - time < CACHE_MS) return
+            if (!force && System.currentTimeMillis() - time < CACHE_MS) return
         }
-        if (!hasPermission(ctx)) { if (source == "default") source = "no location"; return }
-        val loc = lastLocation(ctx) ?: run { if (source == "default") source = "no location fix"; return }
-        val fetched = withContext(Dispatchers.IO) {
-            runCatching {
-                val url = URL(
-                    "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=weather_code,wind_speed_10m"
-                        .format(java.util.Locale.US, loc.first, loc.second)
-                )
-                val c = url.openConnection() as HttpURLConnection
-                c.connectTimeout = 6000; c.readTimeout = 6000
-                c.setRequestProperty("User-Agent", "theWIND-android")
-                val body = c.inputStream.bufferedReader().use { it.readText() }
-                c.disconnect()
-                val cur = JSONObject(body).getJSONObject("current")
-                fromWmo(cur.getInt("weather_code")) to cur.optDouble("wind_speed_10m", 0.0).toFloat()
-            }.getOrNull()
+        val fresh = if (hasPermission(ctx)) findLocation(ctx) else null
+        if (fresh != null) { Save.lastLat = fresh.first.toFloat(); Save.lastLon = fresh.second.toFloat() }
+        // no fix right now? the last place we knew is still close enough for weather
+        val loc = fresh ?: Save.lastLat.takeIf { !it.isNaN() }?.let { it.toDouble() to Save.lastLon.toDouble() }
+        if (loc == null) {
+            source = when {
+                !hasPermission(ctx) -> "no location permission"
+                !locationOn(ctx) -> "location is off"
+                else -> "no location fix"
+            }
+            return
         }
+        val fetched = withContext(Dispatchers.IO) { openMeteo(loc) ?: wttr(loc) }
         if (fetched != null) {
             current = fetched.first; windKmh = fetched.second; source = "live"
             Save.cacheWeather(fetched.first.name); Save.cachedWindKmh = fetched.second
-        } else if (source == "default") source = "offline"
+        } else source = if (source == "cached") "cached, offline" else "offline"
     }
 
-    @SuppressLint("MissingPermission")
-    private fun lastLocation(ctx: Context): Pair<Double, Double>? = runCatching {
+    private fun locationOn(ctx: Context) = runCatching {
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
-            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
-            .maxByOrNull { it.time }
-            ?.let { it.latitude to it.longitude }
+        if (Build.VERSION.SDK_INT >= 28) lm.isLocationEnabled else lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }.getOrDefault(false)
+
+    /** a recent cached fix if the phone has one, otherwise ask for a fresh coarse one (10 s max) */
+    @SuppressLint("MissingPermission")
+    private suspend fun findLocation(ctx: Context): Pair<Double, Double>? {
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val providers = runCatching { lm.getProviders(true) }.getOrDefault(emptyList())
+        val known = providers.mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        if (known != null && System.currentTimeMillis() - known.time < 6 * 3600_000L) return known.latitude to known.longitude
+        val provider = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER)
+            .firstOrNull { it in providers }
+        val fresh = provider?.let { p ->
+            withTimeoutOrNull(10_000) {
+                suspendCancellableCoroutine<Location?> { cont ->
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            val cancel = CancellationSignal()
+                            cont.invokeOnCancellation { cancel.cancel() }
+                            lm.getCurrentLocation(p, cancel, ctx.mainExecutor) { if (cont.isActive) cont.resume(it) }
+                        } else {
+                            val listener = object : LocationListener {
+                                override fun onLocationChanged(l: Location) { if (cont.isActive) cont.resume(l) }
+                                @Deprecated("old api") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) {}
+                                override fun onProviderEnabled(p: String) {}
+                                override fun onProviderDisabled(p: String) { if (cont.isActive) cont.resume(null) }
+                            }
+                            cont.invokeOnCancellation { lm.removeUpdates(listener) }
+                            @Suppress("DEPRECATION") lm.requestSingleUpdate(p, listener, Looper.getMainLooper())
+                        }
+                    }.onFailure { if (cont.isActive) cont.resume(null) }
+                }
+            }
+        }
+        val best = fresh ?: known
+        return best?.let { it.latitude to it.longitude }
+    }
+
+    private fun get(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        c.setRequestProperty("User-Agent", "theWIND-android")
+        try {
+            if (c.responseCode !in 200..299) error("http ${c.responseCode}")
+            return c.inputStream.bufferedReader().use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
+    /** main source: open-meteo, no key */
+    private fun openMeteo(loc: Pair<Double, Double>) = runCatching {
+        val body = get("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=weather_code,wind_speed_10m"
+            .format(java.util.Locale.US, loc.first, loc.second))
+        val cur = JSONObject(body).getJSONObject("current")
+        fromWmo(cur.getInt("weather_code")) to cur.optDouble("wind_speed_10m", 0.0).toFloat()
     }.getOrNull()
+
+    /** backup if open-meteo is down or rate limited: wttr.in, also no key */
+    private fun wttr(loc: Pair<Double, Double>) = runCatching {
+        val body = get("https://wttr.in/%.2f,%.2f?format=j1".format(java.util.Locale.US, loc.first, loc.second))
+        val cur = JSONObject(body).getJSONArray("current_condition").getJSONObject(0)
+        fromWwo(cur.getString("weatherCode").toInt()) to cur.optString("windspeedKmph", "0").toFloat()
+    }.getOrNull()
+
+    /** worldweatheronline codes (what wttr.in uses) -> our six skies */
+    fun fromWwo(code: Int): Weather = when (code) {
+        113 -> Weather.CLEAR
+        116, 119, 122 -> Weather.CLOUDY
+        143, 248, 260 -> Weather.FOG
+        200, 386, 389, 392, 395 -> Weather.STORM
+        179, 227, 230, 323, 326, 329, 332, 335, 338, 368, 371, 182, 317, 320, 350, 362, 365, 374, 377 -> Weather.SNOW
+        else -> Weather.RAIN
+    }
 
     /** wmo weather interpretation codes -> our six skies */
     fun fromWmo(code: Int): Weather = when (code) {

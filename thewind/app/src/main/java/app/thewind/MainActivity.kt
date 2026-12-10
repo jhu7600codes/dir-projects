@@ -53,8 +53,24 @@ sealed interface Screen {
 class MainActivity : ComponentActivity() {
 
     private val locationAsk = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        lifecycleScope.launch { WeatherRepo.refresh(this@MainActivity) }
+        lifecycleScope.launch { WeatherRepo.refresh(this@MainActivity, force = true) }
     }
+
+    /** ask for coarse location. if android won't show the prompt anymore, open the app's settings page */
+    private fun askLocation() {
+        if (WeatherRepo.hasPermission(this)) { refreshWeather(); return }
+        if (Save.askedLocation && !shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)) {
+            runCatching {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)))
+            }
+            return
+        }
+        Save.askedLocation = true
+        locationAsk.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    private fun refreshWeather() { lifecycleScope.launch { WeatherRepo.refresh(this@MainActivity, force = true) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,7 +90,7 @@ class MainActivity : ComponentActivity() {
         val changelog = runCatching { assets.open("changelog.md").bufferedReader().use { it.readText() } }.getOrDefault("")
 
         setContent {
-            WindTheme { App(changelog) { locationAsk.launch(Manifest.permission.ACCESS_COARSE_LOCATION) } }
+            WindTheme { App(changelog, ::askLocation, ::refreshWeather) }
         }
     }
 
@@ -84,6 +100,8 @@ class MainActivity : ComponentActivity() {
         SoundEngine.sfxVolume = Save.sfxVolume
         SoundEngine.musicOn = true
         SoundEngine.start()
+        // cheap: uses the 30 min cache unless it's stale
+        lifecycleScope.launch { WeatherRepo.refresh(this@MainActivity) }
     }
 
     override fun onPause() {
@@ -93,7 +111,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(changelog: String, askLocation: () -> Unit) {
+private fun App(changelog: String, askLocation: () -> Unit, refreshWeather: () -> Unit) {
     var screen by remember { mutableStateOf<Screen>(Screen.Hub) }
     val hub = { screen = Screen.Hub }
     LaunchedEffect(screen) { if (screen !is Screen.Game) { SoundEngine.city = 0.08f; SoundEngine.rain = 0f } }
@@ -114,7 +132,7 @@ private fun App(changelog: String, askLocation: () -> Unit) {
             Screen.Skins -> SkinsScreen(hub)
             Screen.Achievements -> AchievementsScreen(hub)
             Screen.Scores -> ScoresScreen(hub)
-            Screen.Settings -> SettingsScreen(hub, askLocation) { screen = Screen.Changelog }
+            Screen.Settings -> SettingsScreen(hub, askLocation, refreshWeather) { screen = Screen.Changelog }
             Screen.Changelog -> ChangelogScreen(changelog) { screen = Screen.Settings }
         }
     }

@@ -71,12 +71,15 @@ import java.time.LocalDate
 
 @Composable
 fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
+    // a surface so text picks up the theme's on-background color (it was falling back to black)
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "back") }
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.fillMaxSize().padding(horizontal = 16.dp)) { content() }
+    }
     }
 }
 
@@ -222,7 +225,7 @@ fun ScoresScreen(onBack: () -> Unit) {
 
 // ---------------------------------------------------------------- settings
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAskLocation: () -> Unit, onChangelog: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAskLocation: () -> Unit, onRefreshWeather: () -> Unit, onChangelog: () -> Unit) {
     Save.rev
     Page("settings", onBack) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -248,7 +251,12 @@ fun SettingsScreen(onBack: () -> Unit, onAskLocation: () -> Unit, onChangelog: (
             SwitchRow("random weather", "ignore the real sky and roll a random one each run", Save.randomWeather) { Save.randomWeather = it }
             Text("real weather uses your coarse location and open-meteo. nothing else leaves the phone.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FilledTonalButton(onClick = onAskLocation) { Text("use my location for real weather") }
+            Text("right now: ${app.thewind.sky.WeatherRepo.current.label} (${app.thewind.sky.WeatherRepo.source})",
+                style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(onClick = onAskLocation) { Text("use my location") }
+                OutlinedButton(onClick = onRefreshWeather) { Text("refresh weather") }
+            }
 
             Section("about")
             Text("theWIND ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)

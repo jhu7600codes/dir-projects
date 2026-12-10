@@ -140,6 +140,13 @@ object Save {
     var cachedWindKmh: Float
         get() = p.getFloat("wx_wind", 0f)
         set(v) { p.edit().putFloat("wx_wind", v).apply() }
+    /** last place we got weather for, so a missing gps fix doesn't mean no weather */
+    var lastLat: Float
+        get() = p.getFloat("wx_lat", Float.NaN)
+        set(v) { p.edit().putFloat("wx_lat", v).apply() }
+    var lastLon: Float
+        get() = p.getFloat("wx_lon", Float.NaN)
+        set(v) { p.edit().putFloat("wx_lon", v).apply() }
     fun cacheWeather(code: String) = edit { putString("wx_code", code); putLong("wx_time", System.currentTimeMillis()) }
 
     // ---------------- ghosts ----------------
