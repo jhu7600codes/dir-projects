@@ -38,8 +38,7 @@ open class NormalSession(
     val bag = Bag(300f, 420f, Catalog.bag()).also { it.radius = bagRadius }
     val pilot = Pilot(bag)
     private val trail = Catalog.trail()
-    private val startX = bag.x
-    private var lastX = bag.x
+    protected var lastX = bag.x
     private var danger = 0f
 
     // ghost: x,y pairs sampled at 30 hz
@@ -128,16 +127,17 @@ open class NormalSession(
             return
         }
         when {
-            bag.y + bag.radius * 0.7f >= Physics.GROUND_Y -> die("splat", "the bag touched the ground")
-            bag.y <= Physics.CEILING_DEATH_Y -> die("whoosh", "sucked into a plane engine")
-            pilot.erratic >= 1f -> die("too much", "you flew too wild and disturbed the humans")
+            bag.y + bag.radius * 0.7f >= Physics.GROUND_Y -> crash("splat", "the bag touched the ground")
+            bag.y <= Physics.CEILING_DEATH_Y -> crash("whoosh", "sucked into a plane engine")
+            pilot.erratic >= 1f -> crash("too much", "you flew too wild and disturbed the humans")
             else -> world.hitBuilding(bag.x, bag.y, bag.radius * 0.72f)?.let {
-                die("bonk", if (it.hotel) "smacked into a hotel" else "smacked into a building")
+                crash("bonk", if (it.hotel) "smacked into a hotel" else "smacked into a building")
             }
         }
     }
 
-    private fun die(title: String, why: String) {
+    /** something ended the flight. story mode overrides this to respawn at a checkpoint */
+    protected open fun crash(title: String, why: String) {
         SoundEngine.play(Sfx.OVER); Haptics.fail()
         world.burst(bag.x, bag.y, 24, bag.skin.body, speed = 300f, life = 1f, size = 6f)
         bag.alive = false
@@ -173,6 +173,8 @@ open class NormalSession(
         if (bag.alive) Art.bag(v, bag.x, bag.y, bag.rot, bag.squish, bag.skin, bag.radius, time = time)
     }
 
+    protected open fun drawStoryBits(v: View) {}
+
     override fun drawWorld(v: View) {
         Art.buildings(v, world, env)
         Art.street(v, env)
@@ -183,6 +185,7 @@ open class NormalSession(
     }
 
     override fun drawOverlay(v: View) {
+        drawStoryBits(v)
         Art.dangerTop(v, danger)
         if (bag.hooked != null && bag.hookTime < 2.5f)
             Art.label(v, "swipe forward to slingshot", androidx.compose.ui.geometry.Offset((bag.x - v.camX) * v.s, (bag.y + 70f) * v.s),
