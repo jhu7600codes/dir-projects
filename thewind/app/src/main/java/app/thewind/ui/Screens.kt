@@ -72,7 +72,8 @@ import java.time.LocalDate
 @Composable
 fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     // a surface so text picks up the theme's on-background color (it was falling back to black)
-    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "back") }
@@ -123,7 +124,9 @@ private fun SkinTile(s: Skin, selected: Boolean) {
                 }
             },
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = if (s.trian && owned) Color(0xFF1E4A26) else MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(
+            containerColor = if (s.trian && owned) Color(0xFF1E4A26) else MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = if (s.trian && owned) Color(0xFFDDFFD8) else MaterialTheme.colorScheme.onSurface),
     ) {
         Column(Modifier.padding(10.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -168,7 +171,11 @@ fun AchievementsScreen(onBack: () -> Unit) {
                 val hidden = a.trian && !has
                 Card(
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = when {
+                    colors = CardDefaults.cardColors(contentColor = when {
+                        a.trian && has -> Color(0xFFDDFFD8)
+                        has -> MaterialTheme.colorScheme.onPrimaryContainer
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }, containerColor = when {
                         a.trian && has -> Color(0xFF1E4A26)
                         has -> MaterialTheme.colorScheme.primaryContainer
                         else -> MaterialTheme.colorScheme.surfaceContainer

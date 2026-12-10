@@ -34,5 +34,10 @@ fun WindTheme(content: @Composable () -> Unit) {
         dark -> darkFallback
         else -> lightFallback
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    MaterialTheme(colorScheme = scheme) {
+        // so text that isn't inside a card or surface still follows dark/light instead of plain black
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides scheme.onBackground, content = content,
+        )
+    }
 }

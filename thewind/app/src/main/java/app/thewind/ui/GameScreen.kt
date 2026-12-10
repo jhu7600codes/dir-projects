@@ -129,7 +129,7 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
 
         AnimatedVisibility(paused && !session.over, enter = fadeIn(), exit = fadeOut()) {
             Scrim {
-                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                Card(shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface)) {
                     Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("paused", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("${Clock.format(session.env.hour)} · ${session.env.weather.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -222,7 +222,7 @@ private fun GameOver(session: Session, mode: ModeInfo, onRetry: () -> Unit, onEx
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) {}, contentAlignment = Alignment.Center) {
         Card(
             Modifier.widthIn(max = 420.dp).padding(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, contentColor = MaterialTheme.colorScheme.onSurface),
             shape = RoundedCornerShape(28.dp),
         ) {
             Column(Modifier.padding(24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

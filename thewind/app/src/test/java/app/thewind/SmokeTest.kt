@@ -160,6 +160,17 @@ class SmokeTest {
         compose.onNodeWithText("back to hub").performClick(); settle(); snap("hub_after_run")
     }
 
+    @Test
+    @Config(qualifiers = "+night")
+    fun darkMenus() {
+        Save.init(ctx)
+        compose.mainClock.autoAdvance = false
+        settle(); snap("dark_hub")
+        compose.onNodeWithContentDescription("achievements").performClick(); settle(); snap("dark_achievements")
+        compose.activityRule.scenario.recreate(); settle()
+        compose.onNodeWithContentDescription("settings").performClick(); settle(); snap("dark_settings")
+    }
+
     private fun settle() { repeat(5) { compose.mainClock.advanceTimeBy(600) } }
 
     private fun snap(name: String) {

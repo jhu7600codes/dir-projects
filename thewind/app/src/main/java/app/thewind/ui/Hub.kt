@@ -140,7 +140,7 @@ private fun SkyChip() {
     val trian = Save.trianUnlocked
     val phase = Clock.phase(hour, trian)
     val wx = if (Save.randomWeather) "random weather" else "${WeatherRepo.current.label} (${WeatherRepo.source})"
-    Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.3f)) {
+    Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.3f), contentColor = Color.White) {
         Text("${Clock.format(hour)} · ${phase.label} · $wx", color = if (phase.name == "TRIAN") Color(0xFFB8FFB0) else Color.White,
             fontSize = 12.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
     }
@@ -151,7 +151,8 @@ private fun ModeCard(m: ModeInfo, onClick: () -> Unit) {
     Card(
         Modifier.fillMaxWidth().heightIn(min = 118.dp).clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(52.dp)) {
@@ -178,7 +179,8 @@ private fun DailyCard(onClick: () -> Unit) {
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onClick),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f),
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Today, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)

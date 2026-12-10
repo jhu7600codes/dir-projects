@@ -67,7 +67,14 @@ object WeatherRepo {
     suspend fun refresh(ctx: Context, force: Boolean = false) {
         if (busy) return
         busy = true
-        try { doRefresh(ctx, force) } finally { busy = false }
+        if (source == "default") source = "checking..."
+        try {
+            // never hang on "checking": location 10 s + two weather sources 8 s each, tops
+            if (withTimeoutOrNull(30_000) { doRefresh(ctx, force) } == null && source == "checking...")
+                source = if (Save.cachedWeather() != null) "cached, timed out" else "timed out"
+        } catch (e: Exception) {
+            if (source == "checking...") source = "error"
+        } finally { busy = false }
     }
 
     private suspend fun doRefresh(ctx: Context, force: Boolean) {
@@ -78,6 +85,7 @@ object WeatherRepo {
             }
             if (!force && System.currentTimeMillis() - time < CACHE_MS) return
         }
+        if (force && source != "checking...") source = "checking..."
         val fresh = if (hasPermission(ctx)) findLocation(ctx) else null
         if (fresh != null) { Save.lastLat = fresh.first.toFloat(); Save.lastLon = fresh.second.toFloat() }
         // no fix right now? the last place we knew is still close enough for weather
@@ -94,7 +102,7 @@ object WeatherRepo {
         if (fetched != null) {
             current = fetched.first; windKmh = fetched.second; source = "live"
             Save.cacheWeather(fetched.first.name); Save.cachedWindKmh = fetched.second
-        } else source = if (source == "cached") "cached, offline" else "offline"
+        } else source = if (Save.cachedWeather() != null) "cached, offline" else "offline"
     }
 
     private fun locationOn(ctx: Context) = runCatching {

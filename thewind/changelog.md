@@ -2,6 +2,10 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.2002 (hotfix)
+- mode cards, skins and achievements had black text on the dark theme, now everything follows the theme
+- the weather chip says "checking..." while it looks outside, and never hangs: it gives up after 30 s and tells you why
+
 ## 2.2001 (hotfix)
 - real weather actually loads now: asks for a fresh location when the phone has none saved, remembers the last place, refreshes when you come back to the app
 - backup weather source (wttr.in) when open-meteo is down
