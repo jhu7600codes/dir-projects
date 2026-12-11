@@ -5,7 +5,7 @@ you are the wind. a plastic bag is your friend. native android version of theWIN
 current version: **2.312** (see [changelog.md](changelog.md))
 
 ## how it plays
-- drag anywhere like a trackpad. no buttons, no touch zones. the wind follows your finger for as long as it moves, holds while you rest it, and fades out slowly when you let go
+- an invisible joystick: touch anywhere, drag away from that spot and the wind goes that way, harder the further you drag. no buttons, no touch zones. let go and it fades out slowly
 - drift into a light pole and the bag hooks on. swipe forward while hooked for a giant slingshot
 - the sky is the real weather outside (open-meteo, coarse location, cached, falls back quietly if you're offline or say no). or flip on random weather in settings
 - days are 36 hours long, there's a 36h clock in the hud
