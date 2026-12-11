@@ -3,7 +3,7 @@
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
 ## 2.311 (small patch)
-- a real logo: a slanted WIND with a little "the" on top, wind streaks blowing through it and theBAG riding the end
+- a real logo in the hub: big glowing cyan WIND, a little "the" and theBAG flying over it
 - normal (endless) mode now unlocks after the first boss in The Story, not the whole thing
 
 ## 2.310 (big patch)

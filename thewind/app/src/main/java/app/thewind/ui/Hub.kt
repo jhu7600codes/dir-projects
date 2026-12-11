@@ -180,6 +180,7 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onStory: () -> Unit, onDaily: () -> Unit, on
             Column(Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Logo()
+                    Spacer(Modifier.width(8.dp))
                     Text("v" + BuildConfig.VERSION_NAME, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f),
                         modifier = Modifier.padding(bottom = 10.dp))
                 }
