@@ -7,31 +7,37 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** a wind vector that you push around with swipes and that fades out on its own */
+/** a wind vector you steer with an invisible joystick, it fades out on its own when you let go */
 class Wind {
     var x = 0f
     var y = 0f
-    private var fvx = 0f   // smoothed finger velocity
-    private var fvy = 0f
+    // the invisible joystick: where the stick's center is for the finger steering right now
+    private var stick = -1L
+    private var ox = 0f
+    private var oy = 0f
 
     /**
-     * trackpad steering: every finger that's down adds its motion, the wind eases toward that
-     * motion and keeps it while you keep moving. resting your finger holds the wind, letting go
-     * lets it fade out slowly.
+     * invisible joystick: put a finger down anywhere, that spot is the center. drag away from it and
+     * the wind blows that way, harder the further you drag (up to [Physics.JOY_RADIUS]). drag past the
+     * edge and the center follows your finger, so turning around is instant. let go and it fades.
      */
     fun steer(dt: Float, strokes: List<Input.Stroke>, gain: Float = 1f) {
-        var dx = 0f; var dy = 0f; var down = false
-        for (s in strokes) if (s.down && !s.consumed) { dx += s.frameX; dy += s.frameY; down = true }
-        if (!down) { fvx = 0f; fvy = 0f; return }
-        val d = dt.coerceAtLeast(0.001f)
-        val k = 1f - kotlin.math.exp(-Physics.TRACK_SMOOTH * dt)
-        fvx += (dx / d - fvx) * k; fvy += (dy / d - fvy) * k
-        if (hypot(fvx, fvy) < Physics.TRACK_MIN_SPEED) return
-        val f = Physics.TRACK_FOLLOW * app.thewind.data.Save.sensitivity * gain
-        val r = 1f - kotlin.math.exp(-Physics.TRACK_RESPONSE * dt)
-        x += (fvx * f - x) * r; y += (fvy * f - y) * r
-        val m = hypot(x, y)
-        if (m > Physics.WIND_MAX) { x *= Physics.WIND_MAX / m; y *= Physics.WIND_MAX / m }
+        val s = strokes.filter { it.down && !it.consumed }.minByOrNull { it.id }
+        if (s == null) { stick = -1L; return }
+        if (s.id != stick) { stick = s.id; ox = s.totalX; oy = s.totalY }
+        var dx = s.totalX - ox; var dy = s.totalY - oy
+        val m = hypot(dx, dy)
+        val r = Physics.JOY_RADIUS
+        if (m > r) { ox += dx * (1f - r / m); oy += dy * (1f - r / m); dx *= r / m; dy *= r / m }
+        // a little dead zone in the middle so a resting finger doesn't twitch
+        val k = ((hypot(dx, dy) / r - Physics.JOY_DEAD) / (1f - Physics.JOY_DEAD)).coerceIn(0f, 1f)
+        val len = hypot(dx, dy).coerceAtLeast(0.001f)
+        val power = Physics.JOY_MAX * app.thewind.data.Save.sensitivity * gain * k
+        val tx = dx / len * power; val ty = dy / len * power
+        val e = 1f - kotlin.math.exp(-Physics.JOY_RESPONSE * dt)
+        x += (tx - x) * e; y += (ty - y) * e
+        val w = hypot(x, y)
+        if (w > Physics.WIND_MAX) { x *= Physics.WIND_MAX / w; y *= Physics.WIND_MAX / w }
     }
 
     fun push(dx: Float, dy: Float, gain: Float) {

@@ -181,20 +181,6 @@ object FightArt {
                             Offset(x + h.w / 2 * s, Physics.FIGHT_BOTTOM * s), 3f * s)
                     } else pawn(this, x, h.y * s, h.w * s)
                 }
-                BossFight.MINE -> {
-                    val c = Offset(x, h.y * s)
-                    val a = if (h.active) 1f else 0.4f
-                    val col = bossColor(f.n)
-                    drawCircle(devil.copy(alpha = 0.25f * a), h.w * 1.8f * s, c)
-                    when (f.n) {
-                        1 -> gear(this, c, h.w * s, time * 3f, col.copy(alpha = a))
-                        4 -> bubble(this, c, h.w * s)
-                        else -> {
-                            drawCircle(Color.Black.copy(alpha = a), h.w * s, c)
-                            drawCircle(col.copy(alpha = a), h.w * s, c, style = Stroke(3f * s))
-                        }
-                    }
-                }
                 BossFight.BULLET, BossFight.SINE -> {
                     val c = Offset(x, h.y * s)
                     val col = when (f.n) { 1 -> Color(0xFFFFB13B); 2 -> Color(0xFFFF3BD5); 3 -> Color(0xFFE8E8F0); else -> Color(0xFFFF4D5E) }

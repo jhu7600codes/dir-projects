@@ -13,9 +13,12 @@ object Physics {
     const val CAMERA_FOLLOW = 3.2f         // how fast the camera catches up (1/s)
 
     // ---- the wind (your finger) ----
-    // trackpad steering (same idea as deragade): drag anywhere, the wind follows your finger's motion
-    // for as long as it moves. slow finger = soft wind, fast finger = strong wind. tuned chill.
-    const val TRACK_FOLLOW = 0.62f         // wind speed per unit of finger speed
+    // invisible joystick: touch anywhere, that's the center, drag away to steer the wind
+    const val JOY_RADIUS = 120f            // invisible joystick: drag this far from where you touched = full wind
+    const val JOY_DEAD = 0.12f             // the middle bit of the stick does nothing
+    const val JOY_MAX = 470f               // wind at full stick
+    const val JOY_RESPONSE = 6f            // how fast the wind follows the stick (1/s)
+    const val TRACK_FOLLOW = 0.62f         // (old trackpad) wind speed per unit of finger speed
     const val TRACK_RESPONSE = 5.5f        // how fast the wind catches up to your finger (1/s)
     const val TRACK_SMOOTH = 14f           // smoothing of the finger speed (1/s), kills jitter
     const val TRACK_MIN_SPEED = 25f        // finger slower than this = holding still
@@ -128,7 +131,7 @@ object Physics {
     const val FIGHT_SPEED = 560f           // auto scroll speed (units/s)
     const val FIGHT_SPEED_FINAL = 640f     // the last boss is faster
     const val FIGHT_HEARTS = 3
-    const val FIGHT_INVULN = 1.5f          // seconds of blinking after a hit
+    const val FIGHT_INVULN = 1.7f          // seconds of blinking after a hit
     const val DART_SLOPE = 1f              // dart: a gd wave. 45 degrees up while held, 45 down when not
     const val FAN_LIFT = 2600f             // fan: lift while held
     const val FAN_GRAVITY = 1900f          // fan: fall when not held

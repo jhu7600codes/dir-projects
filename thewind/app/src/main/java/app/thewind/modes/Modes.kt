@@ -33,8 +33,8 @@ data class ModeInfo(
 
 object Modes {
     private val windTutorial = listOf(
-        "you are the wind. drag anywhere, like a trackpad: the wind follows your finger and the bag goes with it.",
-        "keep your finger down and the wind keeps going. rest it to hold the wind, let go and it slowly fades.",
+        "you are the wind. touch anywhere and drag: it's an invisible joystick. the wind goes the way you drag, the bag goes with it.",
+        "drag further from where you touched for a stronger wind. keep your finger down to keep it going, let go and it slowly fades.",
         "drift into a light pole to hook on. while hooked, drag forward for a giant slingshot.",
     )
 

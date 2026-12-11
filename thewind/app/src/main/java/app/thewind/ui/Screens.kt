@@ -245,7 +245,7 @@ fun SettingsScreen(onBack: () -> Unit, onAskLocation: () -> Unit, onRefreshWeath
     Page("settings", onBack) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Section("controls")
-            SliderRow("swipe sensitivity", Save.sensitivity, 0.4f..2f, "%.1fx".format(Save.sensitivity)) { Save.sensitivity = it }
+            SliderRow("joystick sensitivity", Save.sensitivity, 0.4f..2f, "%.1fx".format(Save.sensitivity)) { Save.sensitivity = it }
             SwitchRow("haptics", "buzz on hooks, slingshots and crashes", Save.haptics) { Save.haptics = it }
             SwitchRow("always show tutorials", "show how to play before every run", Save.alwaysTutorial) { Save.alwaysTutorial = it }
             OutlinedButton(onClick = { Save.resetTutorials() }) { Text("reset tutorials") }

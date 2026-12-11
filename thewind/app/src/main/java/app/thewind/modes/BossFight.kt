@@ -24,7 +24,7 @@ class BossFight(val n: Int, seed: Long) {
     private val rnd = Random(seed)
     val speed = if (n == 4) Physics.FIGHT_SPEED_FINAL else Physics.FIGHT_SPEED
     val name = listOf("chronophage", "the null", "stalemate", "society")[n - 1]
-    val maxHp = intArrayOf(14, 18, 22, 32)[n - 1]
+    val maxHp = intArrayOf(12, 15, 19, 27)[n - 1]
     var hp = maxHp
 
     private val plan: List<Vehicle> = when (n) {
@@ -106,7 +106,6 @@ class BossFight(val n: Int, seed: Long) {
         const val VOID = 4
         const val PAWN = 5
         const val SINE = 6
-        const val MINE = 7
         const val MID = (Physics.FIGHT_TOP + Physics.FIGHT_BOTTOM) / 2
     }
 
@@ -153,7 +152,7 @@ class BossFight(val n: Int, seed: Long) {
 
     /** gd wave: a zigzag at exactly 45 degrees, with the odd flat stretch where you zigzag in place */
     private fun waveLanes(from: Float, to: Float, d: Float) {
-        val g = 250f - 70f * d
+        val g = 275f - 60f * d
         var c = lastC.coerceIn(lo(g), hi(g))
         funnelIn(from, c, g)
         var x = from + 280f
@@ -181,7 +180,7 @@ class BossFight(val n: Int, seed: Long) {
 
     /** gd swing: up, down, straight, up, down, straight... */
     private fun swingLanes(from: Float, to: Float, d: Float) {
-        val g = 340f - 80f * d
+        val g = 365f - 70f * d
         val slope = 0.45f + 0.15f * d
         var c = lastC.coerceIn(lo(g), hi(g))
         funnelIn(from, c, g)
@@ -212,7 +211,7 @@ class BossFight(val n: Int, seed: Long) {
 
     /** gd ship: pillars with gaps. sometimes a gravity line flips the whole thing upside down */
     private fun fanGates(from: Float, to: Float, d: Float) {
-        val gap = 270f - 70f * d
+        val gap = 295f - 60f * d
         val spacing = 540f - 60f * d
         val top = Physics.FIGHT_TOP; val bottom = Physics.FIGHT_BOTTOM
         val flipAt = if (rnd.nextFloat() < 0.55f) from + (to - from) * (0.35f + rnd.nextFloat() * 0.25f) else Float.MAX_VALUE
@@ -261,7 +260,7 @@ class BossFight(val n: Int, seed: Long) {
             val count = 1 + rnd.nextInt(1 + (d * 2.4f).toInt()).coerceAtMost(2)
             for (i in 0 until count) spike(x + i * 60f, side)
             if (k % 3 == 1) orbs += Orb(x + count * 30f, if (side > 0) Physics.FIGHT_BOTTOM - 190f else Physics.FIGHT_TOP + 190f)
-            x += count * 60f + 480f - 110f * d + rnd.nextFloat() * 120f
+            x += count * 60f + 520f - 90f * d + rnd.nextFloat() * 120f
             k++
         }
         genGrav = side
@@ -278,7 +277,7 @@ class BossFight(val n: Int, seed: Long) {
             for (i in 0 until count) spike(x + i * 60f, side)
             // you're on the other side while this strip goes by
             if (k % 2 == 1) orbs += Orb(x + count * 30f, if (side > 0) Physics.FIGHT_TOP + 75f else Physics.FIGHT_BOTTOM - 75f)
-            x += count * 60f + 380f - 170f * d + rnd.nextFloat() * 100f
+            x += count * 60f + 420f - 140f * d + rnd.nextFloat() * 100f
             side = -side
             k++
         }
@@ -387,7 +386,7 @@ class BossFight(val n: Int, seed: Long) {
                 val x0 = h.x + h.w * 0.3f; val w = h.w * 0.4f
                 if (h.up) circleRect(cx, cy, r, x0, h.y, w, h.h * 0.6f) else circleRect(cx, cy, r, x0, h.y - h.h * 0.6f, w, h.h * 0.6f)
             }
-            BULLET, SINE, MINE -> hypot(cx - h.x, cy - h.y) < h.w + r * 0.8f
+            BULLET, SINE -> hypot(cx - h.x, cy - h.y) < h.w + r * 0.8f
             LASER -> abs(cy - h.y) < h.h / 2 + r * 0.6f
             else -> false
         }
@@ -454,21 +453,6 @@ class BossFight(val n: Int, seed: Long) {
         return null
     }
 
-    /** in a corridor: a mine in the top or bottom half, so you have to pick the other half */
-    private fun mines(count: Int) {
-        var x = camX + viewW * (0.72f + rnd.nextFloat() * 0.1f)
-        repeat(count) {
-            val l = laneAt(x)
-            if (l != null && l.g(x) < 600f) {
-                val g = l.g(x)
-                val r = (g * 0.13f).coerceAtMost(28f)
-                val y = l.c(x) + (if (rnd.nextBoolean()) 1f else -1f) * g * 0.27f
-                haz += Haz(MINE, x, y, r, r, warn = 0.35f)
-            }
-            x += 300f + rnd.nextFloat() * 200f
-        }
-    }
-
     private fun laser(warn: Float) { laserY(warn)?.let { haz += Haz(LASER, camX, it, viewW, 46f, warn = warn, life = warn + 0.45f) } }
     private fun bullet(y: Float, vx: Float, vy: Float = 0f, r: Float = 22f) { haz += Haz(BULLET, bossX - 60f, y, r, r, vx = vx, vy = vy, life = 8f) }
     private fun voids(count: Int, warn: Float) = repeat(count) { aheadSpot(120f)?.let { (x, y) -> haz += Haz(VOID, x, y, 120f, 120f, warn = warn, life = 2.4f) } }
@@ -487,36 +471,32 @@ class BossFight(val n: Int, seed: Long) {
         val angry = hpFrac < 0.5f
         val desperate = hpFrac < 0.25f
         attackK++
-        val base = floatArrayOf(1.9f, 1.65f, 1.45f, 1.15f)[n - 1]
+        val base = floatArrayOf(2.2f, 1.9f, 1.7f, 1.35f)[n - 1]
         attackT = base * (if (angry) 0.8f else 1f) * (if (desperate) 0.85f else 1f)
         val more = (if (angry) 1 else 0) + (if (desperate) 1 else 0)
-        if (corridor) {
-            // corridors are tight: no lasers, just mines to weave around (and the last boss keeps shooting)
-            mines(intArrayOf(1, 2, 2, 2)[n - 1] + more)
-            if (n == 4 && attackK % 3 == 0) sines(1 + more, -200f)
-            return
-        }
+        // corridors are tight enough on their own: the boss just watches
+        if (corridor) return
         when (n) {
             1 -> when (attackK % 3) { // chronophage: clock-hand lasers, flying gears
                 0 -> repeat(1 + more) { laser(1.0f) }
-                1 -> repeat(4 + more) { bullet(Physics.FIGHT_TOP + 80f + rnd.nextFloat() * 580f, -180f - rnd.nextFloat() * 150f, r = 26f) }
+                1 -> repeat(3 + more) { bullet(Physics.FIGHT_TOP + 80f + rnd.nextFloat() * 580f, -180f - rnd.nextFloat() * 150f, r = 26f) }
                 else -> { laser(1.0f); bullet(rider.y, -260f, r = 26f) }
             }
             2 -> when (attackK % 3) { // the null: holes of nothing, glitching orbs
-                0, 1 -> if (rider.mode == Vehicle.VOLLEY) laser(1.0f) else voids(2 + more, 1.0f)
+                0, 1 -> if (rider.mode == Vehicle.VOLLEY) laser(1.0f) else voids(1 + more, 1.05f)
                 else -> { sines(2 + more, -220f); if (angry) laser(0.95f) }
             }
             3 -> when (attackK % 3) { // stalemate: falling pawns, rook lines, bishop diagonals
-                0 -> if (rider.mode == Vehicle.VOLLEY) laser(0.95f) else pawns(2 + more, 0.85f)
+                0 -> if (rider.mode == Vehicle.VOLLEY) laser(0.95f) else pawns(1 + more, 0.9f)
                 1 -> repeat(1 + more / 2) { laser(0.95f) }
                 else -> repeat(1 + more) { bullet(bossY, -280f, -250f); bullet(bossY, -280f, 250f) }
             }
             else -> when (attackK % 5) { // society: all of it, faster, plus notifications aimed right at you
-                0 -> aimed(if (angry) listOf(-0.3f, -0.15f, 0f, 0.15f, 0.3f) else listOf(-0.18f, 0f, 0.18f), 560f)
+                0 -> aimed(if (angry) listOf(-0.27f, -0.09f, 0.09f, 0.27f) else listOf(-0.18f, 0f, 0.18f), 520f)
                 1 -> repeat(1 + more) { laser(0.8f) }
-                2 -> if (rider.mode == Vehicle.VOLLEY) aimed(listOf(0f), 600f) else voids(2 + more, 0.9f)
-                3 -> if (rider.mode == Vehicle.VOLLEY) laser(0.8f) else pawns(2 + more, 0.75f)
-                else -> sines(3 + more, -250f)
+                2 -> if (rider.mode == Vehicle.VOLLEY) aimed(listOf(0f), 600f) else voids(1 + more, 0.95f)
+                3 -> if (rider.mode == Vehicle.VOLLEY) laser(0.8f) else pawns(1 + more, 0.8f)
+                else -> sines(2 + more, -240f)
             }
         }
     }
