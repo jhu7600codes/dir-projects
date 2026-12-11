@@ -211,7 +211,11 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onStory: () -> Unit, onDaily: () -> Unit, on
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(rest, key = { it.id }) { m -> ModeTile(m) { onPlay(m) } }
+                    items(rest, key = { it.id }) { m ->
+                        // endless fight opens up with normal mode, after the first boss
+                        val locked = m.id == "fight" && !Save.normalUnlocked
+                        ModeTile(m, locked) { if (locked) onStory() else onPlay(m) }
+                    }
                 }
             }
         }
@@ -304,7 +308,7 @@ private fun NavButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ModeTile(m: ModeInfo, onClick: () -> Unit) {
+private fun ModeTile(m: ModeInfo, locked: Boolean = false, onClick: () -> Unit) {
     val accent = modeAccent(m.id)
     Column(
         Modifier.fillMaxWidth().heightIn(min = 112.dp).pressable(onClick).glassPanel(24)
@@ -313,7 +317,7 @@ private fun ModeTile(m: ModeInfo, onClick: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.28f)), contentAlignment = Alignment.Center) {
-                Icon(m.icon, null, tint = accent, modifier = Modifier.size(24.dp))
+                Icon(if (locked) Icons.Rounded.Lock else m.icon, null, tint = accent, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.width(10.dp))
             Text(m.title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.weight(1f),
@@ -325,7 +329,8 @@ private fun ModeTile(m: ModeInfo, onClick: () -> Unit) {
         Text(m.desc, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.weight(1f, fill = false))
         Spacer(Modifier.height(6.dp))
-        Text("best ${Save.best(m.id)} ${m.unit}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = accent)
+        Text(if (locked) "beat the first boss in The Story" else "best ${Save.best(m.id)} ${m.unit}", fontSize = 12.sp,
+            fontWeight = FontWeight.Bold, color = accent)
     }
 }
 
@@ -374,6 +379,7 @@ fun modeAccent(id: String) = when (id) {
     "bird" -> Color(0xFFFFB74D)
     "human" -> Color(0xFFF48FB1)
     "story" -> Color(0xFFC5B3FF)
+    "fight" -> Color(0xFFFF7E8C)
     "multi" -> Color(0xFF8BE39A)
     "party" -> Color(0xFFFFD54F)
     else -> Color(0xFFB0BEC5)

@@ -61,7 +61,7 @@ object FightArt {
         }
 
         // the boss sits at the right edge
-        boss(this, v, f, sx(f.bossX), f.bossY * s, time)
+        if (!f.endless) boss(this, v, f, sx(f.bossX), f.bossY * s, time)
 
         // static hazards
         for (h in f.haz) {
@@ -181,7 +181,13 @@ object FightArt {
                             Offset(x + h.w / 2 * s, Physics.FIGHT_BOTTOM * s), 3f * s)
                     } else pawn(this, x, h.y * s, h.w * s)
                 }
-                BossFight.BULLET, BossFight.SINE -> {
+                BossFight.BULLET, BossFight.SINE -> if (!h.active) {
+                    // a warning line at its height before it flies
+                    val a = 0.25f + 0.2f * sin(time * 22f)
+                    val y = h.y * s
+                    drawLine(devil.copy(alpha = a), Offset(0f, y), Offset(x, y), 3f * s)
+                    if (h.kind == BossFight.SINE) drawRect(devil.copy(alpha = 0.06f), Offset(0f, (h.y0 - 120f - h.w) * s), Size(x, (240f + h.w * 2) * s))
+                } else {
                     val c = Offset(x, h.y * s)
                     val col = when (f.n) { 1 -> Color(0xFFFFB13B); 2 -> Color(0xFFFF3BD5); 3 -> Color(0xFFE8E8F0); else -> Color(0xFFFF4D5E) }
                     drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.5f), Color.Transparent), c, h.w * 2.2f * s), h.w * 2.2f * s, c)

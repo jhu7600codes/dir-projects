@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.printToLog
 
@@ -158,7 +159,7 @@ class SmokeTest {
         compose.onNodeWithText("skip").performClick(); settle(); snap("ingame")
         compose.onNodeWithContentDescription("pause").performClick(); settle(); snap("paused")
         compose.onNodeWithText("back to hub").performClick(); settle(); snap("hub_after_run")
-        compose.onNodeWithText("beat the first boss in The Story").assertExists()
+        check(compose.onAllNodesWithText("beat the first boss in The Story").fetchSemanticsNodes().size == 2) { "normal and endless fight should be locked" }
         // beat every boss: the story card opens chapter select
         for (i in 1..4) Save.grantAchievement("boss$i")
         compose.activityRule.scenario.recreate(); settle()
@@ -240,6 +241,11 @@ class SmokeTest {
         repeat(120) { c5.step(1f / 60f, input) }
         shoot(c5, "story_chapter5")
         check(c5.bag.x > 25000f) { "chapter 5 should start far along: ${c5.bag.x}" }
+        // endless fight runs and renders on its own
+        val ef = Modes.byId("fight")!!.create(ModeOptions())
+        repeat(600) { ef.step(1f / 60f, input) }
+        shoot(ef, "endless_fight")
+        check(!ef.over)
         s.bag.x = app.thewind.modes.StorySession.LENGTH + 10f; s.bag.y = 400f
         repeat(60) { s.step(1f / 60f, input) }
         shoot(s, "story_ending")
@@ -272,7 +278,7 @@ class SmokeTest {
     @Test
     fun bossFightsAndVehicles() {
         Save.init(ctx)
-        for (n in 1..4) {
+        for (n in 0..4) {
             val f = app.thewind.modes.BossFight(n, 7100L + n)
             val shotsTaken = HashSet<app.thewind.game.Vehicle>()
             var id = 0L

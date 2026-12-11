@@ -3,6 +3,7 @@ package app.thewind.modes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.FlutterDash
@@ -57,6 +58,14 @@ object Modes {
                 cfg = WorldCfg(buildings = false, humans = false, planes = false, skyPoles = true, poleSpacing = Physics.SKY_POLE_SPACING),
                 freeRoam = true, ghostKey = null, sky = true)
         },
+        ModeInfo(
+            "fight", "endless fight", "the boss fights without a boss. every shape, forever", Icons.Rounded.Bolt, "m",
+            listOf(
+                "no boss here, just the shapes from the story fights. the level scrolls on its own and slowly speeds up.",
+                "the lines change your shape: dart, bouncy ball, volley, fan, leaf. blue lines put gravity back to normal, yellow ones flip it.",
+                "three hearts. lose them all and you go back to the last line. grab the orbs of light for bonus points.",
+            ),
+        ) { FightSession(WeatherRepo.forRun()) },
         ModeInfo(
             "bird", "bird mode", "be a bird. snatch plastic bags out of the air", Icons.Rounded.FlutterDash, "bags",
             listOf(

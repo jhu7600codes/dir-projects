@@ -131,6 +131,10 @@ object Physics {
     const val FIGHT_SPEED = 560f           // auto scroll speed (units/s)
     const val FIGHT_SPEED_FINAL = 640f     // the last boss is faster
     const val FIGHT_HEARTS = 3
+    const val ENDLESS_SPEED = 500f         // endless fight: starts calm...
+    const val ENDLESS_SPEED_MAX = 700f     // ...and slowly gets here
+    const val ENDLESS_RAMP = 0.0025f       // speed gained per unit flown
+    const val ENDLESS_ORB_BONUS = 10       // endless fight: each orb of light is worth this many meters
     const val FIGHT_INVULN = 1.7f          // seconds of blinking after a hit
     const val DART_SLOPE = 1f              // dart: a gd wave. 45 degrees up while held, 45 down when not
     const val FAN_LIFT = 2600f             // fan: lift while held
