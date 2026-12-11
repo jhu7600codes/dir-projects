@@ -199,28 +199,34 @@ class SmokeTest {
         check(s.cinematic)
         tapThrough(s, input, 30, 1000)
         check(!s.cinematic) { "intro should be over" }
-        for ((i, x) in listOf(app.thewind.modes.StorySession.BOSS1_X, app.thewind.modes.StorySession.BOSS2_X, app.thewind.modes.StorySession.BOSS3_X).withIndex()) {
-            s.bag.hooked = null
-            s.bag.x = x + 10f; s.bag.y = 400f
-            repeat(60) { s.step(1f / 60f, input) }
-            shoot(s, "story_boss${i + 1}_intro")
-            tapThrough(s, input, 30, 2000L + i * 100)
-            check(s.bossHud != null) { "boss ${i + 1} should be fighting" }
-            play(s, 6f, input, Random(i), calm = true)
-            shoot(s, "story_boss${i + 1}_fight")
-            println("boss ${i + 1}: ${s.bossHud}")
-            // skip the fight for the test: knock it out by hand
-            val f = s.javaClass.getDeclaredField("boss").apply { isAccessible = true }
-            val b = f.get(s)!!
-            b.javaClass.superclass.getDeclaredField("hp").apply { isAccessible = true }.setInt(b, 0)
-            s.javaClass.getDeclaredMethod("winBoss").apply { isAccessible = true }.invoke(s)
-            tapThrough(s, input, 30, 3000L + i * 100)
-            if (i == 1) { // the mentor scene sits between boss 2 and 3
+        for ((i, x) in app.thewind.modes.StorySession.BOSSES.withIndex()) {
+            if (i == 2) { // the mentor scene sits between boss 2 and 3
+                s.bag.hooked = null
                 s.bag.x = app.thewind.modes.StorySession.MENTOR_X + 10f; s.bag.y = 400f
                 repeat(30) { s.step(1f / 60f, input) }
                 shoot(s, "story_mentor")
                 tapThrough(s, input, 30, 4000)
             }
+            s.bag.hooked = null
+            s.bag.x = x + 10f; s.bag.y = 400f
+            repeat(60) { s.step(1f / 60f, input) }
+            shoot(s, "story_boss${i + 1}_intro")
+            tapThrough(s, input, 30, 2000L + i * 100)
+            check(s.bossHud != null && s.inFight) { "boss ${i + 1} should be fighting" }
+            // a few seconds of tapping and holding at random
+            val rnd = Random(i)
+            var id = 9000L + i * 1000
+            repeat(60 * 7) { k ->
+                if (k % 20 == 0) { if (rnd.nextBoolean()) input.down(++id, 500f, 500f, 0.5f, 0.5f) else input.up(id) }
+                s.step(1f / 60f, input)
+            }
+            input.up(id)
+            shoot(s, "story_boss${i + 1}_fight")
+            println("boss ${i + 1}: ${s.bossHud}")
+            s.debugWinFight()
+            check(!s.inFight)
+            tapThrough(s, input, 30, 3000L + i * 100)
+            check(!s.cinematic) { "boss ${i + 1} outro should be over" }
         }
         s.bag.x = app.thewind.modes.StorySession.LENGTH + 10f; s.bag.y = 400f
         repeat(60) { s.step(1f / 60f, input) }
@@ -250,4 +256,52 @@ class SmokeTest {
         check(speeds.all { it > 200f }) { "the wind shouldn't die mid-drag: $speeds" }
     }
 
+    /** each boss arena with every shape theBAG takes: render them and make sure nothing breaks */
+    @Test
+    fun bossFightsAndVehicles() {
+        Save.init(ctx)
+        for (n in 1..4) {
+            val f = app.thewind.modes.BossFight(n, 7100L + n)
+            val shotsTaken = HashSet<app.thewind.game.Vehicle>()
+            var id = 0L
+            val rnd = Random(n)
+            val strokes = ArrayList<Input.Stroke>()
+            var held = false
+            var t = 0f
+            while (t < 90f && shotsTaken.size < 4) {
+                // a dumb autopilot: aim for the middle, tap now and then
+                val r = f.rider
+                val wantUp = r.y > 520f
+                strokes.clear()
+                when (r.mode) {
+                    app.thewind.game.Vehicle.DART, app.thewind.game.Vehicle.FAN -> if (wantUp) { if (!held) { id++; held = true }; strokes += Input.Stroke(id, 500f, 500f, 0.5f, 0.5f).also { it.down = true } } else held = false
+                    else -> if (rnd.nextFloat() < 0.03f) { id++; strokes += Input.Stroke(id, 500f, 500f, 0.5f, 0.5f).also { it.down = true } }
+                }
+                f.invuln = 99f  // the bot is dumb: just check every shape shows up and renders
+                f.update(1f / 60f, strokes)
+                t += 1f / 60f
+                check(f.haz.size < 400) { "hazards piling up: ${f.haz.size}" }
+                if (r.mode !in shotsTaken && t > 1.5f && f.haz.any { it.x > f.camX && it.x < f.camX + f.viewW }) {
+                    f.invuln = 0f
+                    shotsTaken += r.mode
+                    shootFight(f, "fight${n}_${r.mode.name.lowercase()}")
+                }
+            }
+            println("fight $n: t=$t hp=${f.hp}/${f.maxHp} x=${f.rider.x} shapes=$shotsTaken")
+            check(shotsTaken.size == 4 || f.done) { "fight $n should reach every shape: $shotsTaken" }
+        }
+    }
+
+    private fun shootFight(f: app.thewind.modes.BossFight, name: String) {
+        val bmp = Bitmap.createBitmap(1600, 740, Bitmap.Config.ARGB_8888)
+        val density = Density(2f)
+        val tm = TextMeasurer(createFontFamilyResolver(ctx), density, LayoutDirection.Ltr)
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bmp.asImageBitmap()), Size(1600f, 740f)) {
+            val v = View(this, f.camX, tm)
+            f.viewW = v.viewW
+            drawRect(androidx.compose.ui.graphics.Color(0xFF6FA8DC), size = size)
+            app.thewind.modes.FightArt.draw(v, f, app.thewind.data.Catalog.bag(), f.t)
+        }
+        File(out, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 }

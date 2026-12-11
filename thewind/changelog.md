@@ -2,6 +2,17 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.240 (big patch)
+- a new story: god made theBAG, a plastic bag with a mind of its own, to find out how people really live in cities. it can't move by itself, so you, the god of wind, carry it. the devil doesn't want god to find out, so he sends his creatures
+- four new bosses, none of them human: chronophage (a clock that eats time), the null (a hole of nothing), stalemate (a giant chess king) and society, the final and hardest one
+- boss fights are geometry dash style now: the arena scrolls on its own, portals change theBAG's shape, and flying through god's light (the glowing orbs) hurts the boss
+- four shapes: the dart (hold to go up, a tiny fan keeps it going), the bouncy ball (tap to jump, double tap to flip), the fan (theBAG tied to a desk fan, hold to fly) and the leaf (tap to flip which way you fall)
+- every boss has its own attacks: lasers, gears, holes in the air, falling pawns, notifications aimed right at you
+- a knockout sends you back to the last portal and the boss keeps its damage
+- new cutscenes for everything, a new mentor scene and a new ending
+- custom boss songs: one slot per boss now
+- new boss achievements
+
 ## 2.230 (big patch)
 - new controls: drag anywhere like a trackpad. the wind follows your finger the whole time it moves instead of dying after the first swipe, holds while you rest your finger, and fades slowly when you let go. tuned on the chill side
 - story mode is way longer: six chapters from the shopping cart to the park, with a storm chapter, a mentor and an ending

@@ -122,6 +122,26 @@ object Physics {
     const val TRIAN_RADIUS = 46f
     const val TRIAN_DRIFT = 60f
 
+    // ---- boss fights: gd style vehicles in an auto-scrolling arena ----
+    const val FIGHT_TOP = 130f             // ceiling of the arena
+    const val FIGHT_BOTTOM = 870f          // floor of the arena
+    const val FIGHT_SPEED = 560f           // auto scroll speed (units/s)
+    const val FIGHT_SPEED_FINAL = 640f     // the last boss is faster
+    const val FIGHT_HEARTS = 3
+    const val FIGHT_INVULN = 1.5f          // seconds of blinking after a hit
+    const val DOUBLE_TAP = 0.3f            // two taps within this = a double tap
+    const val DART_SLOPE = 1f              // dart: 45 degrees up while held, down when not
+    const val FAN_LIFT = 2600f             // fan: lift while held
+    const val FAN_GRAVITY = 1900f          // fan: fall when not held
+    const val FAN_MAX_VY = 720f
+    const val BALL_GRAVITY = 3600f         // bouncy ball
+    const val BALL_JUMP = 760f             // tap: jump. hold: jump higher
+    const val BALL_HOLD = 2600f
+    const val BALL_HOLD_TIME = 0.22f
+    const val LEAF_GRAVITY = 1700f         // leaf: tap flips which way it falls
+    const val LEAF_MAX_VY = 560f
+    const val ORB_RADIUS = 34f             // god's light, fly through it to hurt the boss
+
     // ---- clock ----
     const val GAME_SECONDS_PER_HOUR = 18f  // one in-game hour = 18 real seconds, a 36h day ~ 11 min
 }

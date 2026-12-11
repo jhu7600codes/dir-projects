@@ -63,13 +63,18 @@ class World(val cfg: WorldCfg, seed: Long) {
         Color(0xFF8A7F73), Color(0xFF4F5A6B), Color(0xFF6B5F70), Color(0xFF73807A),
     )
 
+    /** while frozen the camera can wander off (story boss fights) without the city being built or thrown away */
+    var frozen = false
+
     fun update(dt: Float, camLeft: Float, camRight: Float) {
-        generate(camRight + 1600f)
-        // cull behind
-        buildings.removeAll { it.right < camLeft - 600f }
-        poles.removeAll { it.x < camLeft - 600f }
-        humans.removeAll { it.x < camLeft - 800f }
-        planes.removeAll { it.x < camLeft - 1200f || it.x > camRight + 4000f }
+        if (!frozen) {
+            generate(camRight + 1600f)
+            // cull behind
+            buildings.removeAll { it.right < camLeft - 600f }
+            poles.removeAll { it.x < camLeft - 600f }
+            humans.removeAll { it.x < camLeft - 800f }
+            planes.removeAll { it.x < camLeft - 1200f || it.x > camRight + 4000f }
+        }
         for (p in poles) if (p.cooldown > 0) p.cooldown -= dt
         for (h in humans) { h.x += h.speed * dt; h.phase += dt * 6f }
         for (pl in planes) pl.x += pl.speed * dt
@@ -81,7 +86,7 @@ class World(val cfg: WorldCfg, seed: Long) {
             p.vy += p.gravity * dt
             p.x += p.vx * dt; p.y += p.vy * dt
         }
-        if (cfg.planes) {
+        if (cfg.planes && !frozen) {
             planeTimer -= dt
             if (planeTimer <= 0) {
                 planeTimer = 7f + rng.nextFloat() * 9f

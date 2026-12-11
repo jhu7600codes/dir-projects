@@ -3,3 +3,6 @@ build/
 local.properties
 *.iml
 .idea/
+
+# boss songs are other artists' tracks: they go in local builds only, never in the repo
+app/src/main/assets/music/

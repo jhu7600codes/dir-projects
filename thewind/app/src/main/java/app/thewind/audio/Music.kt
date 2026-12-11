@@ -4,7 +4,7 @@ import android.content.Context
 import android.media.MediaPlayer
 
 /**
- * custom boss songs. drop a file named boss1 / boss2 / boss3 (.mp3 or .ogg) into
+ * custom boss songs. drop a file named boss1 / boss2 / boss3 / boss4 (.mp3, .m4a or .ogg) into
  * app/src/main/assets/music/ and that fight plays it instead of the synth boss theme.
  */
 object Music {

@@ -61,7 +61,7 @@ open class NormalSession(
     override val score get() = stats.distance.toInt()
     override val scoreText get() = "${score} m"
     override val hudExtra: String? get() = if (target > 0) "target ${target} m" else null
-    override fun catcher() = bag.x to bag.y
+    override fun catcher(): Pair<Float, Float>? = bag.x to bag.y
     override fun windForFx() = pilot.wind.x
 
     override fun update(dt: Float, strokes: List<Input.Stroke>) {
