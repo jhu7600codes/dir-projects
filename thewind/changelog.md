@@ -2,6 +2,11 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.312 (hotfix)
+- new controls: an invisible joystick. touch anywhere, drag away from that spot and the wind goes that way, harder the further you drag. let go and it slowly fades
+- the black mines inside the dart and leaf corridors are gone, the bosses leave you alone in there
+- every boss is a bit easier: less hp, fewer and slower attacks, wider gaps, a little longer to recover after a hit
+
 ## 2.311 (small patch)
 - a real logo in the hub: big glowing cyan WIND, a little "the" and theBAG flying over it
 - normal (endless) mode now unlocks after the first boss in The Story, not the whole thing
