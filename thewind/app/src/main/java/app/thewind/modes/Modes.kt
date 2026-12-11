@@ -74,12 +74,13 @@ object Modes {
             ),
         ) { HumanSession(WeatherRepo.forRun()) },
         ModeInfo(
-            "story", "story mode", "a set path home. the bag talks", Icons.Rounded.AutoStories, "%",
+            "story", "The Story", "god made theBAG to watch the city. the devil wants it gone", Icons.Rounded.AutoStories, "%",
             windTutorial + listOf(
-                "the bag has a lot to say. get it through three chapters to the end.",
+                "the bag has a lot to say. get it through six chapters and four bosses.",
                 "crashing sends you back to the last checkpoint, no game over here.",
+                "in boss fights the bag changes shape at the lines. fly through god's light to hurt the boss.",
             ),
-        ) { StorySession(WeatherRepo.forRun()) },
+        ) { StorySession(WeatherRepo.forRun(), it.chapter) },
         ModeInfo(
             "multi", "multiplayer", "everyone gets a paper bag, all swipes share one wind", Icons.Rounded.Groups, "m",
             listOf(

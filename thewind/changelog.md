@@ -2,6 +2,20 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.310 (big patch)
+- **The Story** is the main campaign now, with its own card right under the big play button
+- normal (endless) mode is locked until you finish The Story
+- beat all four bosses to unlock chapter select
+- new achievements: start The Story, beat a boss without getting knocked out, beat a boss without losing a heart, beat all four bosses
+- every boss is way stronger and the fights last way longer: more hp, faster attacks, more of everything
+- the bouncy ball is split in two: the **bouncy ball** walks and jumps (tap to jump, hold to jump higher), the **volley** rolls and flips (tap to flip to the other side)
+- the dart flies real zigzag corridors now, exactly 45 degrees up and 45 down
+- the leaf flies swing corridors: up, down, straight, up, down, straight
+- shape changes are lines across the whole arena, with the shape's icon in the middle
+- gravity: blue lines put you back to normal, yellow lines turn you upside down. a plain shape line keeps you upside down (yes, the fan too), a split line (half blue) resets gravity
+- new shape colors: dart light blue, bouncy ball white, volley red, fan pink, leaf yellow
+- inside corridors the bosses throw mines instead of lasers, so there's always a way through
+
 ## 2.3 (bigger update)
 - a new story: god made theBAG, a plastic bag with a mind of its own, to find out how people really live in cities. it can't move by itself, so you, the god of wind, carry it. the devil doesn't want god to find out, so he sends his creatures
 - four new bosses, none of them human: chronophage (a clock that eats time), the null (a hole of nothing), stalemate (a giant chess king) and society, the final and hardest one

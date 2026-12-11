@@ -34,7 +34,7 @@ class RunStats {
 class Toast(val title: String, val sub: String, var t: Float = 3.2f, val trian: Boolean = false)
 
 /** options a mode can be started with (player counts, daily modifiers...) */
-data class ModeOptions(val players: Int = 2)
+data class ModeOptions(val players: Int = 2, val chapter: Int = 0)
 
 /** one run of one mode. the base keeps the sky, the clock, trian, toasts and achievements in one place. */
 data class BossHud(val name: String, val hp: Float, val hearts: Int, val maxHearts: Int)

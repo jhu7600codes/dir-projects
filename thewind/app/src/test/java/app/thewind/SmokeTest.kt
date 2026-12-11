@@ -158,6 +158,12 @@ class SmokeTest {
         compose.onNodeWithText("skip").performClick(); settle(); snap("ingame")
         compose.onNodeWithContentDescription("pause").performClick(); settle(); snap("paused")
         compose.onNodeWithText("back to hub").performClick(); settle(); snap("hub_after_run")
+        compose.onNodeWithText("finish The Story to unlock").assertExists()
+        // beat every boss: the story card opens chapter select
+        for (i in 1..4) Save.grantAchievement("boss$i")
+        compose.activityRule.scenario.recreate(); settle()
+        compose.onNodeWithText("The Story").performClick(); settle(); snap("chapters")
+        compose.onNodeWithText("the board").performClick(); settle(); snap("chapter_start")
     }
 
     @Test
@@ -228,6 +234,12 @@ class SmokeTest {
             tapThrough(s, input, 30, 3000L + i * 100)
             check(!s.cinematic) { "boss ${i + 1} outro should be over" }
         }
+        // chapter select drops you right into chapter 5
+        val c5 = app.thewind.modes.StorySession(Weather.CLEAR, 4)
+        check(!c5.cinematic)
+        repeat(120) { c5.step(1f / 60f, input) }
+        shoot(c5, "story_chapter5")
+        check(c5.bag.x > 25000f) { "chapter 5 should start far along: ${c5.bag.x}" }
         s.bag.x = app.thewind.modes.StorySession.LENGTH + 10f; s.bag.y = 400f
         repeat(60) { s.step(1f / 60f, input) }
         shoot(s, "story_ending")
@@ -268,7 +280,7 @@ class SmokeTest {
             val strokes = ArrayList<Input.Stroke>()
             var held = false
             var t = 0f
-            while (t < 90f && shotsTaken.size < 4) {
+            while (t < 90f && shotsTaken.size < 5) {
                 // a dumb autopilot: aim for the middle, tap now and then
                 val r = f.rider
                 val wantUp = r.y > 520f
@@ -281,14 +293,14 @@ class SmokeTest {
                 f.update(1f / 60f, strokes)
                 t += 1f / 60f
                 check(f.haz.size < 400) { "hazards piling up: ${f.haz.size}" }
-                if (r.mode !in shotsTaken && t > 1.5f && f.haz.any { it.x > f.camX && it.x < f.camX + f.viewW }) {
+                if (r.mode !in shotsTaken && t > 1.5f && r.x > f.portals.filter { it.mode == r.mode && it.used }.maxOf { it.x } + 1400f) {
                     f.invuln = 0f
                     shotsTaken += r.mode
                     shootFight(f, "fight${n}_${r.mode.name.lowercase()}")
                 }
             }
             println("fight $n: t=$t hp=${f.hp}/${f.maxHp} x=${f.rider.x} shapes=$shotsTaken")
-            check(shotsTaken.size == 4 || f.done) { "fight $n should reach every shape: $shotsTaken" }
+            check(shotsTaken.size == 5 || f.done) { "fight $n should reach every shape: $shotsTaken" }
         }
     }
 

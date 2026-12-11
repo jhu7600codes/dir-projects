@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -331,6 +332,35 @@ fun PlayerPicker(mode: app.thewind.modes.ModeInfo, onBack: () -> Unit, onGo: (In
             Spacer(Modifier.height(12.dp))
             Text("everyone plays on this phone. hold it flat and share the screen.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The Story's chapter select, unlocked once every boss is beaten */
+@Composable
+fun ChapterSelect(onBack: () -> Unit, onGo: (Int) -> Unit) {
+    val chapters = app.thewind.modes.StorySession.chapters
+    val bossAfter = listOf(null, "chronophage", "the null", null, "stalemate", "society")
+    Page("The Story", onBack) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("chapter select", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("you beat every boss. jump back in anywhere.", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(16.dp))
+            for (row in chapters.indices.chunked(3)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                    for (i in row) {
+                        val (num, name) = chapters[i].second.split(": ", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+                        FilledTonalButton(onClick = { onGo(i) }, Modifier.width(210.dp).heightIn(min = 92.dp), shape = RoundedCornerShape(24.dp)) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(num, style = MaterialTheme.typography.labelMedium)
+                                Text(name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                                bossAfter[i]?.let { Text("boss: $it", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF5A6A)) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

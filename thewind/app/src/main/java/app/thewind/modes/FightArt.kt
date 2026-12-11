@@ -10,11 +10,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import app.thewind.data.Skin
+import app.thewind.game.GRAV_NORMAL
+import app.thewind.game.GRAV_REVERSED
 import app.thewind.game.Physics
 import app.thewind.game.Vehicle
 import app.thewind.game.View
@@ -97,17 +100,52 @@ object FightArt {
             drawCircle(Color.White, Physics.ORB_RADIUS * 0.6f * pulse * s, c, style = Stroke(3f * s))
         }
 
-        // portals
+        // corridors (dart and leaf)
+        val wall = Color(0xFF1A0E16)
+        for (l in f.lanes) {
+            val x0 = sx(l.x0); val x1 = sx(l.x1)
+            if (x1 < -50f || x0 > size.width + 50f) continue
+            path.reset()
+            path.moveTo(x0, -10f); path.lineTo(x1, -10f)
+            path.lineTo(x1, (l.c1 - l.g1 / 2) * s); path.lineTo(x0, (l.c0 - l.g0 / 2) * s); path.close()
+            drawPath(path, wall)
+            path.reset()
+            path.moveTo(x0, size.height + 10f); path.lineTo(x1, size.height + 10f)
+            path.lineTo(x1, (l.c1 + l.g1 / 2) * s); path.lineTo(x0, (l.c0 + l.g0 / 2) * s); path.close()
+            drawPath(path, wall)
+            drawLine(devil, Offset(x0, (l.c0 - l.g0 / 2) * s), Offset(x1, (l.c1 - l.g1 / 2) * s), 3f * s, cap = StrokeCap.Round)
+            drawLine(devil, Offset(x0, (l.c0 + l.g0 / 2) * s), Offset(x1, (l.c1 + l.g1 / 2) * s), 3f * s, cap = StrokeCap.Round)
+        }
+
+        // mode lines and gravity lines, across the whole arena
         for (p in f.portals) {
             val x = sx(p.x)
-            if (x < -150f || x > size.width + 150f) continue
-            val c = p.mode.color.copy(alpha = if (p.used) 0.35f else 1f)
-            val cy = (Physics.FIGHT_TOP + Physics.FIGHT_BOTTOM) / 2 * s
-            val h = 260f * s
-            drawOval(c.copy(alpha = c.alpha * 0.18f), Offset(x - 40f * s, cy - h / 2), Size(80f * s, h))
-            drawOval(c, Offset(x - 40f * s, cy - h / 2), Size(80f * s, h), style = Stroke(9f * s))
-            val lay = v.text.measure(p.mode.label, TextStyle(color = c, fontSize = (20f * s / density).sp, fontWeight = FontWeight.Black))
-            drawText(lay, topLeft = Offset(x - lay.size.width / 2, cy - h / 2 - lay.size.height - 6f * s))
+            if (x < -80f || x > size.width + 80f) continue
+            val dim = if (p.used) 0.35f else 1f
+            val gcol = when (p.grav) { null -> null; 1f -> GRAV_NORMAL; else -> GRAV_REVERSED }
+            val mcol = p.mode?.color
+            val mid = Physics.FIGHT_BOTTOM / 2 * s + Physics.FIGHT_TOP / 2 * s
+            fun line(c: Color, y0: Float, y1: Float) {
+                drawLine(c.copy(alpha = 0.25f * dim), Offset(x, y0), Offset(x, y1), 22f * s)
+                drawLine(c.copy(alpha = dim), Offset(x, y0), Offset(x, y1), 7f * s)
+            }
+            when {
+                mcol != null && gcol != null -> { line(gcol, top, mid); line(mcol, mid, bottom) }  // split: resets gravity too
+                mcol != null -> line(mcol, top, bottom)
+                gcol != null -> line(gcol, top, bottom)
+            }
+            val c = Offset(x, mid)
+            val ring = mcol ?: gcol!!
+            drawCircle(Color(0xFF0B0610).copy(alpha = 0.9f), 40f * s, c)
+            drawCircle(ring.copy(alpha = dim), 40f * s, c, style = Stroke(5f * s))
+            val m = p.mode
+            if (m != null) icon(this, m, c, 22f * s, ring.copy(alpha = dim))
+            else { // an arrow: which way you'll fall
+                val dir = if (p.grav == 1f) 1f else -1f
+                path.reset()
+                path.moveTo(c.x - 16f * s, c.y - 8f * s * dir); path.lineTo(c.x + 16f * s, c.y - 8f * s * dir); path.lineTo(c.x, c.y + 16f * s * dir); path.close()
+                drawPath(path, ring.copy(alpha = dim))
+            }
         }
 
         // the boss's attacks
@@ -142,6 +180,20 @@ object FightArt {
                         drawLine(Color.White.copy(alpha = 0.25f + 0.2f * sin(time * 16f)), Offset(x + h.w / 2 * s, Physics.FIGHT_TOP * s),
                             Offset(x + h.w / 2 * s, Physics.FIGHT_BOTTOM * s), 3f * s)
                     } else pawn(this, x, h.y * s, h.w * s)
+                }
+                BossFight.MINE -> {
+                    val c = Offset(x, h.y * s)
+                    val a = if (h.active) 1f else 0.4f
+                    val col = bossColor(f.n)
+                    drawCircle(devil.copy(alpha = 0.25f * a), h.w * 1.8f * s, c)
+                    when (f.n) {
+                        1 -> gear(this, c, h.w * s, time * 3f, col.copy(alpha = a))
+                        4 -> bubble(this, c, h.w * s)
+                        else -> {
+                            drawCircle(Color.Black.copy(alpha = a), h.w * s, c)
+                            drawCircle(col.copy(alpha = a), h.w * s, c, style = Stroke(3f * s))
+                        }
+                    }
                 }
                 BossFight.BULLET, BossFight.SINE -> {
                     val c = Offset(x, h.y * s)
@@ -182,44 +234,92 @@ object FightArt {
         val s = v.s * 1.3f  // drawn a bit bigger than the hitbox, like gd
         val body = skin.body
         val c = Offset(x, y)
-        when (r.mode) {
-            Vehicle.DART -> rotate(Math.toDegrees(r.rot.toDouble()).toFloat(), c) {
-                // a paper-dart bag with a tiny fan pushing from behind
+        // upside down: the drawing flips too (the dart and volley already point the right way)
+        val flip = r.grav < 0f && r.mode != Vehicle.DART && r.mode != Vehicle.VOLLEY
+        val deg = Math.toDegrees(r.rot.toDouble()).toFloat() * (if (flip) -1f else 1f)
+        scale(1f, if (flip) -1f else 1f, c) { rotate(deg, c) {
+            when (r.mode) {
+                Vehicle.DART -> {
+                    // a paper-dart bag with a tiny fan pushing from behind
+                    path.reset()
+                    path.moveTo(x + 30f * s, y); path.lineTo(x - 22f * s, y - 18f * s); path.lineTo(x - 12f * s, y); path.lineTo(x - 22f * s, y + 18f * s); path.close()
+                    drawPath(path, body)
+                    drawPath(path, Vehicle.DART.color, style = Stroke(3f * s))
+                    fan(this, Offset(x - 32f * s, y), 12f * s, time * 40f)
+                }
+                Vehicle.BOUNCY -> {
+                    // theBAG standing on two little legs, handles up like ears
+                    val step = if (r.grounded) sin(time * 22f) * 5f * s else 0f
+                    drawLine(Color(0xFF3A3F4A), Offset(x - 9f * s, y + 14f * s), Offset(x - 9f * s + step, y + 30f * s), 6f * s, cap = StrokeCap.Round)
+                    drawLine(Color(0xFF3A3F4A), Offset(x + 9f * s, y + 14f * s), Offset(x + 9f * s - step, y + 30f * s), 6f * s, cap = StrokeCap.Round)
+                    drawRoundRect(body, Offset(x - 22f * s, y - 20f * s), Size(44f * s, 38f * s), CornerRadius(10f * s))
+                    drawRoundRect(Vehicle.BOUNCY.color, Offset(x - 22f * s, y - 20f * s), Size(44f * s, 38f * s), CornerRadius(10f * s), style = Stroke(3f * s))
+                    drawCircle(body, 7f * s, Offset(x - 12f * s, y - 24f * s)); drawCircle(body, 7f * s, Offset(x + 12f * s, y - 24f * s))
+                    drawCircle(Color(0xFF1A1A22), 3.5f * s, Offset(x + 8f * s, y - 6f * s))
+                }
+                Vehicle.VOLLEY -> {
+                    // theBAG scrunched into a ball
+                    drawCircle(body, 28f * s, c)
+                    drawCircle(Vehicle.VOLLEY.color, 28f * s, c, style = Stroke(4f * s))
+                    drawLine(Vehicle.VOLLEY.color, Offset(x - 26f * s, y), Offset(x + 26f * s, y), 3f * s)
+                    drawLine(Vehicle.VOLLEY.color, Offset(x, y - 26f * s), Offset(x, y + 26f * s), 3f * s)
+                    drawLine(skin.accent, Offset(x - 16f * s, y - 10f * s), Offset(x + 12f * s, y + 14f * s), 2f * s)
+                }
+                Vehicle.FAN -> {
+                    // a desk fan with theBAG tied to its back, puffed up by the wind
+                    drawRoundRect(Color(0xFF3A3F4A), Offset(x - 8f * s, y + 6f * s), Size(16f * s, 24f * s), CornerRadius(4f * s))
+                    fan(this, Offset(x + 10f * s, y), 24f * s, time * 50f)
+                    drawCircle(Vehicle.FAN.color, 26f * s, Offset(x + 10f * s, y), style = Stroke(3f * s))
+                    drawOval(body, Offset(x - 50f * s, y - 22f * s), Size(40f * s, 34f * s))
+                    drawOval(skin.accent.copy(alpha = 0.6f), Offset(x - 50f * s, y - 22f * s), Size(40f * s, 34f * s), style = Stroke(2f * s))
+                }
+                Vehicle.LEAF -> {
+                    // a big leaf, theBAG riding on top
+                    path.reset()
+                    path.moveTo(x - 38f * s, y + 6f * s)
+                    path.quadraticTo(x, y - 26f * s, x + 38f * s, y + 2f * s)
+                    path.quadraticTo(x, y + 26f * s, x - 38f * s, y + 6f * s)
+                    path.close()
+                    drawPath(path, Vehicle.LEAF.color)
+                    drawLine(Color(0xFF9C7F12), Offset(x - 38f * s, y + 6f * s), Offset(x + 34f * s, y + 2f * s), 2.5f * s)
+                    drawOval(body, Offset(x - 14f * s, y - 30f * s), Size(28f * s, 26f * s))
+                }
+            }
+        } }
+        if (r.flipFx > 0f) drawCircle((if (r.grav > 0) GRAV_NORMAL else GRAV_REVERSED).copy(alpha = r.flipFx * 0.7f), (60f - 30f * r.flipFx) * s, c, style = Stroke(3f * s))
+    }
+
+    /** the little symbol inside a mode line */
+    private fun icon(d: DrawScope, m: Vehicle, c: Offset, r: Float, col: Color) = with(d) {
+        when (m) {
+            Vehicle.DART -> {
                 path.reset()
-                path.moveTo(x + 30f * s, y); path.lineTo(x - 22f * s, y - 18f * s); path.lineTo(x - 12f * s, y); path.lineTo(x - 22f * s, y + 18f * s); path.close()
-                drawPath(path, body)
-                drawPath(path, Vehicle.DART.color, style = Stroke(3f * s))
-                fan(this, Offset(x - 32f * s, y), 12f * s, time * 40f)
+                path.moveTo(c.x + r, c.y); path.lineTo(c.x - r * 0.8f, c.y - r * 0.7f); path.lineTo(c.x - r * 0.4f, c.y); path.lineTo(c.x - r * 0.8f, c.y + r * 0.7f); path.close()
+                drawPath(path, col)
             }
-            Vehicle.BALL -> rotate(Math.toDegrees(r.rot.toDouble()).toFloat(), c) {
-                // theBAG scrunched into a ball, handles poking out
-                drawCircle(body, 28f * s, c)
-                drawCircle(Vehicle.BALL.color, 28f * s, c, style = Stroke(4f * s))
-                drawLine(skin.accent, Offset(x - 16f * s, y - 10f * s), Offset(x + 12f * s, y + 14f * s), 3f * s)
-                drawLine(skin.accent, Offset(x - 10f * s, y + 16f * s), Offset(x + 16f * s, y - 8f * s), 3f * s)
-                drawCircle(body, 8f * s, Offset(x - 12f * s, y - 30f * s)); drawCircle(body, 8f * s, Offset(x + 12f * s, y - 30f * s))
+            Vehicle.BOUNCY -> {
+                drawRoundRect(col, Offset(c.x - r * 0.7f, c.y - r * 0.8f), Size(r * 1.4f, r * 1.1f), CornerRadius(r * 0.3f))
+                drawLine(col, Offset(c.x - r * 0.35f, c.y + r * 0.3f), Offset(c.x - r * 0.35f, c.y + r), r * 0.25f)
+                drawLine(col, Offset(c.x + r * 0.35f, c.y + r * 0.3f), Offset(c.x + r * 0.35f, c.y + r), r * 0.25f)
             }
-            Vehicle.FAN -> rotate(Math.toDegrees(r.rot.toDouble()).toFloat(), c) {
-                // a desk fan with theBAG tied to its back, puffed up by the wind
-                drawRoundRect(Color(0xFF3A3F4A), Offset(x - 8f * s, y + 6f * s), Size(16f * s, 24f * s), CornerRadius(4f * s))
-                fan(this, Offset(x + 10f * s, y), 24f * s, time * 50f)
-                drawCircle(Vehicle.FAN.color, 26f * s, Offset(x + 10f * s, y), style = Stroke(3f * s))
-                drawOval(body, Offset(x - 50f * s, y - 22f * s), Size(40f * s, 34f * s))
-                drawOval(skin.accent.copy(alpha = 0.6f), Offset(x - 50f * s, y - 22f * s), Size(40f * s, 34f * s), style = Stroke(2f * s))
+            Vehicle.VOLLEY -> {
+                drawCircle(col, r * 0.9f, c, style = Stroke(r * 0.22f))
+                drawLine(col, Offset(c.x - r * 0.9f, c.y), Offset(c.x + r * 0.9f, c.y), r * 0.18f)
+                drawLine(col, Offset(c.x, c.y - r * 0.9f), Offset(c.x, c.y + r * 0.9f), r * 0.18f)
             }
-            Vehicle.LEAF -> rotate(Math.toDegrees(r.rot.toDouble()).toFloat(), c) {
-                // a big leaf, theBAG riding on top
+            Vehicle.FAN -> for (i in 0 until 3) {
+                val a = i * 2.094f + 0.5f
+                drawLine(col, c, Offset(c.x + cos(a) * r, c.y + sin(a) * r), r * 0.45f, cap = StrokeCap.Round)
+            }
+            Vehicle.LEAF -> {
                 path.reset()
-                path.moveTo(x - 38f * s, y + 6f * s)
-                path.quadraticTo(x, y - 26f * s, x + 38f * s, y + 2f * s)
-                path.quadraticTo(x, y + 26f * s, x - 38f * s, y + 6f * s)
+                path.moveTo(c.x - r, c.y + r * 0.2f)
+                path.quadraticTo(c.x, c.y - r * 0.9f, c.x + r, c.y)
+                path.quadraticTo(c.x, c.y + r * 0.9f, c.x - r, c.y + r * 0.2f)
                 path.close()
-                drawPath(path, Vehicle.LEAF.color)
-                drawLine(Color(0xFF3E7D2C), Offset(x - 38f * s, y + 6f * s), Offset(x + 34f * s, y + 2f * s), 2.5f * s)
-                drawOval(body, Offset(x - 14f * s, y - 30f * s), Size(28f * s, 26f * s))
+                drawPath(path, col)
             }
         }
-        if (r.flipFx > 0f) drawCircle(r.mode.color.copy(alpha = r.flipFx * 0.6f), (60f - 30f * r.flipFx) * s, c, style = Stroke(3f * s))
     }
 
     private fun fan(d: DrawScope, c: Offset, r: Float, spin: Float) = with(d) {

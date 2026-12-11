@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -156,7 +157,7 @@ fun Modifier.pressable(onClick: () -> Unit): Modifier {
 
 // ---------------------------------------------------------------- hub
 @Composable
-fun Hub(onPlay: (ModeInfo) -> Unit, onDaily: () -> Unit, onSkins: () -> Unit, onAchievements: () -> Unit,
+fun Hub(onPlay: (ModeInfo) -> Unit, onStory: () -> Unit, onDaily: () -> Unit, onSkins: () -> Unit, onAchievements: () -> Unit,
         onScores: () -> Unit, onSettings: () -> Unit) {
     Save.rev
     var shown by remember { mutableStateOf(false) }
@@ -164,7 +165,8 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onDaily: () -> Unit, onSkins: () -> Unit, on
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = "in")
     val slide by animateFloatAsState(if (shown) 0f else 24f, tween(450), label = "slide")
     val main = Modes.all.first()
-    val rest = Modes.all.drop(1)
+    val story = Modes.byId("story")!!
+    val rest = Modes.all.filter { it.id != "normal" && it.id != "story" }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
     Box(Modifier.fillMaxSize()) {
         Backdrop()
@@ -185,7 +187,9 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onDaily: () -> Unit, onSkins: () -> Unit, on
                 }
                 SkyChip()
                 Spacer(Modifier.height(12.dp))
-                PlayHero(main) { onPlay(main) }
+                PlayHero(main, locked = !Save.normalUnlocked) { if (Save.normalUnlocked) onPlay(main) else onStory() }
+                Spacer(Modifier.height(10.dp))
+                StoryCard(story, onStory)
                 Spacer(Modifier.height(10.dp))
                 DailyCard(onDaily)
             }
@@ -230,13 +234,14 @@ private fun SkyChip() {
 }
 
 @Composable
-private fun PlayHero(m: ModeInfo, onClick: () -> Unit) {
+private fun PlayHero(m: ModeInfo, locked: Boolean, onClick: () -> Unit) {
     val glow = rememberInfiniteTransition(label = "hero")
     val shift by glow.animateFloat(0f, 1f, infiniteRepeatable(tween(4000), RepeatMode.Reverse), label = "shift")
     Row(
         Modifier.fillMaxWidth().pressable(onClick)
             .clip(RoundedCornerShape(28.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF3D8BFF), Color(0xFF6FD3FF).copy(alpha = 0.9f + 0.1f * shift), Color(0xFF9B8CFF)),
+            .background(if (locked) Brush.linearGradient(listOf(Color(0xFF3A4458), Color(0xFF515C72))) else
+                Brush.linearGradient(listOf(Color(0xFF3D8BFF), Color(0xFF6FD3FF).copy(alpha = 0.9f + 0.1f * shift), Color(0xFF9B8CFF)),
                 start = Offset(0f, 0f), end = Offset(900f * (0.6f + shift * 0.4f), 300f)))
             .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(28.dp))
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -244,14 +249,49 @@ private fun PlayHero(m: ModeInfo, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text("play", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White)
-            Text("${m.title} · ${m.desc}", fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (locked) "endless · locked" else "${m.title} · ${m.desc}", fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            Text("best ${Save.best(m.id)} ${m.unit}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            Text(if (locked) "finish The Story to unlock" else "best ${Save.best(m.id)} ${m.unit}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))
                     .padding(horizontal = 10.dp, vertical = 2.dp))
         }
         Box(Modifier.size(60.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.PlayArrow, "play", tint = Color(0xFF2F6FE0), modifier = Modifier.size(38.dp))
+            Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.PlayArrow, if (locked) "locked" else "play",
+                tint = if (locked) Color(0xFF515C72) else Color(0xFF2F6FE0), modifier = Modifier.size(if (locked) 30.dp else 38.dp))
+        }
+    }
+}
+
+/** the main campaign, right under the play button */
+@Composable
+private fun StoryCard(m: ModeInfo, onClick: () -> Unit) {
+    val red = Color(0xFFFF5A6A)
+    val violet = Color(0xFFC5B3FF)
+    val done = Save.hasAchievement("story")
+    val bosses = (1..4).count { Save.hasAchievement("boss$it") }
+    Row(
+        Modifier.fillMaxWidth().pressable(onClick).glassPanel(24)
+            .background(Brush.horizontalGradient(listOf(violet.copy(alpha = 0.3f), red.copy(alpha = 0.14f), Color.Transparent)))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(violet.copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
+            Icon(m.icon, null, tint = violet, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(m.title, fontSize = 18.sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.weight(1f))
+                Text(if (Save.chaptersUnlocked) "chapter select" else if (done) "finished" else "main campaign",
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = violet)
+            }
+            Text(m.desc, fontSize = 12.sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (i in 1..4) Box(Modifier.size(10.dp).clip(CircleShape).background(if (i <= bosses) red else Color.White.copy(alpha = 0.2f)))
+                Spacer(Modifier.width(2.dp))
+                Text("$bosses/4 bosses · best ${Save.best(m.id)}%", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
+            }
         }
     }
 }

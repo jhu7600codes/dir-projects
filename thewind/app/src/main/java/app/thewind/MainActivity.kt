@@ -30,6 +30,7 @@ import app.thewind.modes.Modes
 import app.thewind.sky.WeatherRepo
 import app.thewind.ui.AchievementsScreen
 import app.thewind.ui.ChangelogScreen
+import app.thewind.ui.ChapterSelect
 import app.thewind.ui.GameScreen
 import app.thewind.ui.Hub
 import app.thewind.ui.PlayerPicker
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 sealed interface Screen {
     data object Hub : Screen
     data class Pick(val mode: ModeInfo) : Screen
+    data object Chapters : Screen
     data class Game(val mode: ModeInfo, val options: ModeOptions) : Screen
     data object Skins : Screen
     data object Achievements : Screen
@@ -122,6 +124,7 @@ private fun App(changelog: String, askLocation: () -> Unit, refreshWeather: () -
         when (s) {
             Screen.Hub -> Hub(
                 onPlay = { m -> screen = if (m.playerPicker != null) Screen.Pick(m) else Screen.Game(m, ModeOptions()) },
+                onStory = { screen = if (Save.chaptersUnlocked) Screen.Chapters else Screen.Game(Modes.byId("story")!!, ModeOptions()) },
                 onDaily = { screen = Screen.Game(Modes.daily, ModeOptions()) },
                 onSkins = { screen = Screen.Skins },
                 onAchievements = { screen = Screen.Achievements },
@@ -129,6 +132,7 @@ private fun App(changelog: String, askLocation: () -> Unit, refreshWeather: () -
                 onSettings = { screen = Screen.Settings },
             )
             is Screen.Pick -> PlayerPicker(s.mode, onBack = hub) { n -> screen = Screen.Game(s.mode, ModeOptions(players = n)) }
+            Screen.Chapters -> ChapterSelect(onBack = hub) { c -> screen = Screen.Game(Modes.byId("story")!!, ModeOptions(chapter = c)) }
             is Screen.Game -> GameScreen(s.mode, s.options, onExit = hub)
             Screen.Skins -> SkinsScreen(hub)
             Screen.Achievements -> AchievementsScreen(hub)

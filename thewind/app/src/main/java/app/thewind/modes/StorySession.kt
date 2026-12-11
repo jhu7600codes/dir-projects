@@ -6,6 +6,7 @@ import app.thewind.audio.Music
 import app.thewind.audio.Sfx
 import app.thewind.audio.SoundEngine
 import app.thewind.data.Catalog
+import app.thewind.data.Save
 import app.thewind.game.Art
 import app.thewind.game.BossHud
 import app.thewind.game.Input
@@ -27,7 +28,7 @@ private const val CHARS_PER_S = 45f
  * six chapters, cutscenes between them and four boss fights, geometry dash style (see [BossFight]).
  * crashing just sends you back to the last checkpoint.
  */
-class StorySession(weather: Weather) : NormalSession(
+class StorySession(weather: Weather, startChapter: Int = 0) : NormalSession(
     "story", weather, seed = 2200L, cfg = WorldCfg(length = LENGTH - 600f), ghostKey = null,
 ) {
     // ------------------------------------------------------------------ the script
@@ -56,7 +57,7 @@ class StorySession(weather: Weather) : NormalSession(
         const val STORM_FROM = 12500f
         const val STORM_TO = 19200f
 
-        private val chapters = listOf(
+        val chapters = listOf(
             0f to "chapter 1: a bag with a mind",
             6000f to "chapter 2: hotel row",
             12500f to "chapter 3: the storm",
@@ -209,9 +210,28 @@ class StorySession(weather: Weather) : NormalSession(
     private var fighting = false
     private var ended = false
 
+    // for the achievements
+    private var fightKOs = 0
+    private var fightHurts = 0
+
     init {
         Music.stop()
-        play(intro) { showBanner(chapters[0].second, "drag anywhere to move the bag", 3f) }
+        grant("story_start")
+        if (startChapter <= 0) play(intro) { showBanner(chapters[0].second, "drag anywhere to move the bag", 3f) }
+        else {
+            // chapter select: jump straight in
+            chapterIndex = startChapter.coerceAtMost(chapters.size - 1)
+            val x0 = chapters[chapterIndex].first
+            checkpoint = x0
+            bag.x = x0 + 300f; bag.y = 380f
+            lastX = bag.x
+            camX = bag.x - 600f
+            while (scriptIndex < script.size && script[scriptIndex].first < bag.x) scriptIndex++
+            bossesDone = BOSSES.count { it < x0 }
+            mentorDone = MENTOR_X < x0
+            if (x0 in STORM_FROM..STORM_TO) env.weather = Weather.STORM
+            showBanner(chapters[chapterIndex].second, "drag anywhere to move the bag", 3f)
+        }
     }
 
     override val score get() = ((bag.x - 300f) / (LENGTH - 300f) * 100f).toInt().coerceIn(0, 100)
@@ -306,6 +326,7 @@ class StorySession(weather: Weather) : NormalSession(
 
     private fun startBoss(n: Int) {
         val f = BossFight(n, 7100L + n)
+        fightKOs = 0; fightHurts = 0
         f.viewW = viewW
         f.camX = f.rider.x - viewW * 0.3f
         fight = f
@@ -343,13 +364,16 @@ class StorySession(weather: Weather) : NormalSession(
             world.burst(f.bossX, f.bossY, 22, Color(0xFFFFF3B0), speed = 460f, life = 0.8f, size = 6f, gravity = 60f)
             if (rnd.nextFloat() < 0.4f) say(onBossHit.random(rnd), 1.6f)
         }
+        if (f.gravEvent) { SoundEngine.play(Sfx.TICK); Haptics.tick() }
         if (f.hurtEvent) {
+            fightHurts++
             SoundEngine.play(Sfx.OVER); Haptics.fail()
             world.burst(r.x, r.y, 12, bag.skin.body, speed = 260f, life = 0.6f, size = 5f)
             if (!f.knockoutEvent) say(onHurt.random(rnd), 1.4f)
         }
         if (f.knockoutEvent) {
             crashes++
+            fightKOs++
             say("ok, ok, i'm fine. again!", 2.5f)
             showBanner("knocked out", "back to the last portal. it keeps its damage", 2.2f)
         }
@@ -368,6 +392,9 @@ class StorySession(weather: Weather) : NormalSession(
         SoundEngine.engine = 0f
         SoundEngine.play(Sfx.UNLOCK)
         grant("boss$which")
+        if (fightKOs == 0) grant("flawless")
+        if (fightHurts == 0) grant("untouched")
+        if (Save.chaptersUnlocked) grant("all_bosses")
         play(bossOutros[which - 1]) {
             fight = null
             world.frozen = false
