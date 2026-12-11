@@ -2,6 +2,14 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.230 (big patch)
+- new controls: drag anywhere like a trackpad. the wind follows your finger the whole time it moves instead of dying after the first swipe, holds while you rest your finger, and fades slowly when you let go. tuned on the chill side
+- story mode is way longer: six chapters from the shopping cart to the park, with a storm chapter, a mentor and an ending
+- cutscenes with letterbox bars, a dialog box and typed text. tap to continue
+- three boss fights: gary and his leaf blower, the big intake, and the sweeper. slingshot into their weak spots, you get three hearts, and bosses keep their damage if you get knocked out
+- boss bar with hearts in the hud, a synth boss theme, and support for custom boss songs
+- new achievements for each boss
+
 ## 2.2201 (hotfix)
 - new in-game hud: a score card with the mode's badge and a "new best" hint, a clock pill with sun, moon and weather icons, cleaner meters, nicer achievement toasts
 - reworded some menu text that read badly ("other modes", "resume", "let's fly")

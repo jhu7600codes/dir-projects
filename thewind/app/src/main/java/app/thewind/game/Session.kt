@@ -37,6 +37,8 @@ class Toast(val title: String, val sub: String, var t: Float = 3.2f, val trian: 
 data class ModeOptions(val players: Int = 2)
 
 /** one run of one mode. the base keeps the sky, the clock, trian, toasts and achievements in one place. */
+data class BossHud(val name: String, val hp: Float, val hearts: Int, val maxHearts: Int)
+
 abstract class Session(val modeId: String, weather: Weather, allowTrianSun: Boolean = true) {
     val env = Env(weather, allowTrianSun)
     abstract val world: World
@@ -61,6 +63,10 @@ abstract class Session(val modeId: String, weather: Weather, allowTrianSun: Bool
     open val hudExtra: String? get() = null
     /** 0..1 meter shown in the hud, with its label */
     open val meter: Pair<String, Float>? get() = null
+    /** true while a cutscene plays: the hud steps aside */
+    open val cinematic get() = false
+    /** a boss fight in progress, for the hud's boss bar */
+    open val bossHud: BossHud? get() = null
     /** where the thing that can catch trian's sun is */
     open fun catcher(): Pair<Float, Float>? = null
     open val trackDistance get() = true
@@ -206,12 +212,9 @@ class Pilot(val bag: Bag) {
 
     /** feed this pilot's strokes. gain lets party modes weaken or strengthen a player. */
     fun steer(dt: Float, strokes: List<Input.Stroke>, gain: Float = 1f) {
-        val g = Physics.SWIPE_GAIN * Save.sensitivity * gain
+        // while hooked your drag aims the slingshot instead of steering
+        if (bag.hooked == null) wind.steer(dt, strokes, gain)
         for (s in strokes) {
-            val d = hypot(s.frameX, s.frameY)
-            if (d > 0.01f && d / dt.coerceAtLeast(0.001f) >= Physics.SWIPE_MIN_SPEED) {
-                wind.push(s.frameX, s.frameY, g)
-            }
             // hooked: one clear stroke decides what happens
             if (bag.hooked != null && s.id !in used && hypot(s.totalX, s.totalY) > 70f) {
                 used += s.id
@@ -243,7 +246,8 @@ class Pilot(val bag: Bag) {
             bag.hang(dt, wind.x + env.gustX)
             if (bag.hookTime > Physics.HOOK_TIMEOUT) { bag.release(200f, -120f); releasedEvent = true }
         } else {
-            bag.fly(dt, wind.x + breeze + env.gustX + extraX, wind.y + env.gustY + extraY, env.extraGravity)
+            bag.fly(dt, wind.x + breeze + env.gustX + extraX, wind.y + env.gustY + extraY, env.extraGravity,
+                if (anyFingerDown) Physics.TRACK_GRIP else 1f)
             val sp = bag.speed
             nearPole = if (hooks) world.nearestPole(bag.x, bag.y, Physics.HOOK_RADIUS * 2.2f) else null
             if (hooks) {

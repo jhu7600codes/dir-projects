@@ -61,8 +61,7 @@ class HumanSession(weather: Weather) : Session("human", weather) {
     override val trackDistance get() = false
 
     override fun update(dt: Float, strokes: List<Input.Stroke>) {
-        val g = Physics.FRAME_SWIPE_GAIN * Save.sensitivity
-        for (s in strokes) if (hypot(s.frameX, s.frameY) / dt.coerceAtLeast(0.001f) > Physics.SWIPE_MIN_SPEED * 0.5f) frameWind.push(s.frameX, s.frameY, g)
+        frameWind.steer(dt, strokes, Physics.FRAME_SWIPE_GAIN)
         frameWind.fade(dt, strokes.any { it.down })
         fx += frameWind.x * dt * Physics.FRAME_DRAG * 0.5f
         fy += frameWind.y * dt * Physics.FRAME_DRAG * 0.5f

@@ -59,8 +59,7 @@ class BirdSession(weather: Weather) : Session("bird", weather) {
     }
 
     override fun update(dt: Float, strokes: List<Input.Stroke>) {
-        val g = Physics.BIRD_SWIPE_GAIN * app.thewind.data.Save.sensitivity
-        for (s in strokes) if (hypot(s.frameX, s.frameY) / dt.coerceAtLeast(0.001f) > Physics.SWIPE_MIN_SPEED) wind.push(s.frameX, s.frameY, g)
+        wind.steer(dt, strokes, Physics.BIRD_SWIPE_GAIN)
         wind.fade(dt, strokes.any { it.down })
 
         // birds steer: they chase the wind much harder than a bag does

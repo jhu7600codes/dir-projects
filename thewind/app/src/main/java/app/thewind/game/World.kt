@@ -54,6 +54,9 @@ class World(val cfg: WorldCfg, seed: Long) {
     private var nextPoleX = 520f
     private var nextHumanX = 200f
     var planeTimer = 4f
+    /** stretches of street where nothing gets built or put up (story boss arenas) */
+    val keepClear = ArrayList<ClosedFloatingPointRange<Float>>()
+    private fun clear(a: Float, b: Float) = keepClear.none { a < it.endInclusive && b > it.start }
 
     private val palette = listOf(
         Color(0xFF5B6B7A), Color(0xFF6F7D8C), Color(0xFF7A6A5E), Color(0xFF5E6E66),
@@ -97,7 +100,8 @@ class World(val cfg: WorldCfg, seed: Long) {
                 val w = if (hotel) range(200f, 260f) else range(Physics.BUILDING_W_MIN, Physics.BUILDING_W_MAX)
                 val h = (if (hotel) range(Physics.HOTEL_H_MIN, Physics.HOTEL_H_MAX)
                 else range(Physics.BUILDING_H_MIN, Physics.BUILDING_H_MAX)) * cfg.buildingScale
-                buildings += Building(nextBuildingX, w, min(h, 640f), hotel, rng.nextInt(), palette[rng.nextInt(palette.size)])
+                if (clear(nextBuildingX, nextBuildingX + w))
+                    buildings += Building(nextBuildingX, w, min(h, 640f), hotel, rng.nextInt(), palette[rng.nextInt(palette.size)])
                 nextBuildingX += w + range(Physics.BUILDING_GAP_MIN, Physics.BUILDING_GAP_MAX)
             }
         }
@@ -106,7 +110,7 @@ class World(val cfg: WorldCfg, seed: Long) {
                 val x = nextPoleX
                 // poles stand in the gaps, never inside a building
                 val blocked = buildings.any { x + 60f > it.x - 40f && x < it.right + 40f }
-                if (!blocked) poles += if (cfg.skyPoles) Pole(x, range(Physics.SKY_LAMP_MIN_Y, Physics.SKY_LAMP_MAX_Y)) else Pole(x)
+                if (!blocked && clear(x - 40f, x + 80f)) poles += if (cfg.skyPoles) Pole(x, range(Physics.SKY_LAMP_MIN_Y, Physics.SKY_LAMP_MAX_Y)) else Pole(x)
                 nextPoleX += range(Physics.POLE_SPACING_MIN, Physics.POLE_SPACING_MAX) * cfg.poleSpacing *
                     (if (blocked) 0.35f else 1f)
             }

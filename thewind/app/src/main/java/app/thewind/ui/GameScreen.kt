@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Favorite
 import app.thewind.sky.Weather
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
@@ -96,8 +97,9 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) paused = true }
         owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs); SoundEngine.wind = 0f; SoundEngine.engine = 0f }
+        onDispose { owner.lifecycle.removeObserver(obs); SoundEngine.wind = 0f; SoundEngine.engine = 0f; app.thewind.audio.Music.stop() }
     }
+    LaunchedEffect(paused, session) { app.thewind.audio.Music.setPaused(paused) }
 
     LaunchedEffect(session) {
         var last = 0L
@@ -176,7 +178,33 @@ private fun Hud(session: Session, mode: ModeInfo, frame: Long, onPause: () -> Un
     val accent = modeAccent(mode.id)
     val best = Save.best(session.modeId)
     val beating = best > 0 && session.score > best
+    if (session.cinematic) {
+        // cutscene: just the pause button
+        Box(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp)) {
+            Box(Modifier.align(Alignment.TopEnd).size(48.dp).pressable(onPause).glassPanel(50), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Pause, "pause", tint = Color.White)
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp)) {
+        session.bossHud?.let { bh ->
+            Column(Modifier.align(Alignment.BottomCenter).widthIn(max = 460.dp).fillMaxWidth(0.5f).glassPanel(22)
+                .padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(bh.name, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f),
+                        maxLines = 1)
+                    for (i in 0 until bh.maxHearts) Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp),
+                        tint = if (i < bh.hearts) Color(0xFFFF6B7A) else Color.White.copy(alpha = 0.2f))
+                }
+                Spacer(Modifier.height(6.dp))
+                val hp by androidx.compose.animation.core.animateFloatAsState(bh.hp, label = "bosshp")
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.15f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(hp.coerceIn(0f, 1f)).clip(RoundedCornerShape(50))
+                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFFFF5A6E), Color(0xFFFFB14E)))))
+                }
+            }
+        }
         // score card: mode badge, big number, best underneath
         Column(Modifier.align(Alignment.TopStart).width(IntrinsicSize.Max)) {
             Row(Modifier.glassPanel(22).padding(start = 8.dp, end = 18.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

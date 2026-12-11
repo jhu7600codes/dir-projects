@@ -11,6 +11,28 @@ import kotlin.random.Random
 class Wind {
     var x = 0f
     var y = 0f
+    private var fvx = 0f   // smoothed finger velocity
+    private var fvy = 0f
+
+    /**
+     * trackpad steering: every finger that's down adds its motion, the wind eases toward that
+     * motion and keeps it while you keep moving. resting your finger holds the wind, letting go
+     * lets it fade out slowly.
+     */
+    fun steer(dt: Float, strokes: List<Input.Stroke>, gain: Float = 1f) {
+        var dx = 0f; var dy = 0f; var down = false
+        for (s in strokes) if (s.down && !s.consumed) { dx += s.frameX; dy += s.frameY; down = true }
+        if (!down) { fvx = 0f; fvy = 0f; return }
+        val d = dt.coerceAtLeast(0.001f)
+        val k = 1f - kotlin.math.exp(-Physics.TRACK_SMOOTH * dt)
+        fvx += (dx / d - fvx) * k; fvy += (dy / d - fvy) * k
+        if (hypot(fvx, fvy) < Physics.TRACK_MIN_SPEED) return
+        val f = Physics.TRACK_FOLLOW * app.thewind.data.Save.sensitivity * gain
+        val r = 1f - kotlin.math.exp(-Physics.TRACK_RESPONSE * dt)
+        x += (fvx * f - x) * r; y += (fvy * f - y) * r
+        val m = hypot(x, y)
+        if (m > Physics.WIND_MAX) { x *= Physics.WIND_MAX / m; y *= Physics.WIND_MAX / m }
+    }
 
     fun push(dx: Float, dy: Float, gain: Float) {
         x += dx * gain; y += dy * gain

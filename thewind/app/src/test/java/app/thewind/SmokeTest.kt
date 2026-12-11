@@ -180,4 +180,74 @@ class SmokeTest {
         root.draw(android.graphics.Canvas(img))
         File(out, "ui_$name.png").outputStream().use { img.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+    private fun tapThrough(s: Session, input: Input, taps: Int, from: Long) {
+        var id = from
+        repeat(taps) {
+            input.down(++id, 500f, 500f, 0.5f, 0.5f); s.step(1f / 60f, input)
+            input.up(id); repeat(20) { s.step(1f / 60f, input) }
+        }
+    }
+
+    @Test
+    fun storyCutscenesAndBosses() {
+        Save.init(ctx)
+        Save.randomWeather = false
+        val s = Modes.byId("story")!!.create(ModeOptions()) as app.thewind.modes.StorySession
+        val input = Input()
+        repeat(80) { s.step(1f / 60f, input) }
+        shoot(s, "story_intro")
+        check(s.cinematic)
+        tapThrough(s, input, 30, 1000)
+        check(!s.cinematic) { "intro should be over" }
+        for ((i, x) in listOf(app.thewind.modes.StorySession.BOSS1_X, app.thewind.modes.StorySession.BOSS2_X, app.thewind.modes.StorySession.BOSS3_X).withIndex()) {
+            s.bag.hooked = null
+            s.bag.x = x + 10f; s.bag.y = 400f
+            repeat(60) { s.step(1f / 60f, input) }
+            shoot(s, "story_boss${i + 1}_intro")
+            tapThrough(s, input, 30, 2000L + i * 100)
+            check(s.bossHud != null) { "boss ${i + 1} should be fighting" }
+            play(s, 6f, input, Random(i), calm = true)
+            shoot(s, "story_boss${i + 1}_fight")
+            println("boss ${i + 1}: ${s.bossHud}")
+            // skip the fight for the test: knock it out by hand
+            val f = s.javaClass.getDeclaredField("boss").apply { isAccessible = true }
+            val b = f.get(s)!!
+            b.javaClass.superclass.getDeclaredField("hp").apply { isAccessible = true }.setInt(b, 0)
+            s.javaClass.getDeclaredMethod("winBoss").apply { isAccessible = true }.invoke(s)
+            tapThrough(s, input, 30, 3000L + i * 100)
+            if (i == 1) { // the mentor scene sits between boss 2 and 3
+                s.bag.x = app.thewind.modes.StorySession.MENTOR_X + 10f; s.bag.y = 400f
+                repeat(30) { s.step(1f / 60f, input) }
+                shoot(s, "story_mentor")
+                tapThrough(s, input, 30, 4000)
+            }
+        }
+        s.bag.x = app.thewind.modes.StorySession.LENGTH + 10f; s.bag.y = 400f
+        repeat(60) { s.step(1f / 60f, input) }
+        shoot(s, "story_ending")
+        tapThrough(s, input, 30, 5000)
+        check(s.over) { "story should be finished: x=${s.bag.x} cinematic=${s.cinematic} boss=${s.bossHud}" }
+    }
+
+    /** trackpad steering: a long steady drag should keep the bag moving the whole time */
+    @Test
+    fun dragKeepsTheWindGoing() {
+        Save.init(ctx)
+        val s = Modes.byId("free")!!.create(ModeOptions()) as app.thewind.modes.NormalSession
+        val input = Input()
+        input.down(1, 300f, 500f, 0.2f, 0.5f)
+        var x = 300f
+        val speeds = ArrayList<Float>()
+        repeat(240) { i ->
+            x += 10f  // 600 units/s to the right, the whole time
+            input.move(1, x, 500f)
+            s.world.poles.clear()  // no lamps to hook onto, just the drag
+            s.step(1f / 60f, input)
+            if (i % 60 == 59) speeds += s.bag.vx
+        }
+        println("drag speeds: $speeds wind=${s.pilot.wind.x}")
+        check(speeds.last() > 200f) { "the bag should still be moving with the finger: $speeds" }
+        check(speeds.all { it > 200f }) { "the wind shouldn't die mid-drag: $speeds" }
+    }
+
 }

@@ -55,6 +55,9 @@ open class NormalSession(
         camX = bag.x - 600f
     }
 
+    /** where the camera's left edge wants to be */
+    protected open fun cameraTarget() = bag.x - viewW * Physics.CAMERA_LEAD
+
     override val score get() = stats.distance.toInt()
     override val scoreText get() = "${score} m"
     override val hudExtra: String? get() = if (target > 0) "target ${target} m" else null
@@ -78,7 +81,7 @@ open class NormalSession(
         }
 
         // camera: the bag leads, the city follows
-        val target = bag.x - viewW * Physics.CAMERA_LEAD
+        val target = cameraTarget()
         camX += (target - camX) * (1f - kotlin.math.exp(-Physics.CAMERA_FOLLOW * dt))
 
         // distance only counts forward

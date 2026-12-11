@@ -13,11 +13,18 @@ object Physics {
     const val CAMERA_FOLLOW = 3.2f         // how fast the camera catches up (1/s)
 
     // ---- the wind (your finger) ----
-    const val SWIPE_GAIN = 1.6f            // wind added per world unit your finger travels
-    const val SWIPE_MIN_SPEED = 120f       // world units/s, slower drags are ignored
-    const val WIND_MAX = 900f              // cap on how hard you can blow
-    const val WIND_FADE = 1.35f            // exponential fade after you let go (1/s), lower = longer tail
-    const val WIND_HOLD_FADE = 0.55f       // fade while the finger is still down
+    // trackpad steering (same idea as deragade): drag anywhere, the wind follows your finger's motion
+    // for as long as it moves. slow finger = soft wind, fast finger = strong wind. tuned chill.
+    const val TRACK_FOLLOW = 0.62f         // wind speed per unit of finger speed
+    const val TRACK_RESPONSE = 5.5f        // how fast the wind catches up to your finger (1/s)
+    const val TRACK_SMOOTH = 14f           // smoothing of the finger speed (1/s), kills jitter
+    const val TRACK_MIN_SPEED = 25f        // finger slower than this = holding still
+    const val TRACK_GRIP = 1.9f            // the bag hugs the wind harder while your finger is down
+    const val SWIPE_GAIN = 1f              // per mode multiplier base (bird, party etc. scale this)
+    const val SWIPE_MIN_SPEED = 120f       // still used by a couple of mode checks
+    const val WIND_MAX = 950f              // cap on how hard the wind can get
+    const val WIND_FADE = 0.9f             // fade after you let go (1/s), lower = longer tail
+    const val WIND_HOLD_FADE = 0.22f       // finger down but resting: the wind barely fades
     const val AMBIENT_BREEZE = 70f         // soft forward breeze so the city keeps coming
 
     // ---- the bag ----
@@ -87,7 +94,7 @@ object Physics {
     // ---- bird mode ----
     const val BIRD_DRAG = 3.4f
     const val BIRD_GRAVITY = 40f
-    const val BIRD_SWIPE_GAIN = 1.15f
+    const val BIRD_SWIPE_GAIN = 1.25f
     const val BIRD_MAX_SPEED = 1100f
     const val BIRD_CATCH_RADIUS = 66f
     const val BIRD_LIVES = 3
@@ -96,7 +103,7 @@ object Physics {
     const val FRAME_W = 300f
     const val FRAME_H = 220f
     const val FRAME_DRAG = 3.8f
-    const val FRAME_SWIPE_GAIN = 1.0f
+    const val FRAME_SWIPE_GAIN = 0.8f
     const val SNAP_HOLD = 0.75f            // seconds the bag must stay framed
     const val BATTERY_DRAIN = 2.4f         // percent per second
     const val BATTERY_PER_PHOTO = 14f

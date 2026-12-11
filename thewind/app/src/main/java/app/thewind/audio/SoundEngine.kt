@@ -25,6 +25,8 @@ object SoundEngine {
     @Volatile var musicOn = false
     @Volatile var mood = 0         // 0 day, 1 night, 2 trian
     @Volatile var musicVolume = 0.55f
+    /** 0 = normal music, 1 = synth boss theme, 2 = a custom track is playing elsewhere, keep quiet */
+    @Volatile var boss = 0
     @Volatile var sfxVolume = 0.8f
 
     private var thread: Thread? = null
@@ -94,7 +96,7 @@ object SoundEngine {
                 sCity += (city - sCity) * 0.0002f
                 sEngine += (engine - sEngine) * 0.0008f
                 sRain += (rain - sRain) * 0.0003f
-                sMusic += ((if (musicOn) musicVolume else 0f) - sMusic) * 0.0002f
+                sMusic += ((if (musicOn && boss != 2) musicVolume else 0f) - sMusic) * 0.0002f
 
                 val white = rnd.nextFloat() * 2f - 1f
                 // wind: low passed noise whose brightness follows strength
@@ -127,7 +129,30 @@ object SoundEngine {
                 out += rainHp * 0.06f * sRain * sv
 
                 // music
-                if (sMusic > 0.002f) {
+                if (sMusic > 0.002f && boss == 1) {
+                    // boss theme: driving minor bass, a kick and a stabby lead
+                    val beat = (RATE * 0.25).toInt()
+                    val pos = (sample % beat).toInt()
+                    val n = (sample / beat).toInt()
+                    val bassLine = intArrayOf(0, 0, 12, 0, 3, 3, 15, 3, -2, -2, 10, -2, -4, -4, 8, 5)
+                    val bf = midi(bassLine[n % 16] - 24)
+                    padPhase[0] += 2 * PI * bf / RATE
+                    val saw = ((padPhase[0] / (2 * PI)) % 1.0 * 2 - 1).toFloat()
+                    val be = exp(-pos / (RATE * 0.18)).toFloat()
+                    out += saw * 0.05f * (0.4f + 0.6f * be) * sMusic
+                    if (n % 4 == 0 || n % 16 == 10) {
+                        val kt = pos.toFloat() / RATE
+                        out += sin(2 * PI * (120 * exp(-kt * 22.0) + 45) * kt).toFloat() * exp(-kt * 14f) * 0.22f * sMusic
+                    }
+                    if (n % 2 == 1) out += white * exp(-pos / (RATE * 0.02)).toFloat() * 0.05f * sMusic
+                    if (pos == 0 && rnd.nextFloat() < 0.55f) { pluckT = 0; pluckFreq = midi(bassLine[n % 16] + intArrayOf(12, 15, 19, 24)[rnd.nextInt(4)]) }
+                    if (pluckT < RATE / 3) {
+                        pluckPhase += 2 * PI * pluckFreq / RATE
+                        val e = exp(-pluckT / (RATE * 0.08)).toFloat()
+                        out += (if (sin(pluckPhase) > 0) 1f else -1f) * e * 0.035f * sMusic
+                        pluckT++
+                    }
+                } else if (sMusic > 0.002f) {
                     val m = mood.coerceIn(0, 2)
                     val beat = (RATE * 0.42).toInt()
                     val bar = (sample / (beat * 8)).toInt()

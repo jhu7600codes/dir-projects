@@ -64,9 +64,7 @@ class MultiSession(weather: Weather, val n: Int) : Session("multi", weather) {
     override fun update(dt: Float, strokes: List<Input.Stroke>) {
         mine.forEach { it.clear() }
         for (s in strokes) mine[(s.startFracX * n).toInt().coerceIn(0, n - 1)] += s
-        val g = Physics.SWIPE_GAIN * app.thewind.data.Save.sensitivity
-        for (s in strokes) if (hypot(s.frameX, s.frameY) / dt.coerceAtLeast(0.001f) > Physics.SWIPE_MIN_SPEED)
-            shared.push(s.frameX, s.frameY, g * Physics.PARTY_SHARED_WEIGHT)
+        shared.steer(dt, strokes, Physics.PARTY_SHARED_WEIGHT / n)
         shared.fade(dt, strokes.any { it.down })
 
         for (i in 0 until n) {
@@ -154,12 +152,12 @@ class BagPartySession(weather: Weather, val n: Int) : Session("party", weather) 
 
     override fun update(dt: Float, strokes: List<Input.Stroke>) {
         mine.forEach { it.clear() }
-        val g = Physics.SWIPE_GAIN * app.thewind.data.Save.sensitivity
+        val mgr = ArrayList<Input.Stroke>()
         for (s in strokes) {
-            if (s.startFracY < managerZone) {
-                if (hypot(s.frameX, s.frameY) / dt.coerceAtLeast(0.001f) > Physics.SWIPE_MIN_SPEED) manager.push(s.frameX, s.frameY, g * Physics.MANAGER_GAIN)
-            } else mine[(s.startFracX * n).toInt().coerceIn(0, n - 1)] += s
+            if (s.startFracY < managerZone) mgr += s
+            else mine[(s.startFracX * n).toInt().coerceIn(0, n - 1)] += s
         }
+        manager.steer(dt, mgr, Physics.MANAGER_GAIN)
         manager.fade(dt, strokes.any { it.down && it.startFracY < managerZone })
         val calm = (1f - manager.strength / Physics.PARTY_LIGHT_WIND).coerceIn(0f, 1f)
 
