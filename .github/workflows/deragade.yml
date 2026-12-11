@@ -1,0 +1,52 @@
+name: deragade builds
+
+on:
+  push:
+    paths:
+      - "deragade/**"
+      - ".github/workflows/deragade.yml"
+  pull_request:
+    paths:
+      - "deragade/**"
+      - ".github/workflows/deragade.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deragade
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # ubuntu runners ship the android sdk (ANDROID_HOME), and agp fetches the platform it needs.
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: tests (game logic, editor, playtest bot)
+        run: ./gradlew --no-daemon :core:test
+
+      - name: android apk
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: linux jar + deb
+        run: ./gradlew --no-daemon :desktop:packageDeb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deragade-android
+          path: deragade/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deragade-linux
+          path: |
+            deragade/desktop/build/dist/deragade.jar
+            deragade/desktop/build/dist/deragade_*_all.deb
+          if-no-files-found: error

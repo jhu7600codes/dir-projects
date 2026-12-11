@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- matches Art.icon: four lanes, a falling block, the glitching shard -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#4022E5FF" android:pathData="M39.5,28h1.2v52h-1.2z M53.4,28h1.2v52h-1.2z M67.3,28h1.2v52h-1.2z" />
+    <path android:fillColor="#FF2E6E" android:pathData="M55,29h11v11h-11z" />
+    <path android:fillColor="#E622E5FF" android:pathData="M51,46 L60,59 L51,72 L42,59 Z" />
+    <path android:fillColor="#E6FF2E6E" android:pathData="M57,46 L66,59 L57,72 L48,59 Z" />
+    <path android:fillColor="#FFF27A" android:pathData="M54,46 L63,59 L54,72 L45,59 Z" />
+    <path android:fillColor="#73FFFFFF" android:pathData="M54,46 L63,59 L54,59 Z" />
+</vector>

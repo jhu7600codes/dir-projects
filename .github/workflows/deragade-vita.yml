@@ -1,0 +1,44 @@
+name: deragade vita
+
+on:
+  push:
+    paths:
+      - "deragade/vita/**"
+      - ".github/workflows/deragade-vita.yml"
+  pull_request:
+    paths:
+      - "deragade/vita/**"
+      - ".github/workflows/deragade-vita.yml"
+  workflow_dispatch:
+
+jobs:
+  # the same c++ code built for linux with sdl2, so the port is tested on every push
+  linux-smoke:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deragade/vita
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev libcurl4-openssl-dev cmake
+      - name: build
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j4
+      - name: smoke tests
+        run: ./build/smoke
+
+  vpk:
+    runs-on: ubuntu-latest
+    container: vitasdk/vitasdk:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build vpk
+        working-directory: deragade/vita
+        run: |
+          cmake -S . -B build-vita -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-vita -j4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deragade-vita
+          path: deragade/vita/build-vita/deragade.vpk
+          if-no-files-found: error
