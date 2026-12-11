@@ -2,7 +2,7 @@
 
 you are the wind. a plastic bag is your friend. native android version of theWIND, kotlin + jetpack compose, material you, min sdk 26.
 
-current version: **2.312** (see [changelog.md](changelog.md))
+current version: **2.320** (see [changelog.md](changelog.md))
 
 ## how it plays
 - an invisible joystick: touch anywhere, drag away from that spot and the wind goes that way, harder the further you drag. no buttons, no touch zones. let go and it fades out slowly
@@ -16,6 +16,7 @@ current version: **2.312** (see [changelog.md](changelog.md))
 - **bird mode**: you're a bird, snatch plastic bags out of the air
 - **human mode**: aim your phone, frame the bag, post the photo, get likes
 - **The Story** (the main campaign, under the play button; beating the first boss unlocks normal mode, beating every boss unlocks chapter select): god made theBAG to learn how people live in cities, and the devil wants it gone. six chapters, cutscenes and four boss fights in geometry dash style: lines across the arena turn theBAG into a dart (wave), a bouncy ball (robot), a volley (ball), a fan (ship) or a leaf (swing), blue/yellow lines flip gravity, and god's light hurts the bosses. custom boss songs: drop `boss1`..`boss4` (.mp3, .m4a or .ogg) into `app/src/main/assets/music/`. that folder is gitignored, so songs stay in local builds only
+- **endless fight**: the story's boss fights without a boss, every shape forever, getting faster. unlocks after the first boss
 - **multiplayer**: 2-4 players on one phone, each with a paper bag, every swipe feeds one shared wind
 - **bag party**: one manager controls the wind, everyone else rides it and grabs stars
 - **daily challenge**: one city a day with a twist, keep your streak

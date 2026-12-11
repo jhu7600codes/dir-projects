@@ -2,6 +2,12 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.320 (big patch)
+- new mode: **endless fight**. the boss fights without a boss: every shape in random order, mode lines and gravity lines, it slowly speeds up. three hearts, checkpoints at every line, orbs of light give bonus points. unlocks after the first boss in The Story
+- boss attacks are fair now: nothing spawns where it would block the only way through a gap or where a ball has to be
+- bullets flash a red line at their height before they fly
+- no more diagonal or aimed shots, pawns only fall in fan sections, the volley gets no attacks
+
 ## 2.312 (hotfix)
 - new controls: an invisible joystick. touch anywhere, drag away from that spot and the wind goes that way, harder the further you drag. let go and it slowly fades
 - the black mines inside the dart and leaf corridors are gone, the bosses leave you alone in there
