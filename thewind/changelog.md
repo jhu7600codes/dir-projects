@@ -2,7 +2,7 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
-## 2.240 (big patch)
+## 2.3 (bigger update)
 - a new story: god made theBAG, a plastic bag with a mind of its own, to find out how people really live in cities. it can't move by itself, so you, the god of wind, carry it. the devil doesn't want god to find out, so he sends his creatures
 - four new bosses, none of them human: chronophage (a clock that eats time), the null (a hole of nothing), stalemate (a giant chess king) and society, the final and hardest one
 - boss fights are geometry dash style now: the arena scrolls on its own, portals change theBAG's shape, and flying through god's light (the glowing orbs) hurts the boss

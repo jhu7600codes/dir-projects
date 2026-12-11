@@ -2,7 +2,7 @@
 
 you are the wind. a plastic bag is your friend. native android version of theWIND, kotlin + jetpack compose, material you, min sdk 26.
 
-current version: **2.240** (see [changelog.md](changelog.md))
+current version: **2.3** (see [changelog.md](changelog.md))
 
 ## how it plays
 - drag anywhere like a trackpad. no buttons, no touch zones. the wind follows your finger for as long as it moves, holds while you rest it, and fades out slowly when you let go
