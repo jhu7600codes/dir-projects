@@ -6,6 +6,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import app.thewind.sky.Weather
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.material.icons.rounded.Thunderstorm
+import androidx.compose.material.icons.rounded.Dehaze
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.ChangeHistory
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -127,7 +140,7 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
             session.render(v)
         }
 
-        Hud(session, frame, onPause = { paused = true })
+        Hud(session, mode, frame, onPause = { paused = true })
 
         GlassTheme {
         AnimatedVisibility(paused && !session.over, enter = fadeIn(), exit = fadeOut()) {
@@ -137,7 +150,7 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
                         Text("paused", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("${Clock.format(session.env.hour)} · ${session.env.weather.label}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = { paused = false }, Modifier.width(220.dp)) { Text("keep blowing") }
+                        Button(onClick = { paused = false }, Modifier.width(220.dp)) { Text("resume") }
                         FilledTonalButton(onClick = { paused = false; runId++ }, Modifier.width(220.dp)) { Text("restart") }
                         OutlinedButton(onClick = { session.quit(); onExit() }, Modifier.width(220.dp)) { Text("back to hub") }
                     }
@@ -156,66 +169,113 @@ fun GameScreen(mode: ModeInfo, options: ModeOptions, onExit: () -> Unit) {
 }
 
 @Composable
-private fun Hud(session: Session, frame: Long, onPause: () -> Unit) {
+private fun Hud(session: Session, mode: ModeInfo, frame: Long, onPause: () -> Unit) {
     frame
     val trian = Save.trianUnlocked
     val phase = Clock.phase(session.env.hour, trian)
-    val shadow = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.45f), androidx.compose.ui.geometry.Offset(0f, 2f), 6f))
-    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalTextStyle provides shadow) {
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
-        Column(Modifier.align(Alignment.TopStart).glass().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(session.scoreText, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
-            Text("best ${Save.best(session.modeId)}", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
-            session.hudExtra?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp) }
+    val accent = modeAccent(mode.id)
+    val best = Save.best(session.modeId)
+    val beating = best > 0 && session.score > best
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp)) {
+        // score card: mode badge, big number, best underneath
+        Column(Modifier.align(Alignment.TopStart).width(IntrinsicSize.Max)) {
+            Row(Modifier.glassPanel(22).padding(start = 8.dp, end = 18.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(accent.copy(alpha = 0.28f)), contentAlignment = Alignment.Center) {
+                    Icon(mode.icon, null, tint = accent, modifier = Modifier.size(22.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    val txt = session.scoreText
+                    val cut = txt.indexOfFirst { !it.isDigit() }.let { if (it <= 0) txt.length else it }
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(txt.substring(0, cut), color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, lineHeight = 30.sp)
+                        Text(txt.substring(cut), color = Color.White.copy(alpha = 0.7f), fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 3.dp, start = 2.dp))
+                    }
+                    if (beating) Text("new best", color = Color(0xFFFFD36E), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    else Text("best $best", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                }
+            }
+            session.hudExtra?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.glassPanel(50).padding(horizontal = 12.dp, vertical = 5.dp))
+            }
             session.meter?.let { (label, k) ->
                 Spacer(Modifier.height(6.dp))
-                Text(label, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
-                LinearProgressIndicator(
-                    progress = { k }, modifier = Modifier.width(120.dp).height(6.dp),
-                    color = if (k > 0.7f) Color(0xFFFF5A4E) else if (k > 0.45f) Color(0xFFFFC14E) else Color(0xFF8BE0A4),
-                    trackColor = Color.White.copy(alpha = 0.25f),
-                )
+                val c = if (k < 0.25f) Color(0xFFFF6B5E) else if (k < 0.5f) Color(0xFFFFC14E) else Color(0xFF8BE0A4)
+                Row(Modifier.glassPanel(50).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.width(90.dp).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(k.coerceIn(0f, 1f)).clip(RoundedCornerShape(50)).background(c))
+                    }
+                }
             }
         }
         // the 36 hour clock
-        Column(Modifier.align(Alignment.TopCenter).glass().padding(horizontal = 18.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.align(Alignment.TopCenter).glassPanel(50).padding(start = 10.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val (ic, tint) = when (phase) {
+                Phase.DAY -> Icons.Rounded.WbSunny to Color(0xFFFFD36E)
+                Phase.NIGHT -> Icons.Rounded.DarkMode to Color(0xFFC9D4FF)
+                Phase.TRIAN -> Icons.Rounded.ChangeHistory to Color(0xFF8FFF86)
+            }
+            Icon(ic, phase.label, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
             Text(Clock.format(session.env.hour), color = if (phase == Phase.TRIAN) Color(0xFFB8FFB0) else Color.White,
-                fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("${phase.label} · ${session.env.weather.label}", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.padding(horizontal = 10.dp).size(4.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.5f)))
+            if (session.env.weather != Weather.CLEAR) {
+                Icon(weatherIcon(session.env.weather), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(session.env.weather.label, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
         }
         Box(Modifier.align(Alignment.TopEnd).size(48.dp).pressable(onPause).glassPanel(50), contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Pause, "pause", tint = Color.White)
         }
         session.banner?.let { b ->
+            val green = b.startsWith("triantime")
             Column(
                 Modifier.align(Alignment.Center).padding(bottom = 120.dp)
-                    .glass(0.4f).padding(horizontal = 24.dp, vertical = 12.dp),
+                    .glassPanel(26, if (green) Color(0xFF123A1A).copy(alpha = 0.7f) else GlassFill)
+                    .padding(horizontal = 28.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val green = b.startsWith("triantime")
                 Text(b, color = if (green) Color(0xFF9CFF8F) else Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black)
-                session.bannerSub?.let { Text(it, color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp, textAlign = TextAlign.Center) }
+                session.bannerSub?.let { Text(it, color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, textAlign = TextAlign.Center) }
             }
         }
         Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (t in session.toasts.takeLast(3)) {
                 Row(
-                    Modifier.background(if (t.trian) Color(0xDD1F5E2A) else Color(0xDD1B2025), RoundedCornerShape(16.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(16.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.glassPanel(18, if (t.trian) Color(0xFF123A1A).copy(alpha = 0.75f) else GlassFill)
+                        .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(22.dp), tint = if (t.trian) Color(0xFF9CFF8F) else Color(0xFFFFD36E))
+                    val gold = if (t.trian) Color(0xFF9CFF8F) else Color(0xFFFFD36E)
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(gold.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.EmojiEvents, null, Modifier.size(20.dp), tint = gold)
+                    }
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text(t.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(t.sub, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
+                        Text(t.sub, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                     }
                 }
             }
         }
     }
-    }
+}
+
+private fun weatherIcon(w: Weather) = when (w) {
+    Weather.CLEAR -> Icons.Rounded.WbSunny
+    Weather.CLOUDY -> Icons.Rounded.Cloud
+    Weather.RAIN -> Icons.Rounded.WaterDrop
+    Weather.SNOW -> Icons.Rounded.AcUnit
+    Weather.FOG -> Icons.Rounded.Dehaze
+    Weather.STORM -> Icons.Rounded.Thunderstorm
 }
 
 @Composable
@@ -277,18 +337,13 @@ private fun Tutorial(mode: ModeInfo, onDone: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     TextButton(onClick = onDone) { Text("skip") }
                     Button(onClick = { if (page < mode.tutorial.lastIndex) page++ else onDone() }) {
-                        Text(if (page < mode.tutorial.lastIndex) "next" else "let's blow")
+                        Text(if (page < mode.tutorial.lastIndex) "next" else "let's fly")
                     }
                 }
             }
         }
     }
 }
-
-/** a soft dark glass pill for hud bits so they read over any sky */
-private fun Modifier.glass(a: Float = 0.28f) = this
-    .background(Color.Black.copy(alpha = a), RoundedCornerShape(20.dp))
-    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(20.dp))
 
 @Composable
 private fun Stat(label: String, value: String) {

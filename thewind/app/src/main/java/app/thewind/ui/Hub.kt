@@ -192,7 +192,7 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onDaily: () -> Unit, onSkins: () -> Unit, on
             // right: every other mode
             Column(Modifier.weight(0.56f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("more ways to blow", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f),
+                    Text("other modes", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.weight(1f).padding(start = 4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NavButton(Icons.Rounded.Palette, "skins", onSkins)

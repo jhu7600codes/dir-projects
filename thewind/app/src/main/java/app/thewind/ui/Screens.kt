@@ -216,7 +216,7 @@ fun ScoresScreen(onBack: () -> Unit) {
             }
             val m = modes[tab]
             val list = Save.leaderboard(m.id)
-            if (list.isEmpty()) Text("no runs yet. go blow something.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (list.isEmpty()) Text("no runs yet. go fly something.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyColumn(contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(list.withIndex().toList()) { (i, e) ->
                     Row(

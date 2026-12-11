@@ -46,7 +46,7 @@ class BirdSession(weather: Weather) : Session("bird", weather) {
 
     override val score get() = stats.caught
     override val scoreText get() = "${stats.caught} bags"
-    override val hudExtra get() = "lives " + "o".repeat(lives) + "-".repeat((Physics.BIRD_LIVES - lives).coerceAtLeast(0))
+    override val hudExtra get() = "lives $lives / ${Physics.BIRD_LIVES}"
     override fun catcher() = x to y
     override fun windForFx() = wind.x
     override val trackDistance get() = false

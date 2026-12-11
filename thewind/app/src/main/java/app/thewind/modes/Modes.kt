@@ -33,7 +33,7 @@ data class ModeInfo(
 
 object Modes {
     private val windTutorial = listOf(
-        "you are the wind. swipe anywhere: up, down, left, right. the bag goes where you blow.",
+        "you are the wind. swipe anywhere: up, down, left, right. the bag goes where the wind goes.",
         "the wind keeps blowing softly after you let go, then fades out. small swipes, smooth flight.",
         "drift into a light pole to hook on. while hooked, swipe forward for a giant slingshot.",
     )

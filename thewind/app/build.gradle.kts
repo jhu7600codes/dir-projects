@@ -13,8 +13,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // robtop style x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix
-        versionCode = 22200 // x.yzab digits, 2.201 will be 22010
-        versionName = "2.220"
+        versionCode = 22201 // x.yzab digits, 2.201 will be 22010
+        versionName = "2.2201"
     }
 
     buildTypes {
