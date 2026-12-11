@@ -12,5 +12,5 @@ import app.thewind.R
 /** the theWIND logo (drawn by jhu) */
 @Composable
 fun Logo(modifier: Modifier = Modifier) {
-    Image(painterResource(R.drawable.logo), "theWIND", modifier.height(68.dp), contentScale = ContentScale.FillHeight)
+    Image(painterResource(R.drawable.logo), "theWIND", modifier.height(52.dp), contentScale = ContentScale.FillHeight)
 }

@@ -184,6 +184,7 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onStory: () -> Unit, onDaily: () -> Unit, on
                     Text("v" + BuildConfig.VERSION_NAME, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f),
                         modifier = Modifier.padding(bottom = 10.dp))
                 }
+                Spacer(Modifier.height(12.dp))
                 SkyChip()
                 Spacer(Modifier.height(12.dp))
                 PlayHero(main, locked = !Save.normalUnlocked) { if (Save.normalUnlocked) onPlay(main) else onStory() }
