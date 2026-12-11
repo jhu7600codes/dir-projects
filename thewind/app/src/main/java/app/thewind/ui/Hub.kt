@@ -179,9 +179,7 @@ fun Hub(onPlay: (ModeInfo) -> Unit, onStory: () -> Unit, onDaily: () -> Unit, on
             // left: title, the big play button, daily, nav
             Column(Modifier.weight(0.44f).fillMaxHeight().verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("theWIND", fontSize = 40.sp, fontWeight = FontWeight.Black, color = Color.White,
-                        style = LocalTextStyle.current.copy(shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 3f), 10f)))
-                    Spacer(Modifier.width(8.dp))
+                    Logo()
                     Text("v" + BuildConfig.VERSION_NAME, fontSize = 13.sp, color = Color.White.copy(alpha = 0.75f),
                         modifier = Modifier.padding(bottom = 10.dp))
                 }
@@ -251,7 +249,7 @@ private fun PlayHero(m: ModeInfo, locked: Boolean, onClick: () -> Unit) {
             Text("play", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White)
             Text(if (locked) "endless · locked" else "${m.title} · ${m.desc}", fontSize = 13.sp, color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(6.dp))
-            Text(if (locked) "finish The Story to unlock" else "best ${Save.best(m.id)} ${m.unit}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            Text(if (locked) "beat the first boss in The Story" else "best ${Save.best(m.id)} ${m.unit}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                 color = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.2f))
                     .padding(horizontal = 10.dp, vertical = 2.dp))
         }

@@ -82,8 +82,8 @@ object Save {
 
     // ---------------- achievements ----------------
     fun hasAchievement(id: String) = p.getBoolean("ach_$id", false)
-    /** normal (endless) mode opens up once The Story is finished */
-    val normalUnlocked get() = hasAchievement("story")
+    /** normal (endless) mode opens up once the first boss in The Story is beaten */
+    val normalUnlocked get() = hasAchievement("boss1")
     /** chapter select in The Story, once every boss is beaten */
     val chaptersUnlocked get() = (1..4).all { hasAchievement("boss$it") }
     /** @return true if it was new */

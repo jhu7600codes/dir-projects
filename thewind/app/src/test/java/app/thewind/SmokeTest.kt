@@ -158,7 +158,7 @@ class SmokeTest {
         compose.onNodeWithText("skip").performClick(); settle(); snap("ingame")
         compose.onNodeWithContentDescription("pause").performClick(); settle(); snap("paused")
         compose.onNodeWithText("back to hub").performClick(); settle(); snap("hub_after_run")
-        compose.onNodeWithText("finish The Story to unlock").assertExists()
+        compose.onNodeWithText("beat the first boss in The Story").assertExists()
         // beat every boss: the story card opens chapter select
         for (i in 1..4) Save.grantAchievement("boss$i")
         compose.activityRule.scenario.recreate(); settle()

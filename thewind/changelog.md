@@ -2,9 +2,13 @@
 
 versions go robtop style, x.yzab: x main, y bigger update, z big patch, a small patch, b hotfix.
 
+## 2.311 (small patch)
+- a real logo: a slanted WIND with a little "the" on top, wind streaks blowing through it and theBAG riding the end
+- normal (endless) mode now unlocks after the first boss in The Story, not the whole thing
+
 ## 2.310 (big patch)
 - **The Story** is the main campaign now, with its own card right under the big play button
-- normal (endless) mode is locked until you finish The Story
+- normal (endless) mode is locked until you get far enough in The Story
 - beat all four bosses to unlock chapter select
 - new achievements: start The Story, beat a boss without getting knocked out, beat a boss without losing a heart, beat all four bosses
 - every boss is way stronger and the fights last way longer: more hp, faster attacks, more of everything
