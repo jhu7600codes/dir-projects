@@ -1,4 +1,4 @@
-package com.dirprojects.dynablocks
+package org.dynablocks
 
 import android.annotation.SuppressLint
 import android.app.AlertDialog

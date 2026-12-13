@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.dirprojects.dynablocks"
+    namespace = "org.dynablocks"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.dirprojects.dynablocks"
+        applicationId = "org.dynablocks"
         minSdk = 33
         targetSdk = 35
         versionCode = 1

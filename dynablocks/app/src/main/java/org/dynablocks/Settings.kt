@@ -1,4 +1,4 @@
-package com.dirprojects.dynablocks
+package org.dynablocks
 
 import android.content.Context
 

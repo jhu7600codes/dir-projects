@@ -1,4 +1,4 @@
-package com.dirprojects.dynablocks
+package org.dynablocks
 
 import android.content.ComponentName
 import android.content.Context
@@ -19,7 +19,7 @@ object SeasonalIcon {
     }
 
     private fun component(ctx: Context, season: String) =
-        ComponentName(ctx, "${ctx.packageName}.Icon_$season")
+        ComponentName(ctx, "${SeasonalIcon::class.java.`package`!!.name}.Icon_$season")
 
     /**
      * call when the app goes to the background: some launchers drop the home-screen
