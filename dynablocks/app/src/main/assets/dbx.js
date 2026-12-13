@@ -42,6 +42,32 @@
   function cap() { return Math.max(MIN, Math.min(1, CFG.manual, CFG.thermalCap)); }
   function clamp(s) { return Math.max(MIN, Math.min(cap(), s)); }
 
+  // ------------------------------------------------------------- site fixes
+  // the game box is min-height:100vh with the canvas at height:100% of it, which
+  // resolves to auto: the canvas height then comes from its aspect ratio and in
+  // landscape ends up taller than the screen, so the page scrolls under your
+  // camera swipes. pin the game box to the screen instead.
+  if (window.top === window) {
+    var css = document.createElement('style');
+    css.textContent =
+      '.test-game-canvas-wrap{position:fixed!important;inset:0!important;width:auto!important;' +
+      'height:auto!important;min-height:0!important;z-index:1}' +
+      '.test-game-canvas{height:100%!important;touch-action:none}' +
+      'html:has(.test-game-canvas-wrap),html:has(.test-game-canvas-wrap) body' +
+      '{overflow:hidden!important;overscroll-behavior:none!important}';
+    // at document start there may be no <html> element yet
+    var put = function () {
+      var root = document.head || document.documentElement;
+      if (!root) return false;
+      root.appendChild(css);
+      return true;
+    };
+    if (!put()) {
+      var mo = new MutationObserver(function () { if (put()) mo.disconnect(); });
+      mo.observe(document, { childList: true, subtree: true });
+    }
+  }
+
   // ---------------------------------------------------------------- canvas size
   var CP = HTMLCanvasElement.prototype;
   var wDesc = Object.getOwnPropertyDescriptor(CP, 'width');
@@ -61,23 +87,26 @@
     if (!c.isConnected) return false;
     var cs = getComputedStyle(c);
     if (cs.display === 'none') return false;
-    // a matching size isn't proof of "auto": a page that sizes the canvas with css
-    // and sets width = clientWidth (pixel ratio 1) matches too, and pinning it would
-    // freeze the layout. probe instead: nudge the backing size and see if css follows
-    var w0 = realW(c), h0 = realH(c);
-    if (!c.style.width) {
-      var bw = c.getBoundingClientRect().width;
-      wDesc.set.call(c, w0 + 7);
-      var autoW = Math.abs(c.getBoundingClientRect().width - bw) > 0.5;
-      wDesc.set.call(c, w0);
-      if (autoW) { c.style.width = st.lw + 'px'; st.ownW = true; }
-    }
-    if (!c.style.height) {
-      var bh = c.getBoundingClientRect().height;
-      hDesc.set.call(c, h0 + 7);
-      var autoH = Math.abs(c.getBoundingClientRect().height - bh) > 0.5;
-      hDesc.set.call(c, h0);
-      if (autoH) { c.style.height = st.lh + 'px'; st.ownH = true; }
+    // find out which css dimensions actually follow the backing size: nudge it
+    // and look. a matching size alone isn't proof (css width:100% + width =
+    // clientWidth matches too, and pinning that freezes the layout)
+    var w0 = realW(c), h0 = realH(c), r0 = c.getBoundingClientRect();
+    wDesc.set.call(c, w0 + 7);
+    var r1 = c.getBoundingClientRect();
+    wDesc.set.call(c, w0);
+    hDesc.set.call(c, h0 + 7);
+    var r2 = c.getBoundingClientRect();
+    hDesc.set.call(c, h0);
+    var autoW = Math.abs(r1.width - r0.width) > 0.5 || Math.abs(r2.width - r0.width) > 0.5;
+    var autoH = Math.abs(r1.height - r0.height) > 0.5 || Math.abs(r2.height - r0.height) > 0.5;
+    if (autoW && autoH) {
+      // fully intrinsic: on-screen size = backing size, so pin it in px
+      c.style.width = st.lw + 'px'; st.ownW = true;
+      c.style.height = st.lh + 'px'; st.ownH = true;
+    } else if (autoW || autoH) {
+      // one side comes from the aspect ratio: keep the page's ratio exactly
+      // (our scaled backing store would only round to it)
+      c.style.aspectRatio = st.lw + ' / ' + st.lh; st.ownAR = true;
     }
     st.ok = true;
     return true;
@@ -93,7 +122,7 @@
   }
 
   function manage(c, ctx) {
-    var st = { lw: realW(c), lh: realH(c), sx: 1, sy: 1, ok: false, ownW: false, ownH: false, ctx: ctx };
+    var st = { lw: realW(c), lh: realH(c), sx: 1, sy: 1, ok: false, ownW: false, ownH: false, ownAR: false, ctx: ctx };
     managed.set(c, st);
     list.push(new WeakRef(c));
     applySize(c, st);
@@ -107,6 +136,7 @@
       if (!st) return wDesc.set.call(this, v);
       st.lw = v >>> 0;
       if (st.ownW) this.style.width = st.lw + 'px';
+      if (st.ownAR) this.style.aspectRatio = st.lw + ' / ' + (st.lh || 1);
       applySize(this, st);
       resync(st);
     }
@@ -119,6 +149,7 @@
       if (!st) return hDesc.set.call(this, v);
       st.lh = v >>> 0;
       if (st.ownH) this.style.height = st.lh + 'px';
+      if (st.ownAR) this.style.aspectRatio = (st.lw || 1) + ' / ' + st.lh;
       applySize(this, st);
       resync(st);
     }
