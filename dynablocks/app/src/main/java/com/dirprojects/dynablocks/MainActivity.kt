@@ -355,6 +355,14 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // swap the seasonal launcher icon while we're not on screen
+        if (!isChangingConfigurations) {
+            try { SeasonalIcon.apply(this) } catch (_: Exception) {}
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
