@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var fpsView: TextView
     private var settings = Settings()
     @Volatile private var blockAds = true
+    /** last scale auto resolution reported; saved on pause so the next game starts there */
+    private var learnedScale = 0f
     private var scriptHandler: ScriptHandler? = null
     private var docStartSupported = false
     private var thermalCap = 1f
@@ -180,6 +182,7 @@ class MainActivity : ComponentActivity() {
     private fun jsConfig(): String = JSONObject()
         .put("dynamic", settings.dynamic)
         .put("manual", settings.manualScale.toDouble())
+        .put("start", settings.learnedScale.toDouble())
         .put("thermalCap", minOf(thermalCap, gameModeCap).toDouble())
         .put("report", true)
         .put("fpsLock", settings.fpsLock)
@@ -207,11 +210,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onStats(data: String?) {
-        if (!(settings.fpsCounter || settings.gameSpeed) || data == null) return
+        if (data == null) return
         try {
             val o = JSONObject(data)
             val fps = o.getDouble("fps")
             val speed = o.optDouble("speed", 1.0)
+            if (settings.dynamic) learnedScale = o.getDouble("scale").toFloat()
+            if (!(settings.fpsCounter || settings.gameSpeed)) return
             val parts = ArrayList<String>(2)
             if (settings.fpsCounter) {
                 parts += String.format(Locale.US, "%.0f fps  res %d%%", fps, (o.getDouble("scale") * 100).toInt())
@@ -324,23 +329,26 @@ class MainActivity : ComponentActivity() {
         header("performance")
         switch("lock to 30 fps", s.fpsLock == 30) { s = s.copy(fpsLock = if (it) 30 else 0) }
         val label = TextView(this)
+        val bar = SeekBar(this)
         fun labelText() {
-            val pct = (s.manualScale * 100).toInt()
-            label.text = if (s.dynamic) "max render scale: $pct%" else "render scale: $pct%"
+            val pct = Math.round(s.manualScale * 100)
+            label.text = if (s.dynamic) "resolution: auto" else "resolution: $pct%"
+            bar.isEnabled = !s.dynamic
+            bar.alpha = if (s.dynamic) 0.4f else 1f
         }
-        switch("dynamic resolution", s.dynamic) { s = s.copy(dynamic = it); labelText() }
-        // 50..100 in steps of 5
-        val bar = SeekBar(this).apply {
-            max = 10
-            progress = ((s.manualScale - 0.5f) / 0.05f).toInt()
+        // 35..100 in steps of 5
+        bar.apply {
+            max = 13
+            progress = Math.round((s.manualScale - Settings.MIN_SCALE) / 0.05f)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                    s = s.copy(manualScale = 0.5f + p * 0.05f); labelText()
+                    s = s.copy(manualScale = Settings.MIN_SCALE + p * 0.05f); labelText()
                 }
                 override fun onStartTrackingTouch(sb: SeekBar) {}
                 override fun onStopTrackingTouch(sb: SeekBar) {}
             })
         }
+        switch("auto resolution (learns your phone)", s.dynamic) { s = s.copy(dynamic = it); labelText() }
         labelText()
         box.addView(label, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         box.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -425,6 +433,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (settings.dynamic && learnedScale > 0f && learnedScale != settings.learnedScale) {
+            settings = settings.copy(learnedScale = learnedScale)
+            settings.save(this)
+            installScript(web)
+        }
         CookieManager.getInstance().flush()
         web.onPause()
         web.pauseTimers()

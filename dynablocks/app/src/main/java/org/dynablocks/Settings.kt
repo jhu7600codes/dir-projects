@@ -3,9 +3,12 @@ package org.dynablocks
 import android.content.Context
 
 data class Settings(
+    /** auto resolution: scales 35..100% to hold the target fps, learns where your phone settles */
     val dynamic: Boolean = true,
-    /** render scale when [dynamic] is off, ceiling when it's on. 0.5..1.0 */
+    /** fixed render scale when [dynamic] is off. 0.35..1.0 */
     val manualScale: Float = 1f,
+    /** where auto resolution settled last time; next game starts there */
+    val learnedScale: Float = 0f,
     val fpsCounter: Boolean = false,
     /** show how fast the game runs vs real time (the game slows down under 20 fps) */
     val gameSpeed: Boolean = false,
@@ -19,13 +22,15 @@ data class Settings(
     companion object {
         private const val FILE = "settings"
         val DPR_CHOICES = floatArrayOf(1f, 1.5f, 0f)
+        const val MIN_SCALE = 0.35f
 
         fun load(ctx: Context): Settings {
             val p = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             val d = Settings()
             return Settings(
                 dynamic = p.getBoolean("dynamic", d.dynamic),
-                manualScale = p.getFloat("manualScale", d.manualScale).coerceIn(0.5f, 1f),
+                manualScale = p.getFloat("manualScale", d.manualScale).coerceIn(MIN_SCALE, 1f),
+                learnedScale = p.getFloat("learnedScale", 0f),
                 fpsCounter = p.getBoolean("fpsCounter", d.fpsCounter),
                 gameSpeed = p.getBoolean("gameSpeed", d.gameSpeed),
                 fpsLock = p.getInt("fpsLock", d.fpsLock),
@@ -44,6 +49,7 @@ data class Settings(
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean("dynamic", dynamic)
             .putFloat("manualScale", manualScale)
+            .putFloat("learnedScale", learnedScale)
             .putBoolean("fpsCounter", fpsCounter)
             .putBoolean("gameSpeed", gameSpeed)
             .putInt("fpsLock", fpsLock)

@@ -33,7 +33,7 @@ kotlin, minSdk 33, targetSdk 35.
     most phones = 4x the pixels) and webgl antialiasing forced off by default.
 - ad / tracker requests are blocked (setting, on by default).
 - settings (gear top-right, or back on the first page): 30 fps lock, dynamic
-  resolution, manual scale (= ceiling when dynamic is on), pixel ratio,
+  resolution, auto resolution (35-100%, starts where it settled last time) or a fixed scale, pixel ratio,
   antialiasing, block ads, fps counter, game speed.
 
 ## performance apis used (and why only these)

@@ -11,9 +11,9 @@
   'use strict';
   if (window.__dbx) return;
 
-  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false }/*END*/;
+  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, start: 0, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false }/*END*/;
 
-  var MIN = 0.5;          // hard floor: never below 50%
+  var MIN = 0.35;         // hard floor: never below 35%
   // fps we want at minimum = the lock, or 60 unlocked. a 1s window below LOW
   // counts as "missing it", at/above HIGH as "comfortably hitting it"
   function target() { return CFG.fpsLock > 0 ? CFG.fpsLock : 60; }
@@ -37,9 +37,11 @@
     });
   } catch (e) {}
 
-  var scale = clamp(CFG.dynamic ? cap() : CFG.manual);
+  // auto mode starts where it settled last time on this phone (CFG.start, learned
+  // by the app) so it doesn't spend the first seconds of every game stuttering down
+  var scale = clamp(CFG.dynamic ? (CFG.start || 1) : CFG.manual);
 
-  function cap() { return Math.max(MIN, Math.min(1, CFG.manual, CFG.thermalCap)); }
+  function cap() { return Math.max(MIN, Math.min(1, CFG.dynamic ? 1 : CFG.manual, CFG.thermalCap)); }
   function clamp(s) { return Math.max(MIN, Math.min(cap(), s)); }
 
   // ------------------------------------------------------------- site fixes
@@ -67,6 +69,44 @@
       mo.observe(document, { childList: true, subtree: true });
     }
   }
+
+  // ------------------------------------------------------------ multitouch
+  // the game's camera listens to pointermove/pointerup on window and doesn't
+  // check which finger it is, so the joystick finger's moves (bubbling up from
+  // the joystick) scramble the look, and lifting it stops the look. while a
+  // finger is dragging on the 3d canvas, window-level move/up/cancel listeners
+  // only hear that finger. element listeners (joystick, buttons) are untouched.
+  var lookPointer = null;
+  var addEL = EventTarget.prototype.addEventListener;
+  var removeEL = EventTarget.prototype.removeEventListener;
+  addEL.call(window, 'pointerdown', function (e) {
+    if (e.pointerType === 'touch' && e.target instanceof HTMLCanvasElement && managed.has(e.target)) lookPointer = e.pointerId;
+  }, true);
+  function endLook(e) { if (e.pointerId === lookPointer) setTimeout(function () { if (lookPointer === e.pointerId) lookPointer = null; }, 0); }
+  addEL.call(window, 'pointerup', endLook, true);
+  addEL.call(window, 'pointercancel', endLook, true);
+
+  var FILTERED = { pointermove: 1, pointerup: 1, pointercancel: 1 };
+  var wrapped = new WeakMap(); // listener -> wrapper
+  function wrap(fn) {
+    var w = wrapped.get(fn);
+    if (!w) {
+      w = function (e) {
+        if (lookPointer !== null && e.pointerType === 'touch' && e.pointerId !== lookPointer) return;
+        return fn.call(this, e);
+      };
+      wrapped.set(fn, w);
+    }
+    return w;
+  }
+  EventTarget.prototype.addEventListener = function (type, fn, opts) {
+    if ((this === window || this === document) && FILTERED[type] && typeof fn === 'function') fn = wrap(fn);
+    return addEL.call(this, type, fn, opts);
+  };
+  EventTarget.prototype.removeEventListener = function (type, fn, opts) {
+    if ((this === window || this === document) && FILTERED[type] && typeof fn === 'function' && wrapped.has(fn)) fn = wrapped.get(fn);
+    return removeEL.call(this, type, fn, opts);
+  };
 
   // ---------------------------------------------------------------- canvas size
   var CP = HTMLCanvasElement.prototype;
