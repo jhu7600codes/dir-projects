@@ -1,5 +1,7 @@
 // injected at document start (before any page script) into dynablocks.org frames.
-// - measures fps with its own rAF loop
+// - owns requestAnimationFrame: page callbacks run from our vsync pump, which
+//   can lock the page to 30 fps and measures real game fps + game speed
+// - caps devicePixelRatio and can force webgl antialiasing off
 // - renders webgl canvases at a fraction of the size the page asks for, while
 //   keeping css size (on-screen size) and every size the page can read unchanged,
 //   so touch/pointer math in the page stays correct
@@ -9,12 +11,31 @@
   'use strict';
   if (window.__dbx) return;
 
-  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, thermalCap: 1, report: true }/*END*/;
+  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false }/*END*/;
 
   var MIN = 0.5;          // hard floor: never below 50%
-  var TARGET = 60;        // fps we want at minimum
-  var LOW = 56.5;         // below this a window counts as "missing 60"
-  var HIGH = 59;          // at/above this a window counts as "comfortably 60"
+  // fps we want at minimum = the lock, or 60 unlocked. a 1s window below LOW
+  // counts as "missing it", at/above HIGH as "comfortably hitting it"
+  function target() { return CFG.fpsLock > 0 ? CFG.fpsLock : 60; }
+  function lowMark() { return target() * 0.94; }
+  function highMark() { return target() * 0.985; }
+
+  // dynablocks clamps its frame delta to 50 ms, so below 20 fps the game itself
+  // runs in slow motion. game speed = clamped time / real time
+  var MAX_STEP = 50;
+
+  // ------------------------------------------------------- devicePixelRatio cap
+  // the game renders at min(devicePixelRatio, 2). on a 2.75x phone that's 2x
+  // css pixels, i.e. 4x the pixels of 1x. read once per page load (renderers
+  // are created with it), so changing it needs a reload
+  var realDpr = window.devicePixelRatio || 1;
+  try {
+    Object.defineProperty(window, 'devicePixelRatio', {
+      configurable: true, enumerable: true,
+      get: function () { return CFG.dprCap > 0 ? Math.min(realDpr, CFG.dprCap) : realDpr; },
+      set: function () {}
+    });
+  } catch (e) {}
 
   var scale = clamp(CFG.dynamic ? cap() : CFG.manual);
 
@@ -87,8 +108,17 @@
     }
   });
 
-  CP.getContext = function (type) {
-    var ctx = getContext.apply(this, arguments);
+  CP.getContext = function (type, attrs) {
+    var ctx;
+    if (typeof type === 'string' && type.indexOf('webgl') !== -1) {
+      var a = {};
+      if (attrs) for (var k in attrs) a[k] = attrs[k];
+      if (!CFG.msaa) a.antialias = false;   // msaa costs a lot on mobile gpus
+      a.powerPreference = 'high-performance';
+      ctx = getContext.call(this, type, a);
+    } else {
+      ctx = getContext.apply(this, arguments);
+    }
     if (ctx && typeof type === 'string' && type.indexOf('webgl') !== -1 && !managed.has(this)) {
       try { manage(this, ctx); } catch (e) {}
     }
@@ -166,14 +196,63 @@
     list = alive;
   }
 
-  // ------------------------------------------------------------ fps + control
+  // ------------------------------------------------- rAF pump, lock, fps, speed
   var raf = window.requestAnimationFrame.bind(window);
+  var queue = [];              // [id, cb]
+  var nextId = 1;
+  var lastFlush = 0;
   var frames = 0, winStart = 0, fps = 0;
+  var gameMs = 0, realMs = 0, speed = 1;
+  var vsyncs = 0;
   var low = 0, high = 0;
   var probe = null;          // { fps, scale, t } right after a downscale step
   var holdDownUntil = 0;     // gpu isn't the bottleneck: don't trade quality for nothing
   var holdUpUntil = 0;       // last raise caused a drop: don't oscillate
   var lastRaise = 0;
+
+  window.requestAnimationFrame = function (cb) {
+    var id = nextId++;
+    queue.push([id, cb]);
+    return id;
+  };
+  window.cancelAnimationFrame = function (id) {
+    for (var i = 0; i < queue.length; i++) if (queue[i][0] === id) { queue.splice(i, 1); return; }
+  };
+
+  function pump(now) {
+    raf(pump);
+    vsyncs++;
+    if (queue.length) {
+      // lock: only flush when a full lock interval has passed. the 3 ms slack
+      // makes 30 on a 60 hz screen land on exactly every other vsync
+      var interval = CFG.fpsLock > 0 ? 1000 / CFG.fpsLock : 0;
+      if (!interval || !lastFlush || now - lastFlush >= interval - 3) {
+        if (lastFlush) {
+          var dt = now - lastFlush;
+          if (dt < 1000) { realMs += dt; gameMs += Math.min(dt, MAX_STEP); }
+        }
+        lastFlush = now;
+        frames++;
+        var q = queue;
+        queue = [];
+        for (var i = 0; i < q.length; i++) {
+          try { q[i][1](now); } catch (e) { setTimeout(function (err) { throw err; }, 0, e); }
+        }
+      }
+    }
+    if (!winStart) winStart = now;
+    var w = now - winStart;
+    if (w >= 1000) {
+      // pages that aren't animating (menus) don't count as slow
+      var animating = frames > 0;
+      fps = animating ? frames * 1000 / w : vsyncs * 1000 / w;
+      speed = realMs > 0 ? gameMs / realMs : 1;
+      frames = 0; vsyncs = 0; gameMs = 0; realMs = 0;
+      winStart = now;
+      if (animating && anyCanvas()) control(now);
+      report();
+    }
+  }
 
   function control(now) {
     if (!CFG.dynamic) { setScale(CFG.manual); return; }
@@ -181,16 +260,16 @@
 
     // did the last downscale actually buy fps? if not we're cpu/js bound: undo it
     if (probe && now - probe.t > 1900) {
-      if (fps < probe.fps + 1.5 && fps < LOW) { setScale(probe.scale); holdDownUntil = now + 20000; }
+      if (fps < probe.fps + target() * 0.025 && fps < lowMark()) { setScale(probe.scale); holdDownUntil = now + 20000; }
       probe = null;
     }
 
-    low = fps < LOW ? low + 1 : 0;
-    high = fps >= HIGH ? high + 1 : 0;
+    low = fps < lowMark() ? low + 1 : 0;
+    high = fps >= highMark() ? high + 1 : 0;
 
     if (low >= 2 && scale > MIN && now > holdDownUntil && !probe) {
       if (now - lastRaise < 4000) holdUpUntil = now + 30000;
-      var step = fps < 40 ? 0.15 : fps < 50 ? 0.1 : 0.05;
+      var r = fps / target(), step = r < 0.67 ? 0.15 : r < 0.84 ? 0.1 : 0.05;
       probe = { fps: fps, scale: scale, t: now };
       setScale(scale - step);
       low = 0;
@@ -215,32 +294,18 @@
     return any;
   }
 
-  function tick(now) {
-    if (!winStart) winStart = now;
-    frames++;
-    var dt = now - winStart;
-    if (dt >= 1000) {
-      fps = frames * 1000 / dt;
-      frames = 0;
-      winStart = now;
-      if (anyCanvas()) control(now);
-      report();
-    }
-    raf(tick);
-  }
-
   document.addEventListener('visibilitychange', function () {
     // throttled background frames must not count as "slow"
-    frames = 0; winStart = 0; low = 0; high = 0; probe = null;
+    frames = 0; vsyncs = 0; winStart = 0; lastFlush = 0; gameMs = 0; realMs = 0; low = 0; high = 0; probe = null;
   });
 
   function report() {
     if (!CFG.report || window.top !== window) return;
     var n = window.dbxNative;
-    if (n && n.postMessage) n.postMessage(JSON.stringify({ fps: Math.round(fps * 10) / 10, scale: scale }));
+    if (n && n.postMessage) n.postMessage(JSON.stringify({ fps: Math.round(fps * 10) / 10, scale: scale, speed: Math.round(speed * 100) / 100 }));
   }
 
-  raf(tick);
+  raf(pump);
 
   window.__dbx = {
     configure: function (c) {
@@ -251,6 +316,7 @@
     },
     get fps() { return fps; },
     get scale() { return scale; },
-    target: TARGET
+    get speed() { return speed; },
+    get target() { return target(); }
   };
 })();

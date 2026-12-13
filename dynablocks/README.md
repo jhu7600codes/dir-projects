@@ -25,8 +25,16 @@ kotlin, minSdk 33, targetSdk 35.
   - dynamic mode: drops resolution when fps < ~57 for 2s, raises it by 5%
     after 5s at 59+. if a drop doesn't raise fps (cpu/js bound) it's undone and
     held for 20s, so quality isn't lost for nothing.
-- settings (gear top-right, or back on the first page): dynamic resolution,
-  manual scale (= ceiling when dynamic is on), fps counter.
+  - owns `requestAnimationFrame`: page frames run from a vsync pump that can
+    lock them to 30 fps (every other vsync on 60 hz) and counts real game fps.
+  - game speed: dynablocks clamps its frame delta to 50 ms, so under 20 fps the
+    game runs in slow motion. speed = clamped time / real time.
+  - `devicePixelRatio` capped (default 1x; the game uses min(dpr, 2), so 2x on
+    most phones = 4x the pixels) and webgl antialiasing forced off by default.
+- ad / tracker requests are blocked (setting, on by default).
+- settings (gear top-right, or back on the first page): 30 fps lock, dynamic
+  resolution, manual scale (= ceiling when dynamic is on), pixel ratio,
+  antialiasing, block ads, fps counter, game speed.
 
 ## performance apis used (and why only these)
 

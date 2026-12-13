@@ -35,7 +35,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.ScriptHandler
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import android.webkit.WebResourceResponse
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -55,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var fpsView: TextView
     private var settings = Settings()
+    @Volatile private var blockAds = true
     private var scriptHandler: ScriptHandler? = null
     private var docStartSupported = false
     private var thermalCap = 1f
@@ -65,6 +72,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings.load(this)
+        blockAds = settings.blockAds
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
@@ -174,6 +182,9 @@ class MainActivity : ComponentActivity() {
         .put("manual", settings.manualScale.toDouble())
         .put("thermalCap", minOf(thermalCap, gameModeCap).toDouble())
         .put("report", true)
+        .put("fpsLock", settings.fpsLock)
+        .put("dprCap", settings.dprCap.toDouble())
+        .put("msaa", settings.antialias)
         .toString()
 
     private val scriptSource: String by lazy {
@@ -196,12 +207,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onStats(data: String?) {
-        if (!settings.fpsCounter || data == null) return
+        if (!(settings.fpsCounter || settings.gameSpeed) || data == null) return
         try {
             val o = JSONObject(data)
-            val pct = (o.getDouble("scale") * 100).toInt()
-            fpsView.text = String.format(java.util.Locale.US, "%.0f fps  %d%%", o.getDouble("fps"), pct)
-            fpsView.setTextColor(if (o.getDouble("fps") >= 57) Color.WHITE else 0xFFFF6E6E.toInt())
+            val fps = o.getDouble("fps")
+            val speed = o.optDouble("speed", 1.0)
+            val parts = ArrayList<String>(2)
+            if (settings.fpsCounter) {
+                parts += String.format(Locale.US, "%.0f fps  res %d%%", fps, (o.getDouble("scale") * 100).toInt())
+            }
+            if (settings.gameSpeed) parts += String.format(Locale.US, "speed %d%%", (speed * 100).toInt())
+            fpsView.text = parts.joinToString("  ")
+            val target = if (settings.fpsLock > 0) settings.fpsLock else 60
+            val bad = (settings.fpsCounter && fps < target * 0.94) || (settings.gameSpeed && speed < 0.97)
+            fpsView.setTextColor(if (bad) 0xFFFF6E6E.toInt() else Color.WHITE)
         } catch (_: Exception) {
         }
     }
@@ -223,6 +242,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private inner class Client : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+            // runs on a webview background thread; ad iframes and their scripts eat
+            // cpu and gpu time the game needs
+            if (blockAds && AdBlock.isAd(request.url)) {
+                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            }
+            return null
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             if (!request.isForMainFrame) return false
             val uri = request.url
@@ -277,43 +305,90 @@ class MainActivity : ComponentActivity() {
         val pad = dp(20)
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, dp(8), pad, 0)
+            setPadding(pad, dp(8), pad, dp(8))
         }
-        val dyn = Switch(this).apply { text = "dynamic resolution (keep 60 fps)"; isChecked = s.dynamic }
-        val fps = Switch(this).apply { text = "fps counter"; isChecked = s.fpsCounter }
+        fun switch(label: String, on: Boolean, set: (Boolean) -> Unit) =
+            Switch(this).apply {
+                text = label
+                isChecked = on
+                setOnCheckedChangeListener { _, v -> set(v) }
+                box.addView(this, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(4) })
+            }
+        fun header(t: String) = TextView(this).apply {
+            text = t
+            alpha = 0.7f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            box.addView(this, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+        }
+
+        header("performance")
+        switch("lock to 30 fps", s.fpsLock == 30) { s = s.copy(fpsLock = if (it) 30 else 0) }
         val label = TextView(this)
         fun labelText() {
             val pct = (s.manualScale * 100).toInt()
             label.text = if (s.dynamic) "max render scale: $pct%" else "render scale: $pct%"
         }
+        switch("dynamic resolution", s.dynamic) { s = s.copy(dynamic = it); labelText() }
         // 50..100 in steps of 5
         val bar = SeekBar(this).apply {
             max = 10
             progress = ((s.manualScale - 0.5f) / 0.05f).toInt()
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    s = s.copy(manualScale = 0.5f + p * 0.05f); labelText()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
         }
         labelText()
-        dyn.setOnCheckedChangeListener { _, v -> s = s.copy(dynamic = v); labelText() }
-        fps.setOnCheckedChangeListener { _, v -> s = s.copy(fpsCounter = v) }
-        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
-                s = s.copy(manualScale = 0.5f + p * 0.05f); labelText()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar) {}
-            override fun onStopTrackingTouch(sb: SeekBar) {}
-        })
-        box.addView(dyn)
-        box.addView(fps)
-        box.addView(label, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(12) })
+        box.addView(label, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         box.addView(bar, LinearLayout.LayoutParams(MATCH, WRAP))
 
+        TextView(this).apply {
+            text = "pixel ratio"
+            box.addView(this, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
+        }
+        val labels = arrayOf("1x (fast)", "1.5x", "2x (game default)")
+        RadioGroup(this).apply {
+            orientation = RadioGroup.HORIZONTAL
+            Settings.DPR_CHOICES.forEachIndexed { i, v ->
+                addView(RadioButton(this@MainActivity).apply {
+                    id = i + 1
+                    text = labels[i]
+                    isChecked = s.dprCap == v
+                })
+            }
+            setOnCheckedChangeListener { _, id -> s = s.copy(dprCap = Settings.DPR_CHOICES[id - 1]) }
+            box.addView(this)
+        }
+        switch("antialiasing (slower)", s.antialias) { s = s.copy(antialias = it) }
+        switch("block ads", s.blockAds) { s = s.copy(blockAds = it) }
+
+        header("overlay")
+        switch("fps counter", s.fpsCounter) { s = s.copy(fpsCounter = it) }
+        switch("game speed", s.gameSpeed) { s = s.copy(gameSpeed = it) }
+
+        TextView(this).apply {
+            text = "tip: turning shadows off in the game's graphics menu helps a lot too"
+            alpha = 0.6f
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            box.addView(this, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
+        }
+
+        val scroll = ScrollView(this).apply { addView(box) }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("settings")
-            .setView(box)
+            .setView(scroll)
             .setPositiveButton("done") { _, _ ->
+                val old = settings
                 settings = s
+                blockAds = s.blockAds
                 s.save(this)
                 updateFpsVisibility()
                 pushConfig()
+                // pixel ratio / antialiasing are read when the game creates its renderer
+                if (s.needsReload(old)) web.reload()
             }
             .setNeutralButton("reload") { _, _ -> web.reload() }
             .setNegativeButton("exit") { _, _ -> finish() }
@@ -322,8 +397,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun updateFpsVisibility() {
-        fpsView.visibility = if (settings.fpsCounter) android.view.View.VISIBLE else android.view.View.GONE
-        if (settings.fpsCounter) fpsView.text = "-- fps"
+        val show = settings.fpsCounter || settings.gameSpeed
+        fpsView.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+        if (show) fpsView.text = "--"
     }
 
     // ------------------------------------------------------------------ lifecycle
