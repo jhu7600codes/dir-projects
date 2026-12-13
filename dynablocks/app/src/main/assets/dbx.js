@@ -61,8 +61,24 @@
     if (!c.isConnected) return false;
     var cs = getComputedStyle(c);
     if (cs.display === 'none') return false;
-    if (!c.style.width && Math.abs(parseFloat(cs.width) - st.lw) < 0.5) { c.style.width = st.lw + 'px'; st.ownW = true; }
-    if (!c.style.height && Math.abs(parseFloat(cs.height) - st.lh) < 0.5) { c.style.height = st.lh + 'px'; st.ownH = true; }
+    // a matching size isn't proof of "auto": a page that sizes the canvas with css
+    // and sets width = clientWidth (pixel ratio 1) matches too, and pinning it would
+    // freeze the layout. probe instead: nudge the backing size and see if css follows
+    var w0 = realW(c), h0 = realH(c);
+    if (!c.style.width) {
+      var bw = c.getBoundingClientRect().width;
+      wDesc.set.call(c, w0 + 7);
+      var autoW = Math.abs(c.getBoundingClientRect().width - bw) > 0.5;
+      wDesc.set.call(c, w0);
+      if (autoW) { c.style.width = st.lw + 'px'; st.ownW = true; }
+    }
+    if (!c.style.height) {
+      var bh = c.getBoundingClientRect().height;
+      hDesc.set.call(c, h0 + 7);
+      var autoH = Math.abs(c.getBoundingClientRect().height - bh) > 0.5;
+      hDesc.set.call(c, h0);
+      if (autoH) { c.style.height = st.lh + 'px'; st.ownH = true; }
+    }
     st.ok = true;
     return true;
   }
