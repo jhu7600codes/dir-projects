@@ -6,6 +6,7 @@ import android.app.GameManager
 import android.app.GameState
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
@@ -173,7 +174,7 @@ class MainActivity : ComponentActivity() {
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(w, "dbxNative", ORIGINS) { _, msg, _, isMainFrame, _ ->
-                if (isMainFrame) onStats(msg.data)
+                if (isMainFrame) onPageMessage(msg.data)
             }
         }
         return w
@@ -209,10 +210,11 @@ class MainActivity : ComponentActivity() {
         web.evaluateJavascript("window.__dbx&&window.__dbx.configure(${jsConfig()})", null)
     }
 
-    private fun onStats(data: String?) {
+    private fun onPageMessage(data: String?) {
         if (data == null) return
         try {
             val o = JSONObject(data)
+            o.optString("mode").takeIf { it.isNotEmpty() }?.let { setGameMode(it == "game"); return }
             val fps = o.getDouble("fps")
             val speed = o.optDouble("speed", 1.0)
             if (settings.dynamic) learnedScale = o.getDouble("scale").toFloat()
@@ -228,6 +230,12 @@ class MainActivity : ComponentActivity() {
             fpsView.setTextColor(if (bad) 0xFFFF6E6E.toInt() else Color.WHITE)
         } catch (_: Exception) {
         }
+    }
+
+    /** game page: landscape. every other page: portrait */
+    private fun setGameMode(game: Boolean) {
+        requestedOrientation = if (game) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
     }
 
     private fun onThermal(status: Int) {

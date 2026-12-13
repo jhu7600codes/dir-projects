@@ -70,6 +70,29 @@
     }
   }
 
+  // ------------------------------------------------------------ orientation
+  // every game (games, builder games, test worlds) renders the same game page.
+  // tell the app when it's on screen: landscape in game, portrait everywhere else
+  if (window.top === window) {
+    var inGame = null, modeTimer = 0;
+    var checkMode = function () {
+      modeTimer = 0;
+      var g = !!document.querySelector('.test-game-page');
+      if (g === inGame) return;
+      inGame = g;
+      var n = window.dbxNative;
+      if (n && n.postMessage) n.postMessage(JSON.stringify({ mode: g ? 'game' : 'page' }));
+    };
+    var watch = function () {
+      if (!document.documentElement) return false;
+      new MutationObserver(function () { if (!modeTimer) modeTimer = setTimeout(checkMode, 150); })
+        .observe(document.documentElement, { childList: true, subtree: true });
+      checkMode();
+      return true;
+    };
+    if (!watch()) document.addEventListener('DOMContentLoaded', watch);
+  }
+
   // ------------------------------------------------------------ multitouch
   // the game's camera listens to pointermove/pointerup on window and doesn't
   // check which finger it is, so the joystick finger's moves (bubbling up from
