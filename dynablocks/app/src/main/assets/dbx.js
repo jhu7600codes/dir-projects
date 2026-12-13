@@ -53,7 +53,7 @@
     var css = document.createElement('style');
     css.textContent =
       '.test-game-canvas-wrap{position:fixed!important;inset:0!important;width:auto!important;' +
-      'height:auto!important;min-height:0!important;z-index:1}' +
+      'height:auto!important;min-height:0!important;z-index:1;background:#000!important}' +
       '.test-game-canvas{height:100%!important;touch-action:none}' +
       'html:has(.test-game-canvas-wrap),html:has(.test-game-canvas-wrap) body' +
       '{overflow:hidden!important;overscroll-behavior:none!important}';
@@ -267,10 +267,20 @@
     }
   }
 
+  // resizing a canvas wipes it. doing that right after the page drew its frame
+  // shows a blank canvas (the page background) until the next frame, a visible
+  // flash. so scale changes only mark the canvases dirty; the pump applies them
+  // right before it runs the page's frame, which redraws immediately
+  var dirty = false, dirtySince = 0;
   function setScale(s) {
     s = Math.round(clamp(s) * 100) / 100;
     if (s === scale) return;
     scale = s;
+    if (!dirty) { dirty = true; dirtySince = performance.now(); }
+  }
+
+  function applyPending() {
+    dirty = false;
     var alive = [];
     for (var i = 0; i < list.length; i++) {
       var c = list[i].deref();
@@ -320,6 +330,7 @@
         }
         lastFlush = now;
         frames++;
+        if (dirty) applyPending();
         var q = queue;
         queue = [];
         for (var i = 0; i < q.length; i++) {
@@ -327,6 +338,8 @@
         }
       }
     }
+    // page isn't animating: nothing to sync with, apply after a short wait
+    if (dirty && !queue.length && now - dirtySince > 300) applyPending();
     if (!winStart) winStart = now;
     var w = now - winStart;
     if (w >= 1000) {
@@ -355,12 +368,12 @@
     high = fps >= highMark() ? high + 1 : 0;
 
     if (low >= 2 && scale > MIN && now > holdDownUntil && !probe) {
-      if (now - lastRaise < 4000) holdUpUntil = now + 30000;
+      if (now - lastRaise < 4000) holdUpUntil = now + 60000;
       var r = fps / target(), step = r < 0.67 ? 0.15 : r < 0.84 ? 0.1 : 0.05;
       probe = { fps: fps, scale: scale, t: now };
       setScale(scale - step);
       low = 0;
-    } else if (high >= 5 && scale < cap() && now > holdUpUntil) {
+    } else if (high >= 8 && scale < cap() && now > holdUpUntil) {
       setScale(scale + 0.05);
       lastRaise = now;
       high = 0;
@@ -376,7 +389,7 @@
       if (!c) continue;
       any = true;
       var st = managed.get(c);
-      if (!st.ok && scale !== 1) { applySize(c, st); resync(st); }
+      if (!st.ok && scale !== 1 && !dirty) { dirty = true; dirtySince = performance.now(); }
     }
     return any;
   }
