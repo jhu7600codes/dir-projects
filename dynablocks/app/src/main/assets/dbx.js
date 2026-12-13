@@ -72,12 +72,12 @@
 
   // ------------------------------------------------------------ orientation
   // every game (games, builder games, test worlds) renders the same game page.
-  // tell the app when it's on screen: landscape in game, portrait everywhere else
+  // builder studio is landscape too. tell the app: landscape there, portrait elsewhere
   if (window.top === window) {
     var inGame = null, modeTimer = 0;
     var checkMode = function () {
       modeTimer = 0;
-      var g = !!document.querySelector('.test-game-page');
+      var g = !!document.querySelector('.test-game-page') || /^\/builder-studio(\/|$)/.test(location.pathname);
       if (g === inGame) return;
       inGame = g;
       var n = window.dbxNative;

@@ -9,7 +9,7 @@ kotlin, minSdk 33, targetSdk 35.
 
 ## how it works
 
-- `MainActivity.kt` — immersive webview (portrait on site pages, landscape on the game page), keep-screen-on, cookies
+- `MainActivity.kt` — immersive webview (portrait on site pages, landscape on the game page and builder studio), keep-screen-on, cookies
   persisted (flushed on page finish / pause), `LOAD_DEFAULT` cache mode so
   http caching (etag / cache-control) works exactly like chrome. only
   `dynablocks.org` and its subdomains load in-app, other top-level links go to
