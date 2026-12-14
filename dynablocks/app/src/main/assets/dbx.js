@@ -13,6 +13,19 @@
 
   var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, start: 0, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false, upscale: true, sharp: 0.8 }/*END*/;
 
+  // debug log: lines go to the app (settings -> show log), last 200 kept here too
+  var logLines = [];
+  function log(msg) {
+    var line = (performance.now() / 1000).toFixed(2) + 's ' + msg;
+    logLines.push(line);
+    if (logLines.length > 200) logLines.shift();
+    try { var n = window.dbxNative; if (n && n.postMessage) n.postMessage(JSON.stringify({ log: line })); } catch (e) {}
+  }
+  var errCount = 0;
+  window.addEventListener('error', function (e) {
+    if (errCount++ < 30) log('page error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno);
+  });
+  log('script start ' + location.href + ' ua ' + navigator.userAgent.replace(/.*(Chrome\/[\d.]+).*/, '$1'));
   var MIN = 0.35;         // hard floor: never below 35%
   // fps we want at minimum = the lock, or 60 unlocked. a 1s window below LOW
   // counts as "missing it", at/above HIGH as "comfortably hitting it"
@@ -221,11 +234,13 @@
     st.sx = rw / Math.max(1, st.lw);
     st.sy = rh / Math.max(1, st.lh);
     st.rw = rw; st.rh = rh; st.ow = ow; st.oh = oh;
-    if (up) { try { up = ensureTarget(st); } catch (e) { up = false; } }
+    if (up) { try { up = ensureTarget(st); if (!up) log('target: framebuffer incomplete ' + rw + 'x' + rh); } catch (e) { up = false; log('target: ' + (e && e.message || e)); } }
     if (!up) releaseTarget(st);
     if (up !== st.up) {
       st.up = up;
       if (up) st.checks = 20;
+      log('upscaler ' + (up ? 'on' : 'off') + ': logical ' + st.lw + 'x' + st.lh + ' render ' + rw + 'x' + rh +
+          ' out ' + ow + 'x' + oh + ' f=' + f.toFixed(2) + ' scale=' + s.toFixed(2) + (up ? '' : ' (ok=' + ok + ' gl2=' + st.gl2 + ' cfg=' + CFG.upscale + ')'));
       if (!up && (realW(c) !== rw || realH(c) !== rh)) { wDesc.set.call(c, rw); hDesc.set.call(c, rh); st.ow = rw; st.oh = rh; }
     }
   }
@@ -233,10 +248,17 @@
   function manage(c, ctx) {
     var st = { lw: realW(c), lh: realH(c), sx: 1, sy: 1, ok: false, ownW: false, ownH: false, ownAR: false, ctx: ctx,
                gl2: !!(window.WebGL2RenderingContext && ctx instanceof WebGL2RenderingContext), up: false, tgt: null, lost: false };
-    c.addEventListener('webglcontextlost', function () { st.lost = true; st.tgt = null; st.up = false; });
+    c.addEventListener('webglcontextlost', function () { log('context lost'); st.lost = true; st.tgt = null; st.up = false; });
     c.addEventListener('webglcontextrestored', function () { st.lost = false; st.prog = null; markDirty(); });
     managed.set(c, st);
     list.push(new WeakRef(c));
+    try {
+      var ri = ctx.getExtension('WEBGL_debug_renderer_info');
+      var at = ctx.getContextAttributes() || {};
+      log('context ' + (st.gl2 ? 'webgl2' : 'webgl1') + ' ' + (ri ? ctx.getParameter(ri.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER)) +
+          ' | aa=' + at.antialias + ' alpha=' + at.alpha + ' depth=' + at.depth + ' stencil=' + at.stencil + ' pdb=' + at.preserveDrawingBuffer +
+          ' | dpr real ' + realDpr + ' page ' + window.devicePixelRatio + ' | ' + location.pathname);
+    } catch (e) {}
     applySize(c, st);
   }
 
@@ -478,11 +500,12 @@
     // self-check on the first frames: is the page really drawing into our target,
     // and does our pass really reach the screen? if not, switch ourselves off
     // instead of showing a black screen, and say why in the fps overlay
-    var check = st.checks > 0, inT, inD;
+    var check = st.checks > 0, inT, inD, pT, pD;
     if (check) {
       st.checks--;
-      inT = readPx(gl, t.fbo, t.w >> 1, t.h >> 1);
-      inD = readPx(gl, null, st.ow >> 1, st.oh >> 1);
+      pT = readRGBA(gl, t.fbo, t.w >> 1, t.h >> 1);
+      pD = readRGBA(gl, null, st.ow >> 1, st.oh >> 1);
+      inT = pT[0] + pT[1] + pT[2]; inD = pD[0] + pD[1] + pD[2];
     }
 
     if (check) gl.getError(); // start the check with a clean error state
@@ -516,25 +539,32 @@
     caps.forEach(function (c, i) { if (on[i]) gl.enable(c); });
 
     if (check) {
-      var out = readPx(gl, null, st.ow >> 1, st.oh >> 1);
+      var pO = readRGBA(gl, null, st.ow >> 1, st.oh >> 1);
+      var out = pO[0] + pO[1] + pO[2];
       var err = gl.getError();
+      var c0 = gl.canvas;
+      log('check ' + (20 - st.checks) + ': target ' + pT.join(',') + ' screen before ' + pD.join(',') + ' after ' + pO.join(',') +
+          ' | drawErr ' + drawErr + ' err ' + err + ' | tgt ' + t.w + 'x' + t.h + ' out ' + st.ow + 'x' + st.oh +
+          ' canvas ' + realW(c0) + 'x' + realH(c0) + ' dbuf ' + gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight +
+          ' | fb ' + drawFb + '/' + readFb + ' vp ' + Array.prototype.join.call(view, ',') + ' mask ' + mask.join(','));
       if (drawErr) fsrFail('draw error ' + drawErr);
       else if (inD > 0 && inT === 0) fsrFail('page drew to screen');
       else if (inT > 0 && out === 0) fsrFail('pass drew nothing');
       else if (err) fsrFail('gl error ' + err);
-      else if (inT > 0) { st.checks = 0; fsrState = 'fsr'; }
+      else if (inT > 0) { st.checks = 0; fsrState = 'fsr'; log('fsr working'); }
     }
   }
 
   var fsrState = '';
   function fsrFail(why) {
     fsrState = 'fsr off: ' + why;
+    log(fsrState);
     CFG.upscale = false;
     markDirty();
   }
 
   // sum of one pixel's rgb (0 = black), read from a framebuffer, bindings restored
-  function readPx(gl, fb, x, y) {
+  function readRGBA(gl, fb, x, y) {
     var prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
     if (pack) gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     GL2.bf.call(gl, gl.READ_FRAMEBUFFER, fb);
@@ -542,7 +572,7 @@
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
     GL2.bf.call(gl, gl.READ_FRAMEBUFFER, prevRead);
     if (pack) gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
-    return p[0] + p[1] + p[2];
+    return Array.prototype.slice.call(p);
   }
 
   function presentAll() {
@@ -552,7 +582,7 @@
       var st = managed.get(c), s = glState.get(st.ctx);
       if (!s || !s.drew) continue;
       s.drew = false;
-      if (st.up) { try { present(st); } catch (e) { fsrFail(String(e && e.message || e).slice(0, 40)); } }
+      if (st.up) { try { present(st); } catch (e) { log('present threw: ' + (e && e.stack || e)); fsrFail(String(e && e.message || e).slice(0, 40)); } }
     }
   }
 

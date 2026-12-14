@@ -68,6 +68,14 @@ class MainActivity : ComponentActivity() {
     private var scriptHandler: ScriptHandler? = null
     private var docStartSupported = false
     private var thermalCap = 1f
+
+    /** debug log: script lines plus app events, last 400, viewable in settings */
+    private val logLines = ArrayDeque<String>()
+    private fun log(line: String) {
+        logLines.addLast(line)
+        while (logLines.size > 400) logLines.removeFirst()
+    }
+    private fun appLog(msg: String) = log("[app] $msg")
     private var gameModeCap = 1f
     private var gameManager: GameManager? = null
     private val thermalListener = PowerManager.OnThermalStatusChangedListener { onThermal(it) }
@@ -215,7 +223,8 @@ class MainActivity : ComponentActivity() {
         if (data == null) return
         try {
             val o = JSONObject(data)
-            o.optString("mode").takeIf { it.isNotEmpty() }?.let { setGameMode(it == "game"); return }
+            o.optString("log").takeIf { it.isNotEmpty() }?.let { log(it); return }
+            o.optString("mode").takeIf { it.isNotEmpty() }?.let { appLog("mode $it"); setGameMode(it == "game"); return }
             val fps = o.getDouble("fps")
             val speed = o.optDouble("speed", 1.0)
             if (settings.dynamic) learnedScale = o.getDouble("scale").toFloat()
@@ -246,6 +255,7 @@ class MainActivity : ComponentActivity() {
             status >= PowerManager.THERMAL_STATUS_MODERATE -> 0.8f
             else -> 1f
         }
+        appLog("thermal status $status, cap $thermalCap")
         if (::web.isInitialized) pushConfig()
     }
 
@@ -276,17 +286,20 @@ class MainActivity : ComponentActivity() {
 
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
             setGameLoading(true)
+            appLog("page start $url")
             // very old webview without document-start support: best effort, may run late
             if (!docStartSupported && isOurs(url?.let(Uri::parse))) view.evaluateJavascript(scriptWithConfig(), null)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             setGameLoading(false)
+            appLog("page done $url")
             CookieManager.getInstance().flush()
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             // the renderer crashed or was killed: rebuild instead of taking the app down
+            appLog("renderer gone, crashed=${detail.didCrash()}")
             val url = view.url?.takeIf { isOurs(Uri.parse(it)) } ?: HOME
             root.removeView(view)
             view.destroy()
@@ -395,6 +408,14 @@ class MainActivity : ComponentActivity() {
             box.addView(this, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
         }
 
+        TextView(this).apply {
+            text = "show log"
+            setTextColor(0xFF8AB4F8.toInt())
+            setPadding(0, dp(12), 0, dp(4))
+            setOnClickListener { showLog() }
+            box.addView(this, LinearLayout.LayoutParams(WRAP, WRAP))
+        }
+
         val scroll = ScrollView(this).apply { addView(box) }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("settings")
@@ -413,6 +434,32 @@ class MainActivity : ComponentActivity() {
             .setNegativeButton("exit") { _, _ -> finish() }
             .setOnDismissListener { goImmersive() }
             .show()
+    }
+
+    private fun showLog() {
+        val header = "[app] ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, android ${android.os.Build.VERSION.RELEASE}, " +
+            "webview ${WebViewCompat.getCurrentWebViewPackage(this)?.versionName}, settings $settings"
+        val text = (listOf(header) + logLines).joinToString("\n")
+        val tv = TextView(this).apply {
+            this.text = text
+            typeface = Typeface.MONOSPACE
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            setTextIsSelectable(true)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val scroll = ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("log")
+            .setView(scroll)
+            .setPositiveButton("copy") { _, _ ->
+                getSystemService(android.content.ClipboardManager::class.java)
+                    ?.setPrimaryClip(android.content.ClipData.newPlainText("dynablocks log", text))
+            }
+            .setNeutralButton("clear") { _, _ -> logLines.clear() }
+            .setNegativeButton("close", null)
+            .setOnDismissListener { goImmersive() }
+            .show()
+        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
     private fun updateFpsVisibility() {
