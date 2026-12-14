@@ -195,6 +195,7 @@ class MainActivity : ComponentActivity() {
         .put("thermalCap", minOf(thermalCap, gameModeCap).toDouble())
         .put("report", true)
         .put("fpsLock", settings.fpsLock)
+        .put("shadows", settings.shadows)
         .put("dprCap", settings.dprCap.toDouble())
         .put("msaa", settings.antialias)
         .toString()
@@ -349,6 +350,7 @@ class MainActivity : ComponentActivity() {
 
         header("performance")
         switch("lock to 30 fps", s.fpsLock == 30) { s = s.copy(fpsLock = if (it) 30 else 0) }
+        switch("shadows (big fps cost)", s.shadows) { s = s.copy(shadows = it) }
         val label = TextView(this)
         val bar = SeekBar(this)
         fun labelText() {
@@ -399,11 +401,6 @@ class MainActivity : ComponentActivity() {
         switch("game speed", s.gameSpeed) { s = s.copy(gameSpeed = it) }
 
         TextView(this).apply {
-            text = "tip: turning shadows off in the game's graphics menu helps a lot too"
-            alpha = 0.6f
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            box.addView(this, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) })
-        }
 
         TextView(this).apply {
             text = "show log"

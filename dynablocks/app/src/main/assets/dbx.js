@@ -11,7 +11,7 @@
   'use strict';
   if (window.__dbx) return;
 
-  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, start: 0, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false }/*END*/;
+  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, start: 0, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false, shadows: false }/*END*/;
 
   // debug log: lines go to the app (settings -> show log)
   function log(msg) {
@@ -79,6 +79,25 @@
       mo.observe(document, { childList: true, subtree: true });
     }
   }
+
+  // -------------------------------------------------------------- shadows
+  // the game's own shadows toggle isn't saved and starts on every join. three.js
+  // objects set `castShadow` as a plain property, so an accessor on
+  // Object.prototype catches every assignment: the real value is kept, but reads
+  // say false while shadows are off. no light casts, so three skips the shadow
+  // map pass entirely. read live, so the setting applies without a reload
+  // (three rebuilds its shaders when the shadow-casting light count changes)
+  var CS = typeof Symbol === 'function' ? Symbol('dbxCastShadow') : '__dbxCastShadow';
+  try {
+    Object.defineProperty(Object.prototype, 'castShadow', {
+      configurable: true, enumerable: false,
+      get: function () { return CFG.shadows ? !!this[CS] : false; },
+      set: function (v) {
+        if (this === Object.prototype) return;
+        Object.defineProperty(this, CS, { value: v, writable: true, configurable: true, enumerable: false });
+      }
+    });
+  } catch (e) {}
 
   // -------------------------------------------------------------- viewport
   // the site's viewport tag allows zoom. when the app rotates from landscape

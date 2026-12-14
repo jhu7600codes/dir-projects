@@ -14,6 +14,8 @@ data class Settings(
     val gameSpeed: Boolean = false,
     /** 0 = unlocked, otherwise page frames are capped to this */
     val fpsLock: Int = 30,
+    /** game shadows (the shadow map pass is the most expensive thing in the game) */
+    val shadows: Boolean = false,
     /** max devicePixelRatio the page sees. 0 = native (game then uses min(dpr, 2)) */
     val dprCap: Float = 1f,
     val antialias: Boolean = false,
@@ -34,6 +36,7 @@ data class Settings(
                 fpsCounter = p.getBoolean("fpsCounter", d.fpsCounter),
                 gameSpeed = p.getBoolean("gameSpeed", d.gameSpeed),
                 fpsLock = p.getInt("fpsLock", d.fpsLock),
+                shadows = p.getBoolean("shadows", d.shadows),
                 dprCap = p.getFloat("dprCap", d.dprCap).takeIf { v -> DPR_CHOICES.any { it == v } } ?: d.dprCap,
                 antialias = p.getBoolean("antialias", d.antialias),
                 blockAds = p.getBoolean("blockAds", d.blockAds),
@@ -53,6 +56,7 @@ data class Settings(
             .putBoolean("fpsCounter", fpsCounter)
             .putBoolean("gameSpeed", gameSpeed)
             .putInt("fpsLock", fpsLock)
+            .putBoolean("shadows", shadows)
             .putFloat("dprCap", dprCap)
             .putBoolean("antialias", antialias)
             .putBoolean("blockAds", blockAds)

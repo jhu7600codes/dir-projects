@@ -31,6 +31,7 @@ kotlin, minSdk 33, targetSdk 35.
     game runs in slow motion. speed = clamped time / real time.
   - `devicePixelRatio` capped (default 1x; the game uses min(dpr, 2), so 2x on
     most phones = 4x the pixels) and webgl antialiasing forced off by default.
+- shadows off by default (setting): an accessor on Object.prototype.castShadow makes three.js see no shadow casters, so the shadow map pass is skipped. the game's own toggle is not saved and starts on each join.
 - settings -> show log: debug log (gpu, contexts, page errors, page loads), copyable.
 - ad / tracker requests are blocked (setting, on by default).
 - settings (gear top-right, or back on the first page): 30 fps lock, dynamic
