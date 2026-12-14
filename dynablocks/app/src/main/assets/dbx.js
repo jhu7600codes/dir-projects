@@ -249,7 +249,7 @@
     var st = { lw: realW(c), lh: realH(c), sx: 1, sy: 1, ok: false, ownW: false, ownH: false, ownAR: false, ctx: ctx,
                gl2: !!(window.WebGL2RenderingContext && ctx instanceof WebGL2RenderingContext), up: false, tgt: null, lost: false };
     c.addEventListener('webglcontextlost', function () { log('context lost'); st.lost = true; st.tgt = null; st.up = false; });
-    c.addEventListener('webglcontextrestored', function () { st.lost = false; st.prog = null; markDirty(); });
+    c.addEventListener('webglcontextrestored', function () { st.lost = false; st.progs = null; st.vao = null; markDirty(); });
     managed.set(c, st);
     list.push(new WeakRef(c));
     try {
@@ -387,7 +387,7 @@
   // a real vertex buffer (not gl_VertexID with no attributes): some mobile
   // drivers silently draw nothing when no vertex attribute is enabled
   var VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
-  var FS = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 px;uniform vec2 os;uniform float sh;out vec4 o;' +
+  var FS_SHARP = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 px;uniform vec2 os;uniform float sh;out vec4 o;' +
     // 5-tap catmull-rom (bicubic, corners dropped) for a sharp base upscale
     'vec3 cr(vec2 uv){vec2 ts=1.0/px;vec2 p=uv*ts;vec2 tc=floor(p-0.5)+0.5;vec2 f=p-tc;' +
     'vec2 w0=f*(-0.5+f*(1.0-0.5*f)),w1=1.0+f*f*(-2.5+1.5*f),w2=f*(0.5+f*(2.0-1.5*f)),w3=f*f*(-0.5+0.5*f);' +
@@ -405,8 +405,22 @@
     'vec3 k=-a/mix(8.0,5.0,sh);' +
     'o=vec4(clamp((c+(n+s+e+w)*k)/(1.0+4.0*k),0.0,1.0),1.0);}';
 
+  // plain variant: just a bilinear fetch, used to tell a shader problem from a texture problem
+  var FS_PLAIN = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 os;out vec4 o;' +
+    'void main(){o=vec4(texture(t,gl_FragCoord.xy/os).rgb,1.0);}';
+
+  // some drivers (seen on adreno 615) sample the page's target as black. fallbacks, tried in order:
+  // 0 sharp pass on the target, 1 plain pass on the target,
+  // 2 copy the target to a second texture (blit) then sharp pass, 3 same with plain pass.
+  // whichever works is remembered for new canvases
+  var VARIANTS = ['sharp', 'plain', 'copy+sharp', 'copy+plain'];
+  var fsrVariant = 0;
+
   function program(gl, st) {
-    if (st.prog) return st.prog;
+    var plain = (st.variant & 1) === 1;
+    st.progs = st.progs || {};
+    if (st.progs[plain]) return st.progs[plain];
+    var FS = plain ? FS_PLAIN : FS_SHARP;
     function sh(type, src) {
       var x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x);
       if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x));
@@ -418,19 +432,21 @@
     gl.bindAttribLocation(p, 0, 'p');
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    // fullscreen triangle in its own vao; restore the page's bindings
-    var prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), prevBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
-    var vao = gl.createVertexArray(), buf = gl.createBuffer();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    gl.bindVertexArray(prevVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, prevBuf);
-    st.prog = { p: p, vao: vao, buf: buf, t: gl.getUniformLocation(p, 't'), px: gl.getUniformLocation(p, 'px'),
-                os: gl.getUniformLocation(p, 'os'), sh: gl.getUniformLocation(p, 'sh') };
-    return st.prog;
+    // fullscreen triangle in its own vao (shared by both programs); restore the page's bindings
+    if (!st.vao) {
+      var prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), prevBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+      var vao = gl.createVertexArray(), buf = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(prevVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, prevBuf);
+      st.vao = vao;
+    }
+    return (st.progs[plain] = { p: p, vao: st.vao, t: gl.getUniformLocation(p, 't'), px: gl.getUniformLocation(p, 'px'),
+                os: gl.getUniformLocation(p, 'os'), sh: gl.getUniformLocation(p, 'sh') });
   }
 
   // offscreen target the page renders into (color texture + depth/stencil)
@@ -470,6 +486,30 @@
     return true;
   }
 
+  // second texture the page's frame gets blitted into (fallback variants 2 and 3)
+  function ensureCopy(gl, t) {
+    if (t.cfbo && t.cw === t.w && t.ch === t.h) return;
+    var prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D), prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+    if (!t.cfbo) {
+      t.cfbo = gl.createFramebuffer(); t.ctex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t.ctex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, t.ctex);
+    var prevUnpack = gl.getParameter(gl.PIXEL_UNPACK_BUFFER_BINDING);
+    if (prevUnpack) gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, t.w, t.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (prevUnpack) gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, prevUnpack);
+    GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, t.cfbo);
+    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.ctex, 0);
+    GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, prevDraw);
+    gl.bindTexture(gl.TEXTURE_2D, prevTex);
+    t.cw = t.w; t.ch = t.h;
+  }
+
   function releaseTarget(st) {
     var t = st.tgt;
     if (!t) return;
@@ -477,6 +517,7 @@
     var gl = st.ctx;
     if (gl.isContextLost()) return;
     gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.rb);
+    if (t.cfbo) { gl.deleteFramebuffer(t.cfbo); gl.deleteTexture(t.ctex); }
   }
 
   // draw the page's frame from our target onto the canvas, upscaled + sharpened.
@@ -484,7 +525,8 @@
   function present(st) {
     var gl = st.ctx, t = st.tgt;
     if (!t || gl.isContextLost()) return;
-    var pr = program(gl, st);
+    if (st.variant === undefined) st.variant = fsrVariant;
+    var pr = program(gl, st), copy = st.variant >= 2;
     var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE0);
@@ -514,11 +556,20 @@
     // unbind our target completely while sampling its texture: some mobile
     // drivers treat a texture attached to the bound read framebuffer as a
     // feedback loop and drop the draw
+    var src = t.tex;
+    if (copy) {
+      ensureCopy(gl, t);
+      GL2.bf.call(gl, gl.READ_FRAMEBUFFER, t.fbo);
+      GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, t.cfbo);
+      gl.blitFramebuffer(0, 0, t.w, t.h, 0, 0, t.w, t.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      src = t.ctex;
+    }
     GL2.bf.call(gl, gl.FRAMEBUFFER, null);
     GL2.vp.call(gl, 0, 0, st.ow, st.oh);
     gl.useProgram(pr.p);
     gl.bindVertexArray(pr.vao);
-    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    var e0 = check ? gl.getError() : 0;
     if (samp0) gl.bindSampler(0, null);
     gl.uniform1i(pr.t, 0);
     gl.uniform2f(pr.px, 1 / t.w, 1 / t.h);
@@ -537,21 +588,30 @@
     GL2.bf.call(gl, gl.READ_FRAMEBUFFER, readFb);
     gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
     caps.forEach(function (c, i) { if (on[i]) gl.enable(c); });
+    var eRestore = check ? gl.getError() : 0;
 
     if (check) {
       var pO = readRGBA(gl, null, st.ow >> 1, st.oh >> 1);
       var out = pO[0] + pO[1] + pO[2];
       var err = gl.getError();
       var c0 = gl.canvas;
-      log('check ' + (20 - st.checks) + ': target ' + pT.join(',') + ' screen before ' + pD.join(',') + ' after ' + pO.join(',') +
-          ' | drawErr ' + drawErr + ' err ' + err + ' | tgt ' + t.w + 'x' + t.h + ' out ' + st.ow + 'x' + st.oh +
+      log('check ' + (20 - st.checks) + ' [' + VARIANTS[st.variant] + ']: target ' + pT.join(',') + ' screen before ' + pD.join(',') + ' after ' + pO.join(',') +
+          ' | errs setup ' + e0 + ' draw ' + drawErr + ' restore ' + eRestore + ' read ' + err + ' | tgt ' + t.w + 'x' + t.h + ' out ' + st.ow + 'x' + st.oh +
           ' canvas ' + realW(c0) + 'x' + realH(c0) + ' dbuf ' + gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight +
           ' | fb ' + drawFb + '/' + readFb + ' vp ' + Array.prototype.join.call(view, ',') + ' mask ' + mask.join(','));
-      if (drawErr) fsrFail('draw error ' + drawErr);
-      else if (inD > 0 && inT === 0) fsrFail('page drew to screen');
+      var bad = e0 || drawErr || (inT > 0 && out === 0);
+      if (inD > 0 && inT === 0) fsrFail('page drew to screen');
+      else if (bad && st.variant < VARIANTS.length - 1) {
+        st.variant++; st.checks = 20;
+        log('trying fallback: ' + VARIANTS[st.variant]);
+      }
+      else if (e0 || drawErr) fsrFail('draw error ' + (e0 || drawErr));
       else if (inT > 0 && out === 0) fsrFail('pass drew nothing');
-      else if (err) fsrFail('gl error ' + err);
-      else if (inT > 0) { st.checks = 0; fsrState = 'fsr'; log('fsr working'); }
+      else if (inT > 0) {
+        st.checks = 0; fsrVariant = st.variant;
+        fsrState = st.variant ? 'fsr (' + VARIANTS[st.variant] + ')' : 'fsr';
+        log('fsr working: ' + VARIANTS[st.variant]);
+      }
     }
   }
 
