@@ -401,8 +401,6 @@ class MainActivity : ComponentActivity() {
         switch("game speed", s.gameSpeed) { s = s.copy(gameSpeed = it) }
 
         TextView(this).apply {
-
-        TextView(this).apply {
             text = "show log"
             setTextColor(0xFF8AB4F8.toInt())
             setPadding(0, dp(12), 0, dp(4))
