@@ -362,7 +362,9 @@
   // contrast-adaptive sharpening from the 4 neighbours one source texel away.
   // sharpening is strong in flat areas and backs off near hard edges, so it
   // brings back detail without ringing. webgl2 only (webgl1 keeps plain scaling)
-  var VS = '#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}';
+  // a real vertex buffer (not gl_VertexID with no attributes): some mobile
+  // drivers silently draw nothing when no vertex attribute is enabled
+  var VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
   var FS = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 px;uniform vec2 os;uniform float sh;out vec4 o;' +
     // 5-tap catmull-rom (bicubic, corners dropped) for a sharp base upscale
     'vec3 cr(vec2 uv){vec2 ts=1.0/px;vec2 p=uv*ts;vec2 tc=floor(p-0.5)+0.5;vec2 f=p-tc;' +
@@ -391,9 +393,20 @@
     var p = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
     gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
+    gl.bindAttribLocation(p, 0, 'p');
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    st.prog = { p: p, vao: gl.createVertexArray(), t: gl.getUniformLocation(p, 't'), px: gl.getUniformLocation(p, 'px'),
+    // fullscreen triangle in its own vao; restore the page's bindings
+    var prevVao = gl.getParameter(gl.VERTEX_ARRAY_BINDING), prevBuf = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
+    var vao = gl.createVertexArray(), buf = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(prevVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, prevBuf);
+    st.prog = { p: p, vao: vao, buf: buf, t: gl.getUniformLocation(p, 't'), px: gl.getUniformLocation(p, 'px'),
                 os: gl.getUniformLocation(p, 'os'), sh: gl.getUniformLocation(p, 'sh') };
     return st.prog;
   }
@@ -454,7 +467,8 @@
     var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE0);
     var tex0 = gl.getParameter(gl.TEXTURE_BINDING_2D), samp0 = gl.getParameter(gl.SAMPLER_BINDING);
-    var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), view = gl.getParameter(gl.VIEWPORT);
+    var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), readFb = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    var view = gl.getParameter(gl.VIEWPORT);
     var mask = gl.getParameter(gl.COLOR_WRITEMASK);
     var caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.RASTERIZER_DISCARD, gl.SAMPLE_ALPHA_TO_COVERAGE];
     var on = caps.map(function (c) { return gl.isEnabled(c); });
@@ -471,9 +485,13 @@
       inD = readPx(gl, null, st.ow >> 1, st.oh >> 1);
     }
 
+    if (check) gl.getError(); // start the check with a clean error state
     caps.forEach(function (c, i) { if (on[i]) gl.disable(c); });
     gl.colorMask(true, true, true, true);
-    GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, null);
+    // unbind our target completely while sampling its texture: some mobile
+    // drivers treat a texture attached to the bound read framebuffer as a
+    // feedback loop and drop the draw
+    GL2.bf.call(gl, gl.FRAMEBUFFER, null);
     GL2.vp.call(gl, 0, 0, st.ow, st.oh);
     gl.useProgram(pr.p);
     gl.bindVertexArray(pr.vao);
@@ -484,6 +502,7 @@
     gl.uniform2f(pr.os, st.ow, st.oh);
     gl.uniform1f(pr.sh, CFG.sharp);
     GL2.drawArrays.call(gl, gl.TRIANGLES, 0, 3);
+    var drawErr = check ? gl.getError() : 0;
 
     if (samp0) gl.bindSampler(0, samp0);
     gl.bindTexture(gl.TEXTURE_2D, tex0);
@@ -492,13 +511,15 @@
     gl.useProgram(prog);
     GL2.vp.call(gl, view[0], view[1], view[2], view[3]);
     GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, drawFb);
+    GL2.bf.call(gl, gl.READ_FRAMEBUFFER, readFb);
     gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
     caps.forEach(function (c, i) { if (on[i]) gl.enable(c); });
 
     if (check) {
       var out = readPx(gl, null, st.ow >> 1, st.oh >> 1);
       var err = gl.getError();
-      if (inD > 0 && inT === 0) fsrFail('page drew to screen');
+      if (drawErr) fsrFail('draw error ' + drawErr);
+      else if (inD > 0 && inT === 0) fsrFail('page drew to screen');
       else if (inT > 0 && out === 0) fsrFail('pass drew nothing');
       else if (err) fsrFail('gl error ' + err);
       else if (inT > 0) { st.checks = 0; fsrState = 'fsr'; }
