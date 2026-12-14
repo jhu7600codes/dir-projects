@@ -11,8 +11,8 @@ android {
         applicationId = "org.dynablocks"
         minSdk = 33
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 23
+        versionName = "1.14.11"
     }
 
     buildTypes {

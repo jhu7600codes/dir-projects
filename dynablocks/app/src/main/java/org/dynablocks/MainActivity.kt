@@ -410,7 +410,7 @@ class MainActivity : ComponentActivity() {
 
         val scroll = ScrollView(this).apply { addView(box) }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("settings")
+            .setTitle("settings  ·  v${BuildConfig.VERSION_NAME}")
             .setView(scroll)
             .setPositiveButton("done") { _, _ ->
                 val old = settings
