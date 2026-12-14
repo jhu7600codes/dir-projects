@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
         .put("dprCap", settings.dprCap.toDouble())
         .put("msaa", settings.antialias)
         .put("upscale", settings.upscaler)
+        .put("sharp", 0.8)
         .toString()
 
     private val scriptSource: String by lazy {

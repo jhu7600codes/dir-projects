@@ -451,7 +451,7 @@
     { name: 'sharp', fs: 'sharp' }, { name: 'sharp-lite', fs: 'lite' }, { name: 'bicubic', fs: 'bicubic' },
     { name: 'plain', fs: 'plain' }, { name: 'copy+sharp', fs: 'sharp', copy: true }, { name: 'copy+plain', fs: 'plain', copy: true }
   ];
-  var VKEY = 'dbx_fsr_variant_v2';
+  var VKEY = 'dbx_fsr_variant_v3';
   var fsrVariant = 0;
   try { var sv = +localStorage.getItem(VKEY); if (sv > 0 && sv < VARIANTS.length) fsrVariant = sv; } catch (e) {}
 
@@ -612,7 +612,8 @@
     gl.uniform1i(pr.t, 0);
     gl.uniform2f(pr.px, 1 / t.w, 1 / t.h);
     gl.uniform2f(pr.os, st.ow, st.oh);
-    gl.uniform1f(pr.sh, CFG.sharp);
+    // the app does not always send sharp: never hand the shader NaN (it divides by it)
+    var shp = +CFG.sharp; gl.uniform1f(pr.sh, shp >= 0 && shp <= 1 ? shp : 0.8);
     GL2.drawArrays.call(gl, gl.TRIANGLES, 0, 3);
     var drawErr = check ? gl.getError() : 0;
 
