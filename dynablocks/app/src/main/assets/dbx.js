@@ -437,8 +437,38 @@
     '  vec3 res = (base + (nN + nS + nE + nW) * wgt) / (vec3(1.0) + 4.0 * wgt);\n' +
     '  return clamp(res, 0.0, 1.0);\n' +
     '}\n';
+  // fxaa-style edge smoothing run on the low-res frame while upscaling: finds the
+  // edge direction from the 4 diagonal neighbours (one source texel away) and
+  // blends along it, so stair steps turn into smooth slopes instead of getting
+  // blown up into big blocks. flat areas pass through untouched
+  var FS_SMOOTH = 'const vec3 LUMA = vec3(0.299, 0.587, 0.114);\n' +
+    'vec3 smoothEdges(vec2 uv) {\n' +
+    '  vec3 cNW = texture(uTex, uv + vec2(-1.0, -1.0) * uPx).rgb;\n' +
+    '  vec3 cNE = texture(uTex, uv + vec2(1.0, -1.0) * uPx).rgb;\n' +
+    '  vec3 cSW = texture(uTex, uv + vec2(-1.0, 1.0) * uPx).rgb;\n' +
+    '  vec3 cSE = texture(uTex, uv + vec2(1.0, 1.0) * uPx).rgb;\n' +
+    '  vec3 cM = texture(uTex, uv).rgb;\n' +
+    '  float lNW = dot(cNW, LUMA);\n' +
+    '  float lNE = dot(cNE, LUMA);\n' +
+    '  float lSW = dot(cSW, LUMA);\n' +
+    '  float lSE = dot(cSE, LUMA);\n' +
+    '  float lM = dot(cM, LUMA);\n' +
+    '  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));\n' +
+    '  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));\n' +
+    '  if (lMax - lMin < max(0.0312, lMax * 0.125)) return cM;\n' +
+    '  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));\n' +
+    '  float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);\n' +
+    '  float rcpMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);\n' +
+    '  dir = clamp(dir * rcpMin, vec2(-8.0), vec2(8.0)) * uPx;\n' +
+    '  vec3 cA = 0.5 * (texture(uTex, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(uTex, uv + dir * (2.0 / 3.0 - 0.5)).rgb);\n' +
+    '  vec3 cB = cA * 0.5 + 0.25 * (texture(uTex, uv - dir * 0.5).rgb + texture(uTex, uv + dir * 0.5).rgb);\n' +
+    '  float lB = dot(cB, LUMA);\n' +
+    '  if (lB < lMin || lB > lMax) return cA;\n' +
+    '  return cB;\n' +
+    '}\n';
   function fsMain(body) { return 'void main() {\n  vec2 uv = gl_FragCoord.xy / uOut;\n' + body + '}\n'; }
   var FS = {
+    smooth: FS_HEAD + FS_SMOOTH + fsMain('  fragColor = vec4(smoothEdges(uv), 1.0);\n'),
     sharp: FS_HEAD + FS_BICUBIC + FS_CAS + fsMain('  fragColor = vec4(cas(bicubic(uv), uv), 1.0);\n'),
     lite: FS_HEAD + FS_CAS + fsMain('  fragColor = vec4(cas(texture(uTex, uv).rgb, uv), 1.0);\n'),
     bicubic: FS_HEAD + FS_BICUBIC + fsMain('  fragColor = vec4(bicubic(uv), 1.0);\n'),
@@ -447,11 +477,12 @@
 
   // tried in order until one reaches the screen; the log and overlay say which.
   // copy = blit the page's frame into a second texture first
+  // (sharp = bicubic + cas is kept but unused: at low res it sharpens the stair steps)
   var VARIANTS = [
-    { name: 'sharp', fs: 'sharp' }, { name: 'sharp-lite', fs: 'lite' }, { name: 'bicubic', fs: 'bicubic' },
-    { name: 'plain', fs: 'plain' }, { name: 'copy+sharp', fs: 'sharp', copy: true }, { name: 'copy+plain', fs: 'plain', copy: true }
+    { name: 'smooth', fs: 'smooth' }, { name: 'plain', fs: 'plain' },
+    { name: 'copy+smooth', fs: 'smooth', copy: true }, { name: 'copy+plain', fs: 'plain', copy: true }
   ];
-  var VKEY = 'dbx_fsr_variant_v3';
+  var VKEY = 'dbx_up_variant_v4';
   var fsrVariant = 0;
   try { var sv = +localStorage.getItem(VKEY); if (sv > 0 && sv < VARIANTS.length) fsrVariant = sv; } catch (e) {}
 
@@ -649,7 +680,7 @@
       else if (inT > 0) {
         st.checks = 0; fsrVariant = st.variant;
         try { localStorage.setItem(VKEY, String(st.variant)); } catch (e) {}
-        fsrState = st.variant ? 'fsr (' + VARIANTS[st.variant].name + ')' : 'fsr';
+        fsrState = st.variant ? 'smooth (' + VARIANTS[st.variant].name + ')' : 'smooth';
         log('fsr working: ' + VARIANTS[st.variant].name);
       }
     }
@@ -657,7 +688,7 @@
 
   var fsrState = '';
   function fsrFail(why) {
-    fsrState = 'fsr off: ' + why;
+    fsrState = 'smooth off: ' + why;
     log(fsrState);
     CFG.upscale = false;
     markDirty();

@@ -394,7 +394,7 @@ class MainActivity : ComponentActivity() {
             setOnCheckedChangeListener { _, id -> s = s.copy(dprCap = Settings.DPR_CHOICES[id - 1]) }
             box.addView(this)
         }
-        switch("sharp upscaler (fsr-like)", s.upscaler) { s = s.copy(upscaler = it) }
+        switch("smooth edges (upscaler)", s.upscaler) { s = s.copy(upscaler = it) }
         switch("antialiasing (slower, turns off the upscaler)", s.antialias) { s = s.copy(antialias = it) }
         switch("block ads", s.blockAds) { s = s.copy(blockAds = it) }
 
