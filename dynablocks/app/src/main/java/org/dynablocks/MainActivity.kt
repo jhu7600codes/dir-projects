@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
         .put("fpsLock", settings.fpsLock)
         .put("dprCap", settings.dprCap.toDouble())
         .put("msaa", settings.antialias)
+        .put("upscale", settings.upscaler)
         .toString()
 
     private val scriptSource: String by lazy {
@@ -378,7 +379,8 @@ class MainActivity : ComponentActivity() {
             setOnCheckedChangeListener { _, id -> s = s.copy(dprCap = Settings.DPR_CHOICES[id - 1]) }
             box.addView(this)
         }
-        switch("antialiasing (slower)", s.antialias) { s = s.copy(antialias = it) }
+        switch("sharp upscaler (fsr-like)", s.upscaler) { s = s.copy(upscaler = it) }
+        switch("antialiasing (slower, turns off the upscaler)", s.antialias) { s = s.copy(antialias = it) }
         switch("block ads", s.blockAds) { s = s.copy(blockAds = it) }
 
         header("overlay")

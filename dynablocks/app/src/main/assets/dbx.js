@@ -11,7 +11,7 @@
   'use strict';
   if (window.__dbx) return;
 
-  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, start: 0, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false }/*END*/;
+  var CFG = /*DBX_CFG*/{ dynamic: true, manual: 1, start: 0, thermalCap: 1, report: true, fpsLock: 30, dprCap: 1, msaa: false, upscale: true, sharp: 0.8 }/*END*/;
 
   var MIN = 0.35;         // hard floor: never below 35%
   // fps we want at minimum = the lock, or 60 unlocked. a 1s window below LOW
@@ -200,17 +200,40 @@
     return true;
   }
 
+  // with the upscaler the page renders into our offscreen target at render size
+  // and the canvas itself holds the sharpened output, up to 1.5x the page's size
+  // (toward real screen pixels; 1.5x keeps the pass cheap). the canvas size then doesn't change with the scale.
+  function outFactor() {
+    var pageDpr = CFG.dprCap > 0 ? Math.min(realDpr, CFG.dprCap) : realDpr;
+    return Math.max(1, Math.min(1.5, realDpr / pageDpr));
+  }
+
   function applySize(c, st) {
-    var s = checkStyle(c, st) ? scale : 1;
-    var w = Math.max(1, Math.round(st.lw * s)), h = Math.max(1, Math.round(st.lh * s));
-    if (realW(c) !== w) wDesc.set.call(c, w);
-    if (realH(c) !== h) hDesc.set.call(c, h);
-    st.sx = w / Math.max(1, st.lw);
-    st.sy = h / Math.max(1, st.lh);
+    var ok = checkStyle(c, st);
+    var s = ok ? scale : 1;
+    var rw = Math.max(1, Math.round(st.lw * s)), rh = Math.max(1, Math.round(st.lh * s));
+    var f = outFactor();
+    var up = ok && st.gl2 && !st.lost && CFG.upscale && !CFG.msaa && !(s >= 0.999 && f === 1);
+    var ow = up ? Math.max(1, Math.round(st.lw * f)) : rw;
+    var oh = up ? Math.max(1, Math.round(st.lh * f)) : rh;
+    if (realW(c) !== ow) wDesc.set.call(c, ow);
+    if (realH(c) !== oh) hDesc.set.call(c, oh);
+    st.sx = rw / Math.max(1, st.lw);
+    st.sy = rh / Math.max(1, st.lh);
+    st.rw = rw; st.rh = rh; st.ow = ow; st.oh = oh;
+    if (up) { try { up = ensureTarget(st); } catch (e) { up = false; } }
+    if (!up) releaseTarget(st);
+    if (up !== st.up) {
+      st.up = up;
+      if (!up && (realW(c) !== rw || realH(c) !== rh)) { wDesc.set.call(c, rw); hDesc.set.call(c, rh); st.ow = rw; st.oh = rh; }
+    }
   }
 
   function manage(c, ctx) {
-    var st = { lw: realW(c), lh: realH(c), sx: 1, sy: 1, ok: false, ownW: false, ownH: false, ownAR: false, ctx: ctx };
+    var st = { lw: realW(c), lh: realH(c), sx: 1, sy: 1, ok: false, ownW: false, ownH: false, ownAR: false, ctx: ctx,
+               gl2: !!(window.WebGL2RenderingContext && ctx instanceof WebGL2RenderingContext), up: false, tgt: null, lost: false };
+    c.addEventListener('webglcontextlost', function () { st.lost = true; st.tgt = null; st.up = false; });
+    c.addEventListener('webglcontextrestored', function () { st.lost = false; st.prog = null; markDirty(); });
     managed.set(c, st);
     list.push(new WeakRef(c));
     applySize(c, st);
@@ -261,21 +284,24 @@
   };
 
   // ------------------------------------------------------------- gl viewport
-  var glState = new WeakMap(); // ctx -> { drawFb, vp, sc }
+  var glState = new WeakMap(); // ctx -> { drawFb, vp, sc, drew }
   function gs(ctx) {
     var s = glState.get(ctx);
-    if (!s) { s = { drawFb: null, vp: null, sc: null }; glState.set(ctx, s); }
+    if (!s) { s = { drawFb: null, vp: null, sc: null, drew: false }; glState.set(ctx, s); }
     return s;
   }
   var patched = [];
+  var GL2 = null;  // original webgl2 functions, used by the upscaler
+
+  function stFor(ctx) { var c = ctx.canvas; return c && managed.get(c); }
 
   [window.WebGLRenderingContext, window.WebGL2RenderingContext].forEach(function (C) {
     if (!C) return;
     var P = C.prototype, vp = P.viewport, sc = P.scissor, bf = P.bindFramebuffer;
     var isGL2 = C === window.WebGL2RenderingContext;
-    patched.push({ C: C, vp: vp, sc: sc, bf: bf, gl2: isGL2 });
-
-    function stFor(ctx) { var c = ctx.canvas; return c && managed.get(c); }
+    var entry = { C: C, vp: vp, sc: sc, bf: bf, gl2: isGL2, drawArrays: P.drawArrays };
+    patched.push(entry);
+    if (isGL2) GL2 = entry;
 
     function put(ctx, fn, a, s) {
       var cst = stFor(ctx);
@@ -284,11 +310,14 @@
       var x0 = Math.round(a[0] * cst.sx), y0 = Math.round(a[1] * cst.sy);
       fn.call(ctx, x0, y0, Math.round((a[0] + a[2]) * cst.sx) - x0, Math.round((a[1] + a[3]) * cst.sy) - y0);
     }
+    entry.put = put;
 
     P.viewport = function (x, y, w, h) { var s = gs(this); s.vp = [x, y, w, h]; put(this, vp, s.vp, s); };
     P.scissor = function (x, y, w, h) { var s = gs(this); s.sc = [x, y, w, h]; put(this, sc, s.sc, s); };
     P.bindFramebuffer = function (target, fb) {
-      var r = bf.call(this, target, fb);
+      var real = fb;
+      if (!fb) { var cst = stFor(this); if (cst && cst.up && cst.tgt) real = cst.tgt.fbo; }
+      var r = bf.call(this, target, real);
       if (target === this.FRAMEBUFFER || (isGL2 && target === this.DRAW_FRAMEBUFFER)) {
         var s = gs(this), was = s.drawFb === null;
         s.drawFb = fb || null;
@@ -298,20 +327,172 @@
       }
       return r;
     };
+    // remember whether the page drew to its "screen" this frame (then we present)
+    ['clear', 'drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'].forEach(function (name) {
+      var orig = P[name];
+      if (!orig) return;
+      P[name] = function () {
+        var s = glState.get(this);
+        if (!s) s = gs(this);
+        if (s.drawFb === null) s.drew = true;
+        return orig.apply(this, arguments);
+      };
+    });
   });
 
   function resync(cst) {
-    var ctx = cst.ctx, s = glState.get(ctx);
-    if (!s) return;
+    var ctx = cst.ctx, s = glState.get(ctx) || gs(ctx);
     for (var i = 0; i < patched.length; i++) {
       if (ctx instanceof patched[i].C) {
         var p = patched[i];
         if (s.drawFb === null) {
-          if (s.vp) { var a = s.vp, x0 = Math.round(a[0] * cst.sx), y0 = Math.round(a[1] * cst.sy); p.vp.call(ctx, x0, y0, Math.round((a[0] + a[2]) * cst.sx) - x0, Math.round((a[1] + a[3]) * cst.sy) - y0); }
-          if (s.sc) { var b = s.sc, u0 = Math.round(b[0] * cst.sx), v0 = Math.round(b[1] * cst.sy); p.sc.call(ctx, u0, v0, Math.round((b[0] + b[2]) * cst.sx) - u0, Math.round((b[1] + b[3]) * cst.sy) - v0); }
+          // point the page's "screen" at the right place: our target or the canvas
+          p.bf.call(ctx, ctx.FRAMEBUFFER, cst.up && cst.tgt ? cst.tgt.fbo : null);
+          p.put(ctx, p.vp, s.vp, s);
+          p.put(ctx, p.sc, s.sc, s);
         }
         return;
       }
+    }
+  }
+
+  // ---------------------------------------------------------------- upscaler
+  // one pass, in the spirit of amd fidelityfx cas: bilinear upscale plus
+  // contrast-adaptive sharpening from the 4 neighbours one source texel away.
+  // sharpening is strong in flat areas and backs off near hard edges, so it
+  // brings back detail without ringing. webgl2 only (webgl1 keeps plain scaling)
+  var VS = '#version 300 es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}';
+  var FS = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 px;uniform vec2 os;uniform float sh;out vec4 o;' +
+    // 5-tap catmull-rom (bicubic, corners dropped) for a sharp base upscale
+    'vec3 cr(vec2 uv){vec2 ts=1.0/px;vec2 p=uv*ts;vec2 tc=floor(p-0.5)+0.5;vec2 f=p-tc;' +
+    'vec2 w0=f*(-0.5+f*(1.0-0.5*f)),w1=1.0+f*f*(-2.5+1.5*f),w2=f*(0.5+f*(2.0-1.5*f)),w3=f*f*(-0.5+0.5*f);' +
+    'vec2 w12=w1+w2;vec2 t12=(tc+w2/w12)*px,t0=(tc-1.0)*px,t3=(tc+2.0)*px;' +
+    'float a=w12.x*w0.y,b=w0.x*w12.y,c=w12.x*w12.y,d=w3.x*w12.y,e=w12.x*w3.y;' +
+    'vec3 r=texture(t,vec2(t12.x,t0.y)).rgb*a+texture(t,vec2(t0.x,t12.y)).rgb*b+texture(t,t12).rgb*c+' +
+    'texture(t,vec2(t3.x,t12.y)).rgb*d+texture(t,vec2(t12.x,t3.y)).rgb*e;return r/(a+b+c+d+e);}' +
+    // contrast-adaptive sharpening on top (amd cas style): strong in flat areas,
+    // backs off near hard edges so there's no ringing
+    'void main(){vec2 uv=gl_FragCoord.xy/os;vec3 c=clamp(cr(uv),0.0,1.0);' +
+    'vec3 n=texture(t,uv+vec2(0.0,px.y)).rgb,s=texture(t,uv-vec2(0.0,px.y)).rgb,' +
+    'e=texture(t,uv+vec2(px.x,0.0)).rgb,w=texture(t,uv-vec2(px.x,0.0)).rgb;' +
+    'vec3 mn=min(c,min(min(n,s),min(e,w))),mx=max(c,max(max(n,s),max(e,w)));' +
+    'vec3 a=sqrt(clamp(min(mn,1.0-mx)/max(mx,vec3(1e-4)),0.0,1.0));' +
+    'vec3 k=-a/mix(8.0,5.0,sh);' +
+    'o=vec4(clamp((c+(n+s+e+w)*k)/(1.0+4.0*k),0.0,1.0),1.0);}';
+
+  function program(gl, st) {
+    if (st.prog) return st.prog;
+    function sh(type, src) {
+      var x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x);
+      if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x));
+      return x;
+    }
+    var p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    st.prog = { p: p, vao: gl.createVertexArray(), t: gl.getUniformLocation(p, 't'), px: gl.getUniformLocation(p, 'px'),
+                os: gl.getUniformLocation(p, 'os'), sh: gl.getUniformLocation(p, 'sh') };
+    return st.prog;
+  }
+
+  // offscreen target the page renders into (color texture + depth/stencil)
+  function ensureTarget(st) {
+    var gl = st.ctx;
+    if (gl.isContextLost()) return false;
+    var t = st.tgt;
+    if (t && t.w === st.rw && t.h === st.rh) return true;
+    var prevTex = gl.getParameter(gl.TEXTURE_BINDING_2D), prevRb = gl.getParameter(gl.RENDERBUFFER_BINDING);
+    var prevDraw = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+    if (!t) {
+      t = { fbo: gl.createFramebuffer(), tex: gl.createTexture(), rb: gl.createRenderbuffer(), w: 0, h: 0 };
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    var prevUnpack = gl.getParameter(gl.PIXEL_UNPACK_BUFFER_BINDING);
+    if (prevUnpack) gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, st.rw, st.rh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    if (prevUnpack) gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, prevUnpack);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, t.rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, st.rw, st.rh);
+    GL2.bf.call(gl, gl.FRAMEBUFFER, t.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, t.rb);
+    var okFb = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, prevDraw);
+    GL2.bf.call(gl, gl.READ_FRAMEBUFFER, prevRead);
+    gl.bindTexture(gl.TEXTURE_2D, prevTex);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, prevRb);
+    t.w = st.rw; t.h = st.rh;
+    st.tgt = t;
+    if (!okFb) { releaseTarget(st); return false; }
+    return true;
+  }
+
+  function releaseTarget(st) {
+    var t = st.tgt;
+    if (!t) return;
+    st.tgt = null;
+    var gl = st.ctx;
+    if (gl.isContextLost()) return;
+    gl.deleteFramebuffer(t.fbo); gl.deleteTexture(t.tex); gl.deleteRenderbuffer(t.rb);
+  }
+
+  // draw the page's frame from our target onto the canvas, upscaled + sharpened.
+  // saves and restores every bit of gl state it touches
+  function present(st) {
+    var gl = st.ctx, t = st.tgt;
+    if (!t || gl.isContextLost()) return;
+    var pr = program(gl, st);
+    var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
+    var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
+    gl.activeTexture(gl.TEXTURE0);
+    var tex0 = gl.getParameter(gl.TEXTURE_BINDING_2D), samp0 = gl.getParameter(gl.SAMPLER_BINDING);
+    var drawFb = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING), view = gl.getParameter(gl.VIEWPORT);
+    var mask = gl.getParameter(gl.COLOR_WRITEMASK);
+    var caps = [gl.BLEND, gl.DEPTH_TEST, gl.CULL_FACE, gl.SCISSOR_TEST, gl.STENCIL_TEST, gl.RASTERIZER_DISCARD, gl.SAMPLE_ALPHA_TO_COVERAGE];
+    var on = caps.map(function (c) { return gl.isEnabled(c); });
+    var tfActive = gl.getParameter(gl.TRANSFORM_FEEDBACK_ACTIVE);
+    if (tfActive) { gl.activeTexture(unit); return; }
+
+    caps.forEach(function (c, i) { if (on[i]) gl.disable(c); });
+    gl.colorMask(true, true, true, true);
+    GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, null);
+    GL2.vp.call(gl, 0, 0, st.ow, st.oh);
+    gl.useProgram(pr.p);
+    gl.bindVertexArray(pr.vao);
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    if (samp0) gl.bindSampler(0, null);
+    gl.uniform1i(pr.t, 0);
+    gl.uniform2f(pr.px, 1 / t.w, 1 / t.h);
+    gl.uniform2f(pr.os, st.ow, st.oh);
+    gl.uniform1f(pr.sh, CFG.sharp);
+    GL2.drawArrays.call(gl, gl.TRIANGLES, 0, 3);
+
+    if (samp0) gl.bindSampler(0, samp0);
+    gl.bindTexture(gl.TEXTURE_2D, tex0);
+    gl.activeTexture(unit);
+    gl.bindVertexArray(vao);
+    gl.useProgram(prog);
+    GL2.vp.call(gl, view[0], view[1], view[2], view[3]);
+    GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, drawFb);
+    gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
+    caps.forEach(function (c, i) { if (on[i]) gl.enable(c); });
+  }
+
+  function presentAll() {
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i].deref();
+      if (!c) continue;
+      var st = managed.get(c), s = glState.get(st.ctx);
+      if (!s || !s.drew) continue;
+      s.drew = false;
+      if (st.up) { try { present(st); } catch (e) { CFG.upscale = false; markDirty(); } }
     }
   }
 
@@ -320,11 +501,12 @@
   // flash. so scale changes only mark the canvases dirty; the pump applies them
   // right before it runs the page's frame, which redraws immediately
   var dirty = false, dirtySince = 0;
+  function markDirty() { if (!dirty) { dirty = true; dirtySince = performance.now(); } }
   function setScale(s) {
     s = Math.round(clamp(s) * 100) / 100;
     if (s === scale) return;
     scale = s;
-    if (!dirty) { dirty = true; dirtySince = performance.now(); }
+    markDirty();
   }
 
   function applyPending() {
@@ -384,6 +566,7 @@
         for (var i = 0; i < q.length; i++) {
           try { q[i][1](now); } catch (e) { setTimeout(function (err) { throw err; }, 0, e); }
         }
+        presentAll();
       }
     }
     // page isn't animating: nothing to sync with, apply after a short wait
@@ -461,6 +644,7 @@
       if (!CFG.dynamic) setScale(CFG.manual);
       else if (scale > cap()) setScale(cap());
       holdUpUntil = 0; holdDownUntil = 0; probe = null;
+      markDirty();  // upscaler / sharpness may have changed
     },
     get fps() { return fps; },
     get scale() { return scale; },

@@ -17,6 +17,8 @@ data class Settings(
     /** max devicePixelRatio the page sees. 0 = native (game then uses min(dpr, 2)) */
     val dprCap: Float = 1f,
     val antialias: Boolean = false,
+    /** render low-res, then upscale + sharpen on the gpu (fsr / cas style) */
+    val upscaler: Boolean = true,
     val blockAds: Boolean = true,
 ) {
     companion object {
@@ -36,6 +38,7 @@ data class Settings(
                 fpsLock = p.getInt("fpsLock", d.fpsLock),
                 dprCap = p.getFloat("dprCap", d.dprCap).takeIf { v -> DPR_CHOICES.any { it == v } } ?: d.dprCap,
                 antialias = p.getBoolean("antialias", d.antialias),
+                upscaler = p.getBoolean("upscaler", d.upscaler),
                 blockAds = p.getBoolean("blockAds", d.blockAds),
             )
         }
@@ -55,6 +58,7 @@ data class Settings(
             .putInt("fpsLock", fpsLock)
             .putFloat("dprCap", dprCap)
             .putBoolean("antialias", antialias)
+            .putBoolean("upscaler", upscaler)
             .putBoolean("blockAds", blockAds)
             .apply()
     }
