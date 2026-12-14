@@ -70,6 +70,31 @@
     }
   }
 
+  // -------------------------------------------------------------- viewport
+  // the site's viewport tag allows zoom. when the app rotates from landscape
+  // (game) back to portrait, the webview sometimes keeps the landscape zoom and
+  // the page ends up wider than the screen. lock the scale at 1.
+  if (window.top === window) {
+    var VP = 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no';
+    var fixViewport = function () {
+      var head = document.head;
+      if (!head) return false;
+      var metas = document.querySelectorAll('meta[name="viewport"]');
+      if (!metas.length) {
+        var m = document.createElement('meta');
+        m.name = 'viewport';
+        m.content = VP;
+        head.appendChild(m);
+      }
+      for (var i = 0; i < metas.length; i++) if (metas[i].content !== VP) metas[i].content = VP;
+      return true;
+    };
+    var vpObs = new MutationObserver(function () { if (fixViewport()) vpObs.disconnect(); });
+    if (!fixViewport()) vpObs.observe(document, { childList: true, subtree: true });
+    // the site's own <meta> may be parsed after <head> appears: check once more
+    document.addEventListener('DOMContentLoaded', fixViewport);
+  }
+
   // ------------------------------------------------------------ orientation
   // every game (games, builder games, test worlds) renders the same game page.
   // builder studio is landscape too. tell the app: landscape there, portrait elsewhere
