@@ -31,11 +31,7 @@ kotlin, minSdk 33, targetSdk 35.
     game runs in slow motion. speed = clamped time / real time.
   - `devicePixelRatio` capped (default 1x; the game uses min(dpr, 2), so 2x on
     most phones = 4x the pixels) and webgl antialiasing forced off by default.
-  - smooth-edges upscaler (webgl2): the page renders into an offscreen target at the
-    reduced size, then one pass upscales it (5-tap catmull-rom) and sharpens it
-    (amd cas style) onto the canvas at up to 1.5x the page's size. gl state is
-    saved/restored around the pass; the canvas size no longer changes with the
-    scale, so scale changes don't wipe it.
+- settings -> show log: debug log (gpu, contexts, page errors, page loads), copyable.
 - ad / tracker requests are blocked (setting, on by default).
 - settings (gear top-right, or back on the first page): 30 fps lock, dynamic
   resolution, auto resolution (35-100%, starts where it settled last time) or a fixed scale, pixel ratio,

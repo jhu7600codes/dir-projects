@@ -197,8 +197,6 @@ class MainActivity : ComponentActivity() {
         .put("fpsLock", settings.fpsLock)
         .put("dprCap", settings.dprCap.toDouble())
         .put("msaa", settings.antialias)
-        .put("upscale", settings.upscaler)
-        .put("sharp", 0.8)
         .toString()
 
     private val scriptSource: String by lazy {
@@ -233,7 +231,6 @@ class MainActivity : ComponentActivity() {
             val parts = ArrayList<String>(2)
             if (settings.fpsCounter) {
                 parts += String.format(Locale.US, "%.0f fps  res %d%%", fps, (o.getDouble("scale") * 100).toInt())
-                o.optString("fsr").takeIf { settings.upscaler && it.isNotEmpty() }?.let { parts += it }
             }
             if (settings.gameSpeed) parts += String.format(Locale.US, "speed %d%%", (speed * 100).toInt())
             fpsView.text = parts.joinToString("  ")
@@ -394,8 +391,7 @@ class MainActivity : ComponentActivity() {
             setOnCheckedChangeListener { _, id -> s = s.copy(dprCap = Settings.DPR_CHOICES[id - 1]) }
             box.addView(this)
         }
-        switch("smooth edges (upscaler)", s.upscaler) { s = s.copy(upscaler = it) }
-        switch("antialiasing (slower, turns off the upscaler)", s.antialias) { s = s.copy(antialias = it) }
+        switch("antialiasing (slower)", s.antialias) { s = s.copy(antialias = it) }
         switch("block ads", s.blockAds) { s = s.copy(blockAds = it) }
 
         header("overlay")
