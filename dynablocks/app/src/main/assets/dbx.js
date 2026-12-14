@@ -387,40 +387,78 @@
   // a real vertex buffer (not gl_VertexID with no attributes): some mobile
   // drivers silently draw nothing when no vertex attribute is enabled
   var VS = '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
-  var FS_SHARP = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 px;uniform vec2 os;uniform float sh;out vec4 o;' +
-    // 5-tap catmull-rom (bicubic, corners dropped) for a sharp base upscale
-    'vec3 cr(vec2 uv){vec2 ts=1.0/px;vec2 p=uv*ts;vec2 tc=floor(p-0.5)+0.5;vec2 f=p-tc;' +
-    'vec2 w0=f*(-0.5+f*(1.0-0.5*f)),w1=1.0+f*f*(-2.5+1.5*f),w2=f*(0.5+f*(2.0-1.5*f)),w3=f*f*(-0.5+0.5*f);' +
-    'vec2 w12=w1+w2;vec2 t12=(tc+w2/w12)*px,t0=(tc-1.0)*px,t3=(tc+2.0)*px;' +
-    'float a=w12.x*w0.y,b=w0.x*w12.y,c=w12.x*w12.y,d=w3.x*w12.y,e=w12.x*w3.y;' +
-    'vec3 r=texture(t,vec2(t12.x,t0.y)).rgb*a+texture(t,vec2(t0.x,t12.y)).rgb*b+texture(t,t12).rgb*c+' +
-    'texture(t,vec2(t3.x,t12.y)).rgb*d+texture(t,vec2(t12.x,t3.y)).rgb*e;return r/(a+b+c+d+e);}' +
-    // contrast-adaptive sharpening on top (amd cas style): strong in flat areas,
-    // backs off near hard edges so there's no ringing
-    'void main(){vec2 uv=gl_FragCoord.xy/os;vec3 c=clamp(cr(uv),0.0,1.0);' +
-    'vec3 n=texture(t,uv+vec2(0.0,px.y)).rgb,s=texture(t,uv-vec2(0.0,px.y)).rgb,' +
-    'e=texture(t,uv+vec2(px.x,0.0)).rgb,w=texture(t,uv-vec2(px.x,0.0)).rgb;' +
-    'vec3 mn=min(c,min(min(n,s),min(e,w))),mx=max(c,max(max(n,s),max(e,w)));' +
-    'vec3 a=sqrt(clamp(min(mn,1.0-mx)/max(mx,vec3(1e-4)),0.0,1.0));' +
-    'vec3 k=-a/mix(8.0,5.0,sh);' +
-    'o=vec4(clamp((c+(n+s+e+w)*k)/(1.0+4.0*k),0.0,1.0),1.0);}';
+  // written plainly (one declaration per line, unique names, no shadowing):
+  // the first compact version compiled fine on adreno 615 but sampled black
+  var FS_HEAD = '#version 300 es\n' +
+    'precision highp float;\n' +
+    'precision highp sampler2D;\n' +
+    'uniform sampler2D uTex;\n' +
+    'uniform vec2 uPx;\n' +
+    'uniform vec2 uOut;\n' +
+    'uniform float uSharp;\n' +
+    'out vec4 fragColor;\n';
+  // 5-tap catmull-rom (bicubic, corners dropped): sharp base upscale
+  var FS_BICUBIC = 'vec3 bicubic(vec2 uv) {\n' +
+    '  vec2 pos = uv / uPx;\n' +
+    '  vec2 tc = floor(pos - 0.5) + 0.5;\n' +
+    '  vec2 f = pos - tc;\n' +
+    '  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));\n' +
+    '  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);\n' +
+    '  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));\n' +
+    '  vec2 w3 = f * f * (-0.5 + 0.5 * f);\n' +
+    '  vec2 w12 = w1 + w2;\n' +
+    '  vec2 tc12 = (tc + w2 / w12) * uPx;\n' +
+    '  vec2 tc0 = (tc - 1.0) * uPx;\n' +
+    '  vec2 tc3 = (tc + 2.0) * uPx;\n' +
+    '  float wa = w12.x * w0.y;\n' +
+    '  float wb = w0.x * w12.y;\n' +
+    '  float wc = w12.x * w12.y;\n' +
+    '  float wd = w3.x * w12.y;\n' +
+    '  float we = w12.x * w3.y;\n' +
+    '  vec3 sum = texture(uTex, vec2(tc12.x, tc0.y)).rgb * wa;\n' +
+    '  sum += texture(uTex, vec2(tc0.x, tc12.y)).rgb * wb;\n' +
+    '  sum += texture(uTex, tc12).rgb * wc;\n' +
+    '  sum += texture(uTex, vec2(tc3.x, tc12.y)).rgb * wd;\n' +
+    '  sum += texture(uTex, vec2(tc12.x, tc3.y)).rgb * we;\n' +
+    '  return clamp(sum / (wa + wb + wc + wd + we), 0.0, 1.0);\n' +
+    '}\n';
+  // contrast-adaptive sharpening (amd cas style): strong in flat areas,
+  // backs off near hard edges so there's no ringing
+  var FS_CAS = 'vec3 cas(vec3 base, vec2 uv) {\n' +
+    '  vec3 nN = texture(uTex, uv + vec2(0.0, uPx.y)).rgb;\n' +
+    '  vec3 nS = texture(uTex, uv - vec2(0.0, uPx.y)).rgb;\n' +
+    '  vec3 nE = texture(uTex, uv + vec2(uPx.x, 0.0)).rgb;\n' +
+    '  vec3 nW = texture(uTex, uv - vec2(uPx.x, 0.0)).rgb;\n' +
+    '  vec3 lo = min(base, min(min(nN, nS), min(nE, nW)));\n' +
+    '  vec3 hi = max(base, max(max(nN, nS), max(nE, nW)));\n' +
+    '  vec3 amp = clamp(min(lo, vec3(1.0) - hi) / max(hi, vec3(0.0001)), 0.0, 1.0);\n' +
+    '  amp = sqrt(amp);\n' +
+    '  vec3 wgt = -amp / mix(8.0, 5.0, uSharp);\n' +
+    '  vec3 res = (base + (nN + nS + nE + nW) * wgt) / (vec3(1.0) + 4.0 * wgt);\n' +
+    '  return clamp(res, 0.0, 1.0);\n' +
+    '}\n';
+  function fsMain(body) { return 'void main() {\n  vec2 uv = gl_FragCoord.xy / uOut;\n' + body + '}\n'; }
+  var FS = {
+    sharp: FS_HEAD + FS_BICUBIC + FS_CAS + fsMain('  fragColor = vec4(cas(bicubic(uv), uv), 1.0);\n'),
+    lite: FS_HEAD + FS_CAS + fsMain('  fragColor = vec4(cas(texture(uTex, uv).rgb, uv), 1.0);\n'),
+    bicubic: FS_HEAD + FS_BICUBIC + fsMain('  fragColor = vec4(bicubic(uv), 1.0);\n'),
+    plain: FS_HEAD + fsMain('  fragColor = vec4(texture(uTex, uv).rgb, 1.0);\n')
+  };
 
-  // plain variant: just a bilinear fetch, used to tell a shader problem from a texture problem
-  var FS_PLAIN = '#version 300 es\nprecision highp float;uniform sampler2D t;uniform vec2 os;out vec4 o;' +
-    'void main(){o=vec4(texture(t,gl_FragCoord.xy/os).rgb,1.0);}';
-
-  // some drivers (seen on adreno 615) sample the page's target as black. fallbacks, tried in order:
-  // 0 sharp pass on the target, 1 plain pass on the target,
-  // 2 copy the target to a second texture (blit) then sharp pass, 3 same with plain pass.
-  // whichever works is remembered for new canvases
-  var VARIANTS = ['sharp', 'plain', 'copy+sharp', 'copy+plain'];
+  // tried in order until one reaches the screen; the log and overlay say which.
+  // copy = blit the page's frame into a second texture first
+  var VARIANTS = [
+    { name: 'sharp', fs: 'sharp' }, { name: 'sharp-lite', fs: 'lite' }, { name: 'bicubic', fs: 'bicubic' },
+    { name: 'plain', fs: 'plain' }, { name: 'copy+sharp', fs: 'sharp', copy: true }, { name: 'copy+plain', fs: 'plain', copy: true }
+  ];
+  var VKEY = 'dbx_fsr_variant_v2';
   var fsrVariant = 0;
+  try { var sv = +localStorage.getItem(VKEY); if (sv > 0 && sv < VARIANTS.length) fsrVariant = sv; } catch (e) {}
 
   function program(gl, st) {
-    var plain = (st.variant & 1) === 1;
+    var key = VARIANTS[st.variant].fs;
     st.progs = st.progs || {};
-    if (st.progs[plain]) return st.progs[plain];
-    var FS = plain ? FS_PLAIN : FS_SHARP;
+    if (st.progs[key]) return st.progs[key];
     function sh(type, src) {
       var x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x);
       if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x));
@@ -428,7 +466,7 @@
     }
     var p = gl.createProgram();
     gl.attachShader(p, sh(gl.VERTEX_SHADER, VS));
-    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS));
+    gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS[key]));
     gl.bindAttribLocation(p, 0, 'p');
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
@@ -445,8 +483,8 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, prevBuf);
       st.vao = vao;
     }
-    return (st.progs[plain] = { p: p, vao: st.vao, t: gl.getUniformLocation(p, 't'), px: gl.getUniformLocation(p, 'px'),
-                os: gl.getUniformLocation(p, 'os'), sh: gl.getUniformLocation(p, 'sh') });
+    return (st.progs[key] = { p: p, vao: st.vao, t: gl.getUniformLocation(p, 'uTex'), px: gl.getUniformLocation(p, 'uPx'),
+                os: gl.getUniformLocation(p, 'uOut'), sh: gl.getUniformLocation(p, 'uSharp') });
   }
 
   // offscreen target the page renders into (color texture + depth/stencil)
@@ -526,7 +564,7 @@
     var gl = st.ctx, t = st.tgt;
     if (!t || gl.isContextLost()) return;
     if (st.variant === undefined) st.variant = fsrVariant;
-    var pr = program(gl, st), copy = st.variant >= 2;
+    var pr = program(gl, st), copy = !!VARIANTS[st.variant].copy;
     var prog = gl.getParameter(gl.CURRENT_PROGRAM), vao = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     var unit = gl.getParameter(gl.ACTIVE_TEXTURE);
     gl.activeTexture(gl.TEXTURE0);
@@ -595,7 +633,7 @@
       var out = pO[0] + pO[1] + pO[2];
       var err = gl.getError();
       var c0 = gl.canvas;
-      log('check ' + (20 - st.checks) + ' [' + VARIANTS[st.variant] + ']: target ' + pT.join(',') + ' screen before ' + pD.join(',') + ' after ' + pO.join(',') +
+      log('check ' + (20 - st.checks) + ' [' + VARIANTS[st.variant].name + ']: target ' + pT.join(',') + ' screen before ' + pD.join(',') + ' after ' + pO.join(',') +
           ' | errs setup ' + e0 + ' draw ' + drawErr + ' restore ' + eRestore + ' read ' + err + ' | tgt ' + t.w + 'x' + t.h + ' out ' + st.ow + 'x' + st.oh +
           ' canvas ' + realW(c0) + 'x' + realH(c0) + ' dbuf ' + gl.drawingBufferWidth + 'x' + gl.drawingBufferHeight +
           ' | fb ' + drawFb + '/' + readFb + ' vp ' + Array.prototype.join.call(view, ',') + ' mask ' + mask.join(','));
@@ -603,14 +641,15 @@
       if (inD > 0 && inT === 0) fsrFail('page drew to screen');
       else if (bad && st.variant < VARIANTS.length - 1) {
         st.variant++; st.checks = 20;
-        log('trying fallback: ' + VARIANTS[st.variant]);
+        log('trying fallback: ' + VARIANTS[st.variant].name);
       }
       else if (e0 || drawErr) fsrFail('draw error ' + (e0 || drawErr));
       else if (inT > 0 && out === 0) fsrFail('pass drew nothing');
       else if (inT > 0) {
         st.checks = 0; fsrVariant = st.variant;
-        fsrState = st.variant ? 'fsr (' + VARIANTS[st.variant] + ')' : 'fsr';
-        log('fsr working: ' + VARIANTS[st.variant]);
+        try { localStorage.setItem(VKEY, String(st.variant)); } catch (e) {}
+        fsrState = st.variant ? 'fsr (' + VARIANTS[st.variant].name + ')' : 'fsr';
+        log('fsr working: ' + VARIANTS[st.variant].name);
       }
     }
   }
