@@ -225,6 +225,7 @@
     if (!up) releaseTarget(st);
     if (up !== st.up) {
       st.up = up;
+      if (up) st.checks = 20;
       if (!up && (realW(c) !== rw || realH(c) !== rh)) { wDesc.set.call(c, rw); hDesc.set.call(c, rh); st.ow = rw; st.oh = rh; }
     }
   }
@@ -460,6 +461,16 @@
     var tfActive = gl.getParameter(gl.TRANSFORM_FEEDBACK_ACTIVE);
     if (tfActive) { gl.activeTexture(unit); return; }
 
+    // self-check on the first frames: is the page really drawing into our target,
+    // and does our pass really reach the screen? if not, switch ourselves off
+    // instead of showing a black screen, and say why in the fps overlay
+    var check = st.checks > 0, inT, inD;
+    if (check) {
+      st.checks--;
+      inT = readPx(gl, t.fbo, t.w >> 1, t.h >> 1);
+      inD = readPx(gl, null, st.ow >> 1, st.oh >> 1);
+    }
+
     caps.forEach(function (c, i) { if (on[i]) gl.disable(c); });
     gl.colorMask(true, true, true, true);
     GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, null);
@@ -483,6 +494,34 @@
     GL2.bf.call(gl, gl.DRAW_FRAMEBUFFER, drawFb);
     gl.colorMask(mask[0], mask[1], mask[2], mask[3]);
     caps.forEach(function (c, i) { if (on[i]) gl.enable(c); });
+
+    if (check) {
+      var out = readPx(gl, null, st.ow >> 1, st.oh >> 1);
+      var err = gl.getError();
+      if (inD > 0 && inT === 0) fsrFail('page drew to screen');
+      else if (inT > 0 && out === 0) fsrFail('pass drew nothing');
+      else if (err) fsrFail('gl error ' + err);
+      else if (inT > 0) { st.checks = 0; fsrState = 'fsr'; }
+    }
+  }
+
+  var fsrState = '';
+  function fsrFail(why) {
+    fsrState = 'fsr off: ' + why;
+    CFG.upscale = false;
+    markDirty();
+  }
+
+  // sum of one pixel's rgb (0 = black), read from a framebuffer, bindings restored
+  function readPx(gl, fb, x, y) {
+    var prevRead = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), pack = gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING);
+    if (pack) gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    GL2.bf.call(gl, gl.READ_FRAMEBUFFER, fb);
+    var p = new Uint8Array(4);
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+    GL2.bf.call(gl, gl.READ_FRAMEBUFFER, prevRead);
+    if (pack) gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
+    return p[0] + p[1] + p[2];
   }
 
   function presentAll() {
@@ -492,7 +531,7 @@
       var st = managed.get(c), s = glState.get(st.ctx);
       if (!s || !s.drew) continue;
       s.drew = false;
-      if (st.up) { try { present(st); } catch (e) { CFG.upscale = false; markDirty(); } }
+      if (st.up) { try { present(st); } catch (e) { fsrFail(String(e && e.message || e).slice(0, 40)); } }
     }
   }
 
@@ -633,7 +672,7 @@
   function report() {
     if (!CFG.report || window.top !== window) return;
     var n = window.dbxNative;
-    if (n && n.postMessage) n.postMessage(JSON.stringify({ fps: Math.round(fps * 10) / 10, scale: scale, speed: Math.round(speed * 100) / 100 }));
+    if (n && n.postMessage) n.postMessage(JSON.stringify({ fps: Math.round(fps * 10) / 10, scale: scale, speed: Math.round(speed * 100) / 100, fsr: fsrState }));
   }
 
   raf(pump);

@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
             val parts = ArrayList<String>(2)
             if (settings.fpsCounter) {
                 parts += String.format(Locale.US, "%.0f fps  res %d%%", fps, (o.getDouble("scale") * 100).toInt())
+                o.optString("fsr").takeIf { settings.upscaler && it.isNotEmpty() }?.let { parts += it }
             }
             if (settings.gameSpeed) parts += String.format(Locale.US, "speed %d%%", (speed * 100).toInt())
             fpsView.text = parts.joinToString("  ")
