@@ -35,6 +35,18 @@ overlay and nothing on screen, only a quiet foreground notification with start /
    scrolls again that's the respawn, and the timeline restarts from 0 at that moment. after max fake
    deaths, or when the roll says no, the attempt is clean and plays out.
 
+8. **overlay**: a small panel only you see (start button, countdown to the first click, a dot that
+   flashes on each click, +/- to nudge the fine tune live). nudging while listening is how you find
+   the offset gd adds; the value is kept. the window is marked skip-screenshot (hidden api) so captures
+   leave it out; on android 14+ pick "single app" -> gd when recording and it's never in the video.
+9. **recording**: mediaprojection -> h.264 + aac mp4 in Movies/RMC. audio is rmc's own mix of two
+   playback captures (the game, and rmc's clicks), each with its own level, so the clicks can be way
+   louder than the game in the video. live loudness comes from the click boost (gain + soft limiter
+   baked into the samples).
+10. **auto detect** waits until the play button has been gone for 3 captures (gd's button pulses, a
+   single miss means nothing) and then starts at the first real movement: the camera scrolling, or a
+   small thing like the icon moving on a still screen.
+
 ## build
 
 ```
@@ -47,6 +59,10 @@ ci builds the debug apk on every push touching `rmc/` (see `.github/workflows/rm
 
 - eclipse's replay folder name is found by searching for a `replays` dir inside its mod folder, not
   hardcoded, since i couldn't confirm the exact path.
+- screen polling reads the raw capture row by row into a half-res luminance frame (~0.6 mb) instead
+  of holding the full ~10 mb capture.
+- skip-screenshot on the overlay is unverified on android 12/13 mirroring; 14+ single-app capture is
+  the sure way.
 - screencap on most phones takes 100-250 ms, so restart detection has that much jitter. calibrate on
   the device you record on.
 - volume down still changes the volume (the key isn't swallowed).

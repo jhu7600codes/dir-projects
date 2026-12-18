@@ -40,6 +40,8 @@ class Session(
     private var timeline: Timeline? = null
 
     private val playTpl = Template.deserialize(s.playTemplate)
+    /** auto detect finds frame 0 itself, so calibration (a manual-start thing) always waits for a manual start */
+    private val useTemplate = s.trigger == TriggerMode.TEMPLATE && !calibrate
     private val eclipseTpl = Template.deserialize(s.eclipseTemplate)
 
     fun start() {
@@ -86,7 +88,7 @@ class Session(
         if (needScreen) {
             grabber = ScreenGrabber().also { g -> g.open()?.let { return fail(it) } }
         }
-        if (s.trigger == TriggerMode.TEMPLATE && playTpl == null) return fail("auto start needs a play button template")
+        if (useTemplate && playTpl == null) return fail("auto start needs a play button template")
         if (s.realistic && !calibrate) {
             tap = TapInjector(ctx.cacheDir, s.fastTap).also { t -> t.prepare()?.let { return fail(it) } }
         }
@@ -94,7 +96,7 @@ class Session(
 
         if (!calibrate) {
             val p = ClickPlayer(ctx)
-            val (down, up) = ClickPlayer.resolve(ctx, s.samplePack)
+            val (down, up) = ClickPlayer.prepared(ctx, s.samplePack, s.clickBoostDb)
             p.load(down, up)
             p.volume = s.volume
             p.humanize = s.humanize
@@ -102,44 +104,82 @@ class Session(
             player = p
         }
 
-        val t0 = waitTrigger() ?: return
+        val (t0, byTemplate) = waitTrigger() ?: return
         if (calibrate) return runCalibration(t0)
 
-        val offsetMs = startOffsetMs() ?: return
-        runAttempts(t0 + offsetMs * 1_000_000L)
+        val levelStart = if (byTemplate) {
+            // play is gone: frame 0 is when the level (or the icon) actually starts moving
+            phase(Phase.WAITING_TRIGGER, "play pressed, waiting for the level to move")
+            waitMotion(20_000) ?: return fail("play vanished but the level never moved")
+        } else t0 + manualOffsetMs() * 1_000_000L
+        runAttempts(levelStart + fineTuneMs * 1_000_000L)
     }
 
-    /** the auto value (if on and calibrated) plus the manual slider, or just the slider */
-    private fun startOffsetMs(): Long? {
+    /** manual start: the calibrated delay (if auto is on and it exists), else the manual slider */
+    private fun manualOffsetMs(): Long {
         if (!s.autoOffset) return s.manualOffsetMs.toLong()
-        val cal = SettingsStore.calibration(ctx, s.trigger)
+        val cal = SettingsStore.calibration(ctx, TriggerMode.MANUAL)
         if (cal == null) {
             onNotify("not calibrated yet, using the manual offset")
             return s.manualOffsetMs.toLong()
         }
-        return cal.toLong() + s.manualOffsetMs
+        return cal.toLong()
+    }
+
+    // ---- live info + nudge, for the overlay ----
+
+    @Volatile private var fineTuneMs = s.fineTuneMs
+    @Volatile var lastClickNs = 0L
+        private set
+    @Volatile private var events: LongArrayEvents? = null
+    @Volatile private var lengthNs = 0L
+
+    fun fineTune() = fineTuneMs
+
+    /** moves the running clicks and remembers it as the new fine tune */
+    fun nudge(ms: Int) {
+        fineTuneMs += ms
+        timeline?.nudge(ms)
+        SettingsStore.addFineTune(ctx, ms)
+    }
+
+    /** ns until the first click of this attempt (negative once it's past), or null when not playing */
+    fun untilFirstClickNs(): Long? {
+        val tl = timeline ?: return null
+        val ev = events ?: return null
+        if (ev.size == 0) return null
+        return ev.atNs[0] - tl.levelNs()
+    }
+
+    /** 0..100 through the macro, or null */
+    fun percent(): Float? {
+        val tl = timeline ?: return null
+        if (lengthNs <= 0) return null
+        return (tl.levelNs().toFloat() / lengthNs * 100f).coerceIn(0f, 100f)
     }
 
     // ---- start detection ----
 
-    private fun waitTrigger(): Long? {
+    /** returns (trigger time, came from the play template) */
+    private fun waitTrigger(): Pair<Long, Boolean>? {
         manualTrigger.set(0)
-        val how = when (s.trigger) {
-            TriggerMode.MANUAL -> if (s.volumeKeyStart) "press start or volume down" else "press start"
-            TriggerMode.TEMPLATE -> "waiting for play"
-        }
+        val how = if (useTemplate) "waiting for play" else if (s.volumeKeyStart) "press start or volume down" else "press start"
+
         phase(Phase.WAITING_TRIGGER, if (calibrate) "calibrating: $how" else how)
-        var seenPlayAt = 0L
+        var seen = 0
+        var gone = 0
         while (!stopped) {
             val m = manualTrigger.get()
-            if (m != 0L) return m
-            if (s.trigger == TriggerMode.TEMPLATE) {
+            if (m != 0L) return m to false
+            if (useTemplate) {
                 val f = grabber?.grab() ?: return null.also { fail("screen capture stopped") }
                 val visible = playTpl!!.score(f) < s.matchThreshold
-                if (visible) seenPlayAt = f.atNs
-                else if (seenPlayAt != 0L) {
-                    // play vanished between the last frame that had it and this one
-                    return (seenPlayAt + f.atNs) / 2
+                if (visible) { seen++; gone = 0 }
+                else if (seen >= 2) {
+                    // gd's play button pulses and grows when pressed, so one missed frame means
+                    // nothing: it has to stay gone for a few captures in a row
+                    gone++
+                    if (gone >= 3) return f.atNs to true
                 }
             } else {
                 LockSupport.parkNanos(2_000_000L)
@@ -178,7 +218,7 @@ class Session(
             val p = prev
             if (p != null) {
                 val m = Vision.motion(p, cur)
-                if (m.moving) {
+                if (m.moving || m.local) {
                     if (candidate != 0L) return candidate
                     candidate = (p.atNs + cur.atNs) / 2
                 } else candidate = 0L
@@ -192,7 +232,7 @@ class Session(
         phase(Phase.CALIBRATING, "calibrating: waiting for the level to move")
         val moved = waitMotion(20_000) ?: return fail("calibration: no level movement seen")
         val ms = ((moved - t0) / 1_000_000L).toInt()
-        SettingsStore.setCalibration(ctx, s.trigger, ms)
+        SettingsStore.setCalibration(ctx, TriggerMode.MANUAL, ms)
         Engine.set { it.copy(phase = Phase.DONE, message = "calibrated: $ms ms", calibrating = false) }
         onNotify("calibrated: $ms ms")
     }
@@ -202,6 +242,8 @@ class Session(
     private fun runAttempts(firstStartNs: Long) {
         val events = Schedule.build(macro, s.includeP2)
         val lengthNs = (macro.lengthSec * 1e9).toLong()
+        this.events = events
+        this.lengthNs = lengthNs
         val planner = AttemptPlanner(s.realisticConfig(), lengthNs)
         val p = player!!
         var startNs = firstStartNs
@@ -217,7 +259,10 @@ class Session(
             p.muted = false
             val tl = Timeline(
                 events, startNs, plan.deathAtNs,
-                click = { d, p2 -> p.click(d, p2) },
+                click = { d, p2 ->
+                    p.click(d, p2)
+                    if (d) lastClickNs = System.nanoTime()
+                },
                 onCut = {
                     p.muted = true
                     p.cut()
@@ -258,7 +303,7 @@ class Session(
                             tl.stop()
                             planner.confirmDeath()
                             Engine.set { it.copy(fakeDeaths = planner.fakeDeaths) }
-                            startNs = r.levelStartNs
+                            startNs = r.levelStartNs + fineTuneMs * 1_000_000L
                             break
                         }
                         Restart.Survived -> {

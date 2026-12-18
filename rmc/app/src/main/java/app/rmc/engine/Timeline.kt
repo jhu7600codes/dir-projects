@@ -12,12 +12,15 @@ import java.util.concurrent.locks.LockSupport
  */
 class Timeline(
     private val events: LongArrayEvents,
-    private val startNs: Long,
+    startNs: Long,
     private val cutAtNs: Long?,
     private val click: (down: Boolean, p2: Boolean) -> Unit,
     private val onCut: () -> Unit,
     private val onEnd: () -> Unit,
 ) {
+    /** nanoTime of frame 0; the overlay's nudge moves it while playing */
+    @Volatile var startNs: Long = startNs
+        private set
     @Volatile private var stopped = false
     @Volatile private var resumeLatch = false
     private var thread: Thread? = null
@@ -37,6 +40,12 @@ class Timeline(
         thread?.let { LockSupport.unpark(it) }
     }
 
+    /** shifts the whole timeline later (+) or earlier (-) */
+    fun nudge(ms: Int) {
+        startNs += ms * 1_000_000L
+        thread?.let { LockSupport.unpark(it) }
+    }
+
     /** the player survived the tap: keep clicking from where the level is now */
     fun resume() {
         resumeLatch = true
@@ -52,7 +61,7 @@ class Timeline(
             val nextEvent = if (i < events.size) events.atNs[i] else Long.MAX_VALUE
             val target = if (cutPending) minOf(nextEvent, cutAtNs!!) else nextEvent
             if (target == Long.MAX_VALUE) break
-            if (!waitUntil(startNs + target)) break
+            if (!waitUntil(target)) break
             if (cutPending && cutAtNs!! <= nextEvent) {
                 cutPending = false
                 onCut()
@@ -63,21 +72,21 @@ class Timeline(
                 i = events.firstAtOrAfter(levelNs() - 15_000_000L)
                 continue
             }
-            click(events.down(i), events.p2(i))
+            // a backwards nudge can leave events in the past: drop them instead of a burst
+            if (levelNs() - events.atNs[i] < 30_000_000L) click(events.down(i), events.p2(i))
             i++
         }
         if (!stopped) onEnd()
     }
 
-    /** coarse park, then spin the last ~1.5 ms for accuracy. false if stopped meanwhile */
-    private fun waitUntil(abs: Long): Boolean {
+    /** coarse park, then spin the last ~1.5 ms. re-reads startNs so a nudge takes effect at once. false if stopped */
+    private fun waitUntil(levelTarget: Long): Boolean {
         while (true) {
             if (stopped) return false
-            val left = abs - System.nanoTime()
+            val left = startNs + levelTarget - System.nanoTime()
             if (left <= 0) return true
-            if (left > 2_000_000L) LockSupport.parkNanos(left - 1_500_000L)
-            else if (left > 200_000L) Thread.onSpinWait()
-            else { while (System.nanoTime() < abs) Thread.onSpinWait(); return !stopped }
+            if (left > 2_000_000L) LockSupport.parkNanos(minOf(left - 1_500_000L, 20_000_000L))
+            else Thread.onSpinWait()
         }
     }
 }

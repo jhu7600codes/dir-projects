@@ -97,6 +97,25 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
             macroTick++
         }
     }
+    val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK && r.data != null) {
+            RmcService.send(ctx, RmcService.ACTION_ARM, r.resultCode, r.data)
+        } else toast = "recording not allowed, arm again or turn recording off"
+    }
+    fun arm() {
+        if (!s.record) { RmcService.send(ctx, RmcService.ACTION_ARM); return }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                // game audio capture needs the mic permission; root grants it without a dialog
+                if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    Su.exec("pm grant ${ctx.packageName} android.permission.RECORD_AUDIO", 15)
+                }
+            }
+            val mpm = ctx.getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            projLauncher.launch(mpm.createScreenCaptureIntent())
+        }
+    }
+
     val importDown = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) scope.launch { toast = withContext(Dispatchers.IO) { importSamples(ctx, uris, "down_") }; Preview.reset() }
     }
@@ -138,7 +157,7 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
             val running = st.phase.busy
             if (!running) {
                 Button(
-                    onClick = { RmcService.send(ctx, RmcService.ACTION_ARM) },
+                    onClick = { arm() },
                     modifier = Modifier.fillMaxWidth().height(64.dp),
                     enabled = Engine.macro != null && root == RootStatus.READY,
                     shape = RoundedCornerShape(20.dp),
@@ -182,6 +201,10 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
             // clicks
             Section("clicks") {
                 LabeledSlider("volume", s.volume, 0f..1f, "${(s.volume * 100).roundToInt()}%") { v -> set { it.copy(volume = v) } }
+                LabeledSlider("click boost", s.clickBoostDb, 0f..18f, "+${s.clickBoostDb.roundToInt()} dB") { v ->
+                    Preview.reset()
+                    set { it.copy(clickBoostDb = v.roundToInt().toFloat()) }
+                }
                 SwitchRow("humanize (tiny volume/pitch variation)", s.humanize) { v -> set { it.copy(humanize = v) } }
                 SwitchRow("player 2 clicks", s.includeP2) { v -> set { it.copy(includeP2 = v) } }
                 if (s.includeP2) {
@@ -231,36 +254,64 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
                     TemplateRow("eclipse playback check (optional)", s.eclipseTemplate.isNotEmpty(), { cropping = "eclipse" }) { set { it.copy(eclipseTemplate = "") } }
                 }
 
-                SwitchRow("auto start offset", s.autoOffset) { v -> set { it.copy(autoOffset = v) } }
-                val cal = remember(calTick, s.trigger) { SettingsStore.calibration(ctx, s.trigger) }
-                if (s.autoOffset) {
-                    Info("calibrated", if (cal == null) "not yet" else "$cal ms (this device, ${s.trigger.name.lowercase()})")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(
-                            onClick = { RmcService.send(ctx, RmcService.ACTION_CALIBRATE) },
-                            enabled = !running && root == RootStatus.READY,
-                        ) { Text(if (cal == null) "calibrate" else "recalibrate") }
-                        if (cal != null) TextButton(onClick = {
-                            SettingsStore.setCalibration(ctx, s.trigger, null); calTick++
-                        }) { Text("forget") }
-                    }
+                if (s.trigger == TriggerMode.TEMPLATE) {
                     Text(
-                        "arm calibration, then start the level like you would for real. it waits for the level to move and stores the delay.",
+                        "starts once play is gone for a few frames and the level (or your icon) actually moves.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else {
+                    SwitchRow("auto start offset", s.autoOffset) { v -> set { it.copy(autoOffset = v) } }
+                    val cal = remember(calTick) { SettingsStore.calibration(ctx, TriggerMode.MANUAL) }
+                    if (s.autoOffset) {
+                        Info("calibrated", if (cal == null) "not yet" else "$cal ms (this device)")
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilledTonalButton(
+                                onClick = { RmcService.send(ctx, RmcService.ACTION_CALIBRATE) },
+                                enabled = !running && root == RootStatus.READY,
+                            ) { Text(if (cal == null) "calibrate" else "recalibrate") }
+                            if (cal != null) TextButton(onClick = {
+                                SettingsStore.setCalibration(ctx, TriggerMode.MANUAL, null); calTick++
+                            }) { Text("forget") }
+                        }
+                        Text(
+                            "arm calibration, press start, then start the level like you would for real. it waits for the level to move and stores the delay.",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        LabeledSlider("start offset", s.manualOffsetMs.toFloat(), -1000f..2000f, "${s.manualOffsetMs} ms") { v ->
+                            set { it.copy(manualOffsetMs = v.roundToInt()) }
+                        }
+                    }
                 }
-                LabeledSlider(
-                    if (s.autoOffset) "fine tune" else "start offset",
-                    s.manualOffsetMs.toFloat(),
-                    if (s.autoOffset) -300f..300f else -1000f..2000f,
-                    "${s.manualOffsetMs} ms",
-                ) { v -> set { it.copy(manualOffsetMs = v.roundToInt()) } }
+                LabeledSlider("fine tune (all starts + restarts)", s.fineTuneMs.toFloat(), -300f..300f, "${s.fineTuneMs} ms") { v ->
+                    set { it.copy(fineTuneMs = v.roundToInt()) }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (d in listOf(-10, -1, 1, 10)) {
-                        OutlinedButton(onClick = { set { it.copy(manualOffsetMs = it.manualOffsetMs + d) } }) {
+                        OutlinedButton(onClick = { set { it.copy(fineTuneMs = it.fineTuneMs + d) } }) {
                             Text(if (d > 0) "+$d" else "$d")
                         }
                     }
+                }
+                Text(
+                    "the overlay's +/- change the fine tune live while the clicks play, that's the easiest way to find gd's offset.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Section("overlay & recording") {
+                SwitchRow("overlay (only you see it)", s.overlay) { v -> set { it.copy(overlay = v) } }
+                SwitchRow("record gameplay", s.record) { v -> set { it.copy(record = v) } }
+                if (s.record) {
+                    LabeledSlider("game in recording", s.recGameVolume, 0f..1f, "${(s.recGameVolume * 100).roundToInt()}%") { v -> set { it.copy(recGameVolume = v) } }
+                    LabeledSlider("clicks in recording", s.recClickVolume, 0f..2f, "${(s.recClickVolume * 100).roundToInt()}%") { v -> set { it.copy(recClickVolume = v) } }
+                    Text(
+                        if (android.os.Build.VERSION.SDK_INT >= 34)
+                            "when android asks, pick \"a single app\" and choose gd: the overlay is then never in the video. saved to Movies/RMC."
+                        else
+                            "the overlay is marked skip-screenshot so the recording leaves it out. saved to Movies/RMC.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 

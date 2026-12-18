@@ -2,21 +2,43 @@ package app.rmc.engine
 
 import kotlin.math.abs
 
-/** a raw screencap frame: rgba8888 rows starting at [off]. [atNs] is the estimated capture moment */
-class RawFrame(val buf: ByteArray, val off: Int, val w: Int, val h: Int, val atNs: Long) {
-    fun lum(x: Int, y: Int): Int {
-        val i = off + (y * w + x) * 4
-        val r = buf[i].toInt() and 0xff
-        val g = buf[i + 1].toInt() and 0xff
-        val b = buf[i + 2].toInt() and 0xff
-        return (r * 77 + g * 150 + b * 29) shr 8
+/**
+ * a screencap frame kept as half-res luminance (1 byte per 2x2 pixels), filled while the raw stream
+ * is read, so a 1080p capture costs ~0.6 mb instead of ~10 mb. coords are still full-res.
+ * [atNs] is the estimated capture moment.
+ */
+class RawFrame(val w: Int, val h: Int, val atNs: Long, val lumBuf: ByteArray = ByteArray(((w + 1) / 2) * ((h + 1) / 2))) {
+    val hw = (w + 1) / 2
+
+    fun lum(x: Int, y: Int): Int = lumBuf[(y shr 1) * hw + (x shr 1)].toInt() and 0xff
+
+    companion object {
+        fun lumOf(r: Int, g: Int, b: Int) = (r * 77 + g * 150 + b * 29) shr 8
+
+        /** from a full rgba8888 buffer (tests, one-off captures) */
+        fun fromRgba(buf: ByteArray, off: Int, w: Int, h: Int, atNs: Long): RawFrame {
+            val f = RawFrame(w, h, atNs)
+            for (y in 0 until h step 2) fillRow(f, y, buf, off + y * w * 4)
+            return f
+        }
+
+        /** writes one even full-res row (rgba at [rowOff]) into the half-res buffer */
+        fun fillRow(f: RawFrame, y: Int, row: ByteArray, rowOff: Int) {
+            val base = (y shr 1) * f.hw
+            var x = 0
+            while (x < f.w) {
+                val i = rowOff + x * 4
+                f.lumBuf[base + (x shr 1)] = lumOf(row[i].toInt() and 0xff, row[i + 1].toInt() and 0xff, row[i + 2].toInt() and 0xff).toByte()
+                x += 2
+            }
+        }
     }
 }
 
 /** a few 1d luminance strips along the long (scroll) axis */
 class Strips(val bands: Array<FloatArray>, val atNs: Long)
 
-data class MotionResult(val moving: Boolean, val shift: Int, val diff: Float)
+data class MotionResult(val moving: Boolean, val shift: Int, val diff: Float, val local: Boolean = false)
 
 /**
  * motion detection for "has the level started moving". gd scrolls along the long axis, so each band
@@ -77,6 +99,7 @@ object Vision {
         var votes = 0
         var shiftSum = 0
         var diffSum = 0f
+        val segDiffs = ArrayList<Float>()
         for (i in prev.bands.indices) {
             val a = prev.bands[i]
             val b = cur.bands[i]
@@ -85,10 +108,27 @@ object Vision {
             diffSum += d0
             val (s, v) = bestShift(a, b, maxShift)
             if (s != 0 && d0 > noiseFloor && v < d0 * 0.7f) { votes++; shiftSum += s }
+            // per segment diffs, to spot something small moving on a still background
+            val seg = maxOf(1, a.size / SEGMENTS)
+            for (k in 0 until SEGMENTS) {
+                var sum = 0f
+                val from = k * seg
+                val to = minOf(a.size, from + seg)
+                for (j in from until to) sum += abs(a[j] - b[j])
+                if (to > from) segDiffs += sum / (to - from)
+            }
         }
         val n = prev.bands.size
-        return MotionResult(votes * 2 > n, if (votes > 0) shiftSum / votes else 0, diffSum / n)
+        segDiffs.sort()
+        val median = if (segDiffs.isEmpty()) 0f else segDiffs[segDiffs.size / 2]
+        val top = segDiffs.lastOrNull() ?: 0f
+        // a fade or flash changes every segment, a moving icon only a couple
+        val local = top > LOCAL_MIN && median < noiseFloor * 1.5f
+        return MotionResult(votes * 2 > n, if (votes > 0) shiftSum / votes else 0, diffSum / n, local)
     }
+
+    private const val SEGMENTS = 12
+    private const val LOCAL_MIN = 10f
 }
 
 /**

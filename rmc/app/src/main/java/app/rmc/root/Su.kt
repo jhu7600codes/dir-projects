@@ -82,10 +82,12 @@ class RootShell {
         stdin.flush()
     }
 
-    fun readFully(buf: ByteArray, len: Int = buf.size): Boolean {
-        var off = 0
-        while (off < len) {
-            val n = stdout.read(buf, off, len - off)
+    /** reads exactly [len] bytes into buf[start..] */
+    fun readFully(buf: ByteArray, len: Int = buf.size, start: Int = 0): Boolean {
+        var off = start
+        val end = start + len
+        while (off < end) {
+            val n = stdout.read(buf, off, end - off)
             if (n < 0) return false
             off += n
         }

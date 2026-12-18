@@ -17,6 +17,12 @@ import app.rmc.engine.Engine
 class MainActivity : ComponentActivity() {
     private var settings by mutableStateOf(Settings())
 
+    override fun onResume() {
+        super.onResume()
+        // the overlay may have nudged the fine tune meanwhile
+        settings = SettingsStore.load(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

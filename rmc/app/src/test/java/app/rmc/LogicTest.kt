@@ -103,14 +103,41 @@ class LogicTest {
             val i = (y * w + x) * 4
             buf[i] = v.toByte(); buf[i + 1] = v.toByte(); buf[i + 2] = v.toByte(); buf[i + 3] = -1
         }
-        return RawFrame(buf, 0, w, h, t)
+        return RawFrame.fromRgba(buf, 0, w, h, t)
     }
 
     @Test fun motionSeesScrollNotFade() {
         val a = Vision.strips(frame(0))
         assertTrue(Vision.motion(a, Vision.strips(frame(30))).moving)
         assertFalse(Vision.motion(a, Vision.strips(frame(0))).moving)
-        assertFalse(Vision.motion(a, Vision.strips(frame(0, bright = 40))).moving)
+        val fade = Vision.motion(a, Vision.strips(frame(0, bright = 40)))
+        assertFalse(fade.moving)
+        assertFalse(fade.local)
+    }
+
+    @Test fun localMotionSeesSmallThing() {
+        val w = 600; val h = 300
+        fun still(boxX: Int): RawFrame {
+            val buf = ByteArray(w * h * 4)
+            for (y in 0 until h) for (x in 0 until w) {
+                val inBox = x in boxX until boxX + 30 && y in 60 until 260
+                val v = if (inBox) 250 else 40
+                val i = (y * w + x) * 4
+                buf[i] = v.toByte(); buf[i + 1] = v.toByte(); buf[i + 2] = v.toByte(); buf[i + 3] = -1
+            }
+            return RawFrame.fromRgba(buf, 0, w, h, 0)
+        }
+        val m = Vision.motion(Vision.strips(still(100)), Vision.strips(still(160)))
+        assertTrue(m.local)
+        assertFalse(Vision.motion(Vision.strips(still(100)), Vision.strips(still(100))).local)
+    }
+
+    @Test fun limiterStaysInRange() {
+        for (x in listOf(-5f, -1f, -0.3f, 0f, 0.5f, 0.9f, 3f, 40f)) {
+            val y = app.rmc.audio.SampleProc.limit(x)
+            assertTrue(y in -1f..1f)
+        }
+        assertEquals(0.5f, app.rmc.audio.SampleProc.limit(0.5f))
     }
 
     @Test fun geteventParse() {

@@ -120,5 +120,12 @@ class ClickPlayer(private val ctx: Context) {
             }
             return pick("down_") to pick("up_")
         }
+
+        /** the files to load: pack or user samples, with the click boost baked in */
+        fun prepared(ctx: Context, pack: String, boostDb: Float): Pair<List<File>, List<File>> {
+            val (d, u) = resolve(ctx, pack)
+            val dir = File(ctx.cacheDir, "boosted")
+            return d.map { SampleProc.boosted(it, dir, boostDb) } to u.map { SampleProc.boosted(it, dir, boostDb) }
+        }
     }
 }

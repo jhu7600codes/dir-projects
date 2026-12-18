@@ -1,32 +1,30 @@
 package app.rmc.root
 
 import app.rmc.engine.RawFrame
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * polls the screen with `screencap` (raw rgba) through one long-lived su shell.
- * raw output = header (w, h, format, and a dataspace int on newer android) + w*h*4 bytes,
- * so the first one-shot capture tells us the total size and the header length.
+ * raw output = header (w, h, format, and a dataspace int on newer android) + w*h*4 bytes.
+ * the stream is read row by row into a half-res luminance frame, so only one row (~4 kb) and the
+ * small frame live in memory, never the full 10 mb capture.
  */
 class ScreenGrabber {
     private var shell: RootShell? = null
-    private var buf = ByteArray(0)
-    private var total = 0
+    private var total = 0L
     private var header = 0
+    private var row = ByteArray(0)
+    private val head = ByteArray(32)
 
     fun open(): String? {
-        val probe = Su.exec("screencap", 30)
-        if (!probe.ok || probe.out.size < 16) return "screencap failed: ${probe.err.trim()}"
-        val bb = ByteBuffer.wrap(probe.out).order(ByteOrder.LITTLE_ENDIAN)
-        val w = bb.getInt(0)
-        val h = bb.getInt(4)
-        val px = w.toLong() * h * 4
-        val hdr = probe.out.size - px
-        if (w <= 0 || h <= 0 || hdr !in 8..32) return "unexpected screencap output (${probe.out.size} bytes for ${w}x$h)"
-        total = probe.out.size
+        // size only, as text: no capture is pulled into the app for this
+        val sizeTxt = Su.text("screencap | wc -c", 30).trim()
+        val dims = Su.text("screencap | head -c 8 | od -An -tu4", 30).trim().split(Regex("\\s+"))
+        total = sizeTxt.toLongOrNull() ?: return "screencap failed (no output)"
+        val w = dims.getOrNull(0)?.toLongOrNull() ?: return "screencap failed (no header)"
+        val h = dims.getOrNull(1)?.toLongOrNull() ?: return "screencap failed (no header)"
+        val hdr = total - w * h * 4
+        if (w <= 0 || h <= 0 || hdr !in 8..32) return "unexpected screencap output ($total bytes for ${w}x$h)"
         header = hdr.toInt()
-        buf = ByteArray(total)
         shell?.close()
         shell = try { RootShell() } catch (t: Throwable) { return "can't open root shell: ${t.message}" }
         return null
@@ -34,27 +32,31 @@ class ScreenGrabber {
 
     /**
      * one frame. screencap grabs the screen and only then starts writing, so the capture moment is
-     * taken as just before the first byte shows up. the buffer is reused, so use the frame before the next grab.
+     * taken as just before the first byte shows up.
      */
     fun grab(): RawFrame? {
         val sh = shell ?: return null
         val t0 = System.nanoTime()
         sh.send("screencap 2>/dev/null")
-        val first = sh.stdout.read(buf, 0, total)
+        val first = sh.stdout.read(head, 0, header)
         if (first <= 0) return null
         val tFirst = System.nanoTime()
-        var off = first
-        while (off < total) {
-            val n = sh.stdout.read(buf, off, total - off)
-            if (n < 0) return null
-            off += n
+        if (first < header && !sh.readFully(head, header - first, first)) return null
+        val w = le(head, 0)
+        val h = le(head, 4)
+        if (w.toLong() * h * 4 + header != total) return null
+        if (row.size != w * 4) row = ByteArray(w * 4)
+        val f = RawFrame(w, h, tFirst - minOf(8_000_000L, (tFirst - t0) / 4))
+        for (y in 0 until h) {
+            if (!sh.readFully(row, row.size)) return null
+            if (y and 1 == 0) RawFrame.fillRow(f, y, row, 0)
         }
-        val bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN)
-        val w = bb.getInt(0)
-        val h = bb.getInt(4)
-        if (w.toLong() * h * 4 + header != total.toLong()) return null
-        return RawFrame(buf, header, w, h, tFirst - minOf(8_000_000L, (tFirst - t0) / 4))
+        return f
     }
+
+    private fun le(b: ByteArray, o: Int) =
+        (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8) or
+            ((b[o + 2].toInt() and 0xff) shl 16) or ((b[o + 3].toInt() and 0xff) shl 24)
 
     fun close() {
         shell?.close()

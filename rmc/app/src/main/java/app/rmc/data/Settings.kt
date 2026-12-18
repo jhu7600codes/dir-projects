@@ -13,8 +13,18 @@ data class Settings(
     val humanize: Boolean = true,
     val includeP2: Boolean = true,
     val p2Pan: Float = 0f,
-    /** manual start offset; with auto offset on it's a fine-tune added on top */
+    /** manual mode start offset, used when auto offset is off */
     val manualOffsetMs: Int = 0,
+    /** added to every start (manual, auto detect, restarts). the overlay's +/- changes this live */
+    val fineTuneMs: Int = 0,
+    /** gain baked into the click samples, with a soft limiter, so they sit way above the game */
+    val clickBoostDb: Float = 9f,
+    /** small overlay for you only (start, countdown, offset nudge), kept out of the recording */
+    val overlay: Boolean = true,
+    val record: Boolean = false,
+    /** levels in the recording's own mix */
+    val recGameVolume: Float = 0.35f,
+    val recClickVolume: Float = 1f,
     val autoOffset: Boolean = true,
     val trigger: TriggerMode = TriggerMode.MANUAL,
     val volumeKeyStart: Boolean = true,
@@ -55,6 +65,12 @@ object SettingsStore {
             includeP2 = p.getBoolean("includeP2", d.includeP2),
             p2Pan = p.getFloat("p2Pan", d.p2Pan),
             manualOffsetMs = p.getInt("manualOffsetMs", d.manualOffsetMs),
+            fineTuneMs = p.getInt("fineTuneMs", d.fineTuneMs),
+            clickBoostDb = p.getFloat("clickBoostDb", d.clickBoostDb),
+            overlay = p.getBoolean("overlay", d.overlay),
+            record = p.getBoolean("record", d.record),
+            recGameVolume = p.getFloat("recGameVolume", d.recGameVolume),
+            recClickVolume = p.getFloat("recClickVolume", d.recClickVolume),
             autoOffset = p.getBoolean("autoOffset", d.autoOffset),
             trigger = runCatching { TriggerMode.valueOf(p.getString("trigger", d.trigger.name)!!) }.getOrDefault(d.trigger),
             volumeKeyStart = p.getBoolean("volumeKeyStart", d.volumeKeyStart),
@@ -85,6 +101,12 @@ object SettingsStore {
             .putBoolean("includeP2", s.includeP2)
             .putFloat("p2Pan", s.p2Pan)
             .putInt("manualOffsetMs", s.manualOffsetMs)
+            .putInt("fineTuneMs", s.fineTuneMs)
+            .putFloat("clickBoostDb", s.clickBoostDb)
+            .putBoolean("overlay", s.overlay)
+            .putBoolean("record", s.record)
+            .putFloat("recGameVolume", s.recGameVolume)
+            .putFloat("recClickVolume", s.recClickVolume)
             .putBoolean("autoOffset", s.autoOffset)
             .putString("trigger", s.trigger.name)
             .putBoolean("volumeKeyStart", s.volumeKeyStart)
@@ -104,6 +126,14 @@ object SettingsStore {
             .putBoolean("wallpaperColors", s.wallpaperColors)
             .putString("samplePack", s.samplePack)
             .apply()
+    }
+
+    /** the overlay nudges the fine tune live; keep it for next time */
+    fun addFineTune(ctx: Context, deltaMs: Int): Int {
+        val p = prefs(ctx)
+        val v = p.getInt("fineTuneMs", 0) + deltaMs
+        p.edit().putInt("fineTuneMs", v).apply()
+        return v
     }
 
     /** calibrations are stored per device (build fingerprint) and per trigger, since each has its own lag */
