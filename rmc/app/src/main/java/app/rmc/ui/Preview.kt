@@ -16,7 +16,7 @@ object Preview {
     private fun ensure(ctx: Context, s: Settings, then: (ClickPlayer) -> Unit) {
         thread {
             val p = player ?: ClickPlayer(ctx.applicationContext).also {
-                val (d, u) = ClickPlayer.resolve(ctx)
+                val (d, u) = ClickPlayer.resolve(ctx, s.samplePack)
                 it.load(d, u)
                 player = it
             }

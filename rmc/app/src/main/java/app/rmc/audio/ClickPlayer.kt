@@ -92,15 +92,31 @@ class ClickPlayer(private val ctx: Context) {
         fun defaultDir(ctx: Context) = File(ctx.filesDir, "samples/default")
         fun userDir(ctx: Context) = File(ctx.filesDir, "samples/user")
 
-        /** user samples win when there are any, per slot */
-        fun resolve(ctx: Context): Pair<List<File>, List<File>> {
-            val def = defaultDir(ctx)
-            ClickSynth.ensureDefaults(def)
+        /** bundled packs (assets/packs/<id>, cc0, see CREDITS.txt). "synth" = generated in code */
+        val packs = listOf("mouse" to "real mouse", "kenney" to "kenney", "snap" to "snap", "synth" to "synth")
+
+        /** copies a bundled pack out of the apk once, soundpool wants files */
+        private fun packDir(ctx: Context, pack: String): File {
+            if (pack == "synth") return defaultDir(ctx).also { ClickSynth.ensureDefaults(it) }
+            val dir = File(ctx.filesDir, "samples/packs/$pack")
+            val names = runCatching { ctx.assets.list("packs/$pack") }.getOrNull().orEmpty()
+            if (names.isEmpty()) return defaultDir(ctx).also { ClickSynth.ensureDefaults(it) }
+            dir.mkdirs()
+            for (n in names) {
+                val f = File(dir, n)
+                if (!f.exists()) ctx.assets.open("packs/$pack/$n").use { i -> f.outputStream().use { i.copyTo(it) } }
+            }
+            return dir
+        }
+
+        /** user samples win when there are any, per slot; else the chosen pack */
+        fun resolve(ctx: Context, pack: String = "mouse"): Pair<List<File>, List<File>> {
+            val base = packDir(ctx, pack)
             val user = userDir(ctx)
             fun pick(prefix: String): List<File> {
                 val u = user.listFiles { f -> f.isFile && f.name.startsWith(prefix) }?.sortedBy { it.name }.orEmpty()
                 if (u.isNotEmpty()) return u
-                return def.listFiles { f -> f.isFile && f.name.startsWith(prefix) }?.sortedBy { it.name }.orEmpty()
+                return base.listFiles { f -> f.isFile && f.name.startsWith(prefix) }?.sortedBy { it.name }.orEmpty()
             }
             return pick("down_") to pick("up_")
         }

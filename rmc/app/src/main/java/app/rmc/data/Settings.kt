@@ -32,6 +32,8 @@ data class Settings(
     val restartTimeoutMs: Int = 2500,
     val extraRoots: String = "",
     val wallpaperColors: Boolean = false,
+    /** bundled click pack: synth, mouse, kenney, snap */
+    val samplePack: String = "mouse",
 ) {
     fun realisticConfig() = RealisticConfig(realistic, chance, randomRange, fixedPercent, minPercent, maxPercent, maxFakeDeaths)
     fun extraRootList() = extraRoots.split('\n', ',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -70,6 +72,7 @@ object SettingsStore {
             restartTimeoutMs = p.getInt("restartTimeoutMs", d.restartTimeoutMs),
             extraRoots = p.getString("extraRoots", d.extraRoots)!!,
             wallpaperColors = p.getBoolean("wallpaperColors", d.wallpaperColors),
+            samplePack = p.getString("samplePack", d.samplePack)!!,
         )
     }
 
@@ -99,6 +102,7 @@ object SettingsStore {
             .putInt("restartTimeoutMs", s.restartTimeoutMs)
             .putString("extraRoots", s.extraRoots)
             .putBoolean("wallpaperColors", s.wallpaperColors)
+            .putString("samplePack", s.samplePack)
             .apply()
     }
 

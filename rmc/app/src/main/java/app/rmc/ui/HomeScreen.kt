@@ -192,9 +192,17 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
                     OutlinedButton(onClick = { Preview.test(ctx, s, false) }) { Text("test up") }
                     OutlinedButton(onClick = { Preview.toggleDryRun(ctx, s) }, enabled = Engine.macro != null) { Text("dry run") }
                 }
+                Text("click pack", fontSize = 14.sp)
+                Segmented(
+                    ClickPlayer.packs.map { it.second },
+                    ClickPlayer.packs.indexOfFirst { it.first == s.samplePack }.coerceAtLeast(0),
+                ) { i ->
+                    Preview.reset()
+                    set { it.copy(samplePack = ClickPlayer.packs[i].first) }
+                }
                 val user = ClickPlayer.userDir(ctx).listFiles()?.size ?: 0
                 Text(
-                    if (user == 0) "using built-in samples" else "using your samples ($user files)",
+                    if (user == 0) "cc0 clicks from opengameart (1j01, kenney, lfa)" else "using your samples ($user files), pack fills empty slots",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

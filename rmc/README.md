@@ -11,8 +11,10 @@ overlay and nothing on screen, only a quiet foreground notification with start /
    inputs (`delta << 1 | down`, platformer adds 2 button bits). tagged input extensions are skipped.
    click time = frame / fps.
 2. **clicks**: soundpool on the game audio stream, separate down and up samples, several variants
-   per slot picked at random with a tiny volume/pitch wobble. built-in samples are synthesized on
-   first run; import your own (wav/ogg/mp3) per slot.
+   per slot picked at random with a tiny volume/pitch wobble. bundled cc0 packs from opengameart
+   (real mouse press/release by 1j01, kenney's ui clicks, lfa's snap; see
+   `app/src/main/assets/packs/CREDITS.txt`), trimmed so there's no silence before the click, plus a
+   synthesized one. import your own (wav/ogg/mp3) per slot, they override the pack.
 3. **timeline**: its own thread on `System.nanoTime`, park + short spin for ~sub-ms accuracy, events
    that are already late are skipped, never bunched.
 4. **root files**: `su` reads geode's data folder (`Android/media/com.geode.launcher`, app data dirs,

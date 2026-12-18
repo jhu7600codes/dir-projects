@@ -1,0 +1,9 @@
+all bundled click packs are CC0 (public domain), from opengameart.org.
+they were trimmed (leading silence removed), made mono and normalized for rmc.
+
+mouse  - "Middle Mouse Click" by 1j01
+         https://opengameart.org/content/middle-mouse-click
+kenney - "51 UI sound effects (buttons, switches and clicks)" by Kenney (www.kenney.nl)
+         https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks
+snap   - "mouse click" by LFA
+         https://opengameart.org/content/mouse-click

@@ -94,7 +94,7 @@ class Session(
 
         if (!calibrate) {
             val p = ClickPlayer(ctx)
-            val (down, up) = ClickPlayer.resolve(ctx)
+            val (down, up) = ClickPlayer.resolve(ctx, s.samplePack)
             p.load(down, up)
             p.volume = s.volume
             p.humanize = s.humanize
