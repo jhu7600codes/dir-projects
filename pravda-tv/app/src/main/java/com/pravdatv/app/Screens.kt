@@ -132,8 +132,8 @@ class AdView(context: Context) : CanvasScreen(context) {
     var startMs = 0L
     var lengthMs = 15_000L
 
-    /** a product's pictures: assets/ads/<name without spaces>/icon.png and shot*.png */
-    private class Art(val icon: Bitmap?, val shots: List<Bitmap>)
+    /** a product's pictures: assets/ads/<name without spaces>/icon.png, logo.png (a wordmark, drawn instead of icon and name) and shot*.png */
+    private class Art(val icon: Bitmap?, val logo: Bitmap?, val shots: List<Bitmap>)
     private val art = HashMap<String, Art>()
 
     private fun art(pr: Product): Art = art.getOrPut(pr.name) {
@@ -141,7 +141,7 @@ class AdView(context: Context) : CanvasScreen(context) {
         val am = context.assets
         fun load(f: String) = runCatching { am.open("$dir/$f").use { BitmapFactory.decodeStream(it) } }.getOrNull()
         val files = runCatching { am.list(dir)?.toList() }.getOrNull().orEmpty()
-        Art(load("icon.png"), files.filter { it.startsWith("shot") }.sorted().mapNotNull { load(it) })
+        Art(load("icon.png"), load("logo.png"), files.filter { it.startsWith("shot") }.sorted().mapNotNull { load(it) })
     }
 
     override fun draw2(c: Canvas) {
@@ -160,9 +160,12 @@ class AdView(context: Context) : CanvasScreen(context) {
         c.line("РЕКЛАМА", h * 0.05f, h * 0.08f, h * 0.035f, 0xCCFFFFFF.toInt(), bold = true)
         c.line("скачать: dir-projects-site.vercel.app", w / 2, h * 0.93f, h * 0.035f, 0xCCFFFFFF.toInt(), align = Paint.Align.CENTER)
         // the fast-talked small print, like the real ones
-        if (t > 4_000) pr.fine?.let { c.block(it, w * 0.05f, h * 0.81f, (w * 0.9f).toInt(), h * 0.022f, 0x99FFFFFF.toInt(), maxLines = 3, center = true) }
-
         val a = art(pr)
+        // (left of the phone when there is one)
+        if (t > 4_000) pr.fine?.let {
+            if (a.shots.isNotEmpty()) c.block(it, w * 0.07f, h * 0.8f, (w * 0.46f).toInt(), h * 0.022f, 0x99FFFFFF.toInt(), maxLines = 3, center = true)
+            else c.block(it, w * 0.05f, h * 0.81f, (w * 0.9f).toInt(), h * 0.022f, 0x99FFFFFF.toInt(), maxLines = 3, center = true)
+        }
         val pop = easeOut(min(1f, t / 400f))
         val breathe = 1f + 0.03f * sin(t / 250f)
         when {
@@ -170,9 +173,12 @@ class AdView(context: Context) : CanvasScreen(context) {
             a.shots.isNotEmpty() -> {
                 val cx = w * 0.3f
                 // without an icon the name moves up to the middle
-                val ny = if (a.icon != null) h * 0.58f else h * 0.46f
-                a.icon?.let { icon(c, it, cx, h * 0.3f, h * 0.24f * pop * breathe) }
-                c.line(pr.name, cx, ny, h * 0.12f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+                val ny = if (a.icon != null || a.logo != null) h * 0.58f else h * 0.46f
+                if (a.logo != null) logo(c, a.logo, cx, h * 0.34f, w * 0.38f * pop * breathe, h * 0.4f)
+                else {
+                    a.icon?.let { icon(c, it, cx, h * 0.3f, h * 0.24f * pop * breathe) }
+                    c.line(pr.name, cx, ny, h * 0.12f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+                }
                 if (t > 700) c.block(pr.tagline, w * 0.07f, ny + h * 0.06f, (w * 0.46f).toInt(), h * 0.045f, Color.WHITE, maxLines = 3, center = true)
                 phone(c, a.shots, t, w * 0.74f, h * 0.47f, h * 0.72f, pop)
             }
@@ -191,6 +197,16 @@ class AdView(context: Context) : CanvasScreen(context) {
                 if (t > 700) c.block(pr.tagline, w * 0.12f, h * 0.58f, (w * 0.76f).toInt(), h * 0.055f, Color.WHITE, maxLines = 2, center = true)
             }
         }
+    }
+
+    /** a wordmark, as wide as [maxW] allows without getting taller than [maxH] */
+    private fun logo(c: Canvas, b: Bitmap, cx: Float, cy: Float, maxW: Float, maxH: Float) {
+        if (maxW <= 1f) return
+        val k = min(maxW / b.width, maxH / b.height)
+        val bw = b.width * k; val bh = b.height * k
+        p.color = Color.WHITE
+        p.isFilterBitmap = true
+        c.drawBitmap(b, null, RectF(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), p)
     }
 
     private fun icon(c: Canvas, b: Bitmap, cx: Float, cy: Float, size: Float) {
