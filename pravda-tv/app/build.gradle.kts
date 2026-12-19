@@ -15,6 +15,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         // phones and tv boxes are arm; x86_64 for the emulator
+        // the shared day plans (supabase, the pravda_plans table in the teamtag project).
+        // a publishable key: it can only read plans and add today's, the table's rls allows nothing else.
+        buildConfigField("String", "PLANS_URL", "\"https://kicqdpzodcwiuzrdriie.supabase.co\"")
+        buildConfigField("String", "PLANS_KEY", "\"sb_publishable_hwEmdxrj1_TsoUAzkeqxMA_K_nh5qBa\"")
         ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 

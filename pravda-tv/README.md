@@ -27,6 +27,12 @@ there, not in code.
   cut, like real tv), with an ad break after every 15–30 minutes. the picks are seeded by the date, channel
   and slot, so the same video lists give every device the same day. it's built once per tv day, kept on disk,
   and tomorrow's is built at 23:00 so midnight is seamless.
+- **shared plan (supabase)**: the first tv to build and check a day puts its plan in the `pravda_plans`
+  table (in the teamtag supabase project); every other tv downloads that one instead of building its own,
+  and a tv that already planned on its own switches over within 10 minutes. so every tv plays exactly the
+  same thing. first write wins, nothing can be changed or deleted with the app's key, only yesterday/today/
+  tomorrow can be added, and a nightly job drops plans older than 3 days. a new schedule.json gets its own
+  plans (they're keyed by its fingerprint). no supabase = each tv plans on its own, like before.
 - **before the day starts** every picked video is checked (youtube oembed); gone ones are planned around.
   a slot with nothing left falls back to its backup channel, and with nothing at all shows "технический перерыв".
 - **playback** is pipepipe-style: NewPipeExtractor gets the stream urls, exoplayer plays them, no youtube
@@ -76,8 +82,6 @@ a built debug apk is in [dist/](dist).
 
 ## known gaps
 
-- sync is only as good as the video lists: devices that fetch a source's list at different times of the
-  day can get different picks. a tiny shared server that publishes the day's plan would fix that.
 - `frish` isn't found by search (it finds a school), so ночные ужасы falls back to errordan on odd hours
   until the real channel link goes into schedule.json (`"url": "https://www.youtube.com/@..."`).
 - pipepipe-style playback is against youtube's terms and breaks when youtube changes things; the

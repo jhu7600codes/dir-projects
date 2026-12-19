@@ -160,8 +160,14 @@ class TvActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ the tick
 
     private suspend fun tickLoop() {
+        var lastShareCheck = 0L
         while (lifecycleScope.isActive) {
             runCatching { tick() }
+            // a tv that planned on its own switches to the shared plan once another tv put one up
+            if (System.currentTimeMillis() - lastShareCheck > 10 * 60_000L) {
+                lastShareCheck = System.currentTimeMillis()
+                lifecycleScope.launch { runCatching { app.broadcast.adoptShared(app.broadcast.today()) } }
+            }
             delay(500)
         }
     }

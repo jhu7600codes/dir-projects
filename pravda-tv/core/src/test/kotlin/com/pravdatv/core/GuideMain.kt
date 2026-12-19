@@ -25,9 +25,12 @@ fun main(args: Array<String>) = runBlocking {
         println("%-18s %3d videos (%3d fit)  e.g. %s".format(id, v.size, fit, v.firstOrNull()?.let { "${it.title} [${it.uploader}]" } ?: "-"))
     }
     if (only.isNotEmpty()) return@runBlocking
-    val b = Broadcast(lineup, catalog, dir, clock, yt)
+    val store = System.getenv("PLANS_KEY")?.let { SupabasePlanStore(yt.http, "https://kicqdpzodcwiuzrdriie.supabase.co", it) }
+    val key = SupabasePlanStore.lineupKey(File(root, "app/src/main/assets/schedule.json").readText())
+    val b = Broadcast(lineup, catalog, dir, clock, yt, store, key)
     b.day(b.today()) { println("  planning: $it") }
     println("validate changed plan: ${b.validate(b.today())}")
+    store?.let { println("shared plan in supabase: ${it.get(b.today(), key)?.size} channels") }
     val zone = lineup.zone
     fun t(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().toString().take(5)
     for (c in lineup.channels) {

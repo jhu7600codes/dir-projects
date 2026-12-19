@@ -129,6 +129,29 @@ class CoreTest {
         dir.deleteRecursively()
     }
 
+    @Test fun tvsShareTheFirstPlan() = runBlocking<Unit> {
+        val mem = HashMap<String, List<ChannelDay>>()
+        val store = object : PlanStore {
+            override suspend fun get(day: LocalDate, lineup: String) = mem["$day/$lineup"]
+            override suspend fun put(day: LocalDate, lineup: String, plans: List<ChannelDay>) { mem.putIfAbsent("$day/$lineup", plans) }
+        }
+        val clock = TvClock()
+        val dirA = kotlin.io.path.createTempDirectory("a").toFile()
+        val dirB = kotlin.io.path.createTempDirectory("b").toFile()
+        // tv a builds and shares (validate shares even without youtube checks when there's a store)
+        val a = Broadcast(lineup, fake, dirA, clock, store = store, lineupKey = "k")
+        val planA = a.day(day)
+        a.share(day)
+        // tv b has a completely different youtube, but takes a's plan
+        val other = Catalog { id, _ -> listOf(VideoRef("$id-other", "x", "x", 300)) }
+        val b = Broadcast(lineup, other, dirB, clock, store = store, lineupKey = "k")
+        assertEquals(planA, b.day(day))
+        // a different schedule.json doesn't share
+        val c = Broadcast(lineup, other, kotlin.io.path.createTempDirectory("c").toFile(), clock, store = store, lineupKey = "other")
+        assertTrue(planA != c.day(day))
+        dirA.deleteRecursively(); dirB.deleteRecursively()
+    }
+
     @Test fun parentalRules() {
         val today = LocalDate.of(2026, 12, 19)
         val tenYearOld = today.minusYears(10)

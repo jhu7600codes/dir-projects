@@ -60,7 +60,13 @@ class Broadcast(
     private val dir: File,
     val clock: TvClock,
     private val yt: YouTube? = null,
+    /** the shared plans (supabase); null = every tv plans on its own */
+    private val store: PlanStore? = null,
+    /** which schedule.json the plans are made from, see [SupabasePlanStore.lineupKey] */
+    private val lineupKey: String = "",
 ) {
+    /** days whose plan came from the store (already checked by whoever made it) */
+    private val shared = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** one lock per day: building tomorrow at 23:00 must not hold up what's on today */
     private val locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val days = java.util.concurrent.ConcurrentHashMap<String, Map<String, ChannelDay>>()
@@ -80,10 +86,12 @@ class Broadcast(
     private suspend fun dayLocked(day: LocalDate, onProgress: (String) -> Unit): Map<String, ChannelDay> {
         days[day.toString()]?.let { return it }
         val file = planFile(day)
+        if (File(dir, "plan/$day.shared").exists()) shared += day.toString()
         val cached = if (file.exists()) runCatching {
             Lineup.json.decodeFromString<List<ChannelDay>>(file.readText()).associateBy { it.channelId }
         }.getOrNull() else null
-        val built = if (cached != null && cached.keys == lineup.channels.map { it.id }.toSet()) cached else {
+        val fromStore = if (cached == null) fetchShared(day) else null
+        val built = if (cached != null && cached.keys == lineup.channels.map { it.id }.toSet()) cached else fromStore ?: run {
             onProgress("загрузка каналов")
             val sources = lineup.sources.values.count { it.kind != SourceKind.OFFAIR }
             val failed = prefetch(onProgress)
@@ -100,16 +108,58 @@ class Broadcast(
      * check) and re-plans around the ones that are gone. true when the plan changed.
      */
     suspend fun validate(day: LocalDate): Boolean {
-        val yt = yt ?: return false
         val plans = day(day)
-        val missing = missingVideos(yt, plans.values.toList())
-        if (missing.isEmpty()) return false
-        return lockFor(day).withLock {
+        if (day.toString() in shared) return false
+        val yt = yt
+        val missing = if (yt == null) emptySet() else missingVideos(yt, plans.values.toList())
+        val changed = missing.isNotEmpty() && lockFor(day).withLock {
             val gone = goneFor(day) + missing
             File(dir, "plan/$day.gone").writeText(gone.joinToString("\n"))
             remember(day, build(day, gone, {}))
             true
         }
+        share(day)
+        return changed
+    }
+
+    /** puts this tv's checked plan in the store, unless another tv was faster (then takes theirs) */
+    suspend fun share(day: LocalDate) {
+        val store = store ?: return
+        if (adoptShared(day)) return
+        val mine = days[day.toString()] ?: return
+        runCatching { store.put(day, lineupKey, mine.values.toList()) }
+        adoptShared(day)
+    }
+
+    /**
+     * switches to the shared plan for [day] if there is one and this tv isn't on it yet.
+     * true when this tv now plays the shared plan.
+     */
+    suspend fun adoptShared(day: LocalDate): Boolean {
+        if (day.toString() in shared) return true
+        val plans = fetchShared(day) ?: return false
+        lockFor(day).withLock {
+            savePlan(day, plans)
+            remember(day, plans)
+        }
+        return true
+    }
+
+    private suspend fun fetchShared(day: LocalDate): Map<String, ChannelDay>? {
+        val s = store ?: return null
+        val list = runCatching { s.get(day, lineupKey) }.getOrNull() ?: return null
+        val plans = list.associateBy { it.channelId }
+        if (plans.keys != lineup.channels.map { it.id }.toSet()) return null
+        shared += day.toString()
+        if (days[day.toString()] == null) savePlan(day, plans)
+        return plans
+    }
+
+    private fun savePlan(day: LocalDate, plans: Map<String, ChannelDay>) {
+        val file = planFile(day)
+        file.parentFile.mkdirs()
+        file.writeText(Lineup.json.encodeToString(plans.values.toList()))
+        File(dir, "plan/$day.shared").writeText("1")
     }
 
     /**
@@ -141,6 +191,7 @@ class Broadcast(
             val file = planFile(day)
             file.parentFile.mkdirs()
             file.writeText(Lineup.json.encodeToString(plans.values.toList()))
+            File(dir, "plan/$day.shared").delete()
         }
         return plans
     }
@@ -156,6 +207,7 @@ class Broadcast(
         val keep = setOf(day.toString(), day.plusDays(1).toString(), day.minusDays(1).toString())
         days.keys.retainAll(keep)
         locks.keys.retainAll(keep)
+        shared.retainAll(keep)
         File(dir, "plan").listFiles()?.filter { it.name.substringBefore('.') !in keep }?.forEach { it.delete() }
     }
 

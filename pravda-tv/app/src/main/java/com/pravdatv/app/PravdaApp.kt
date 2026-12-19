@@ -9,6 +9,7 @@ import com.pravdatv.core.NewPipeCatalog
 import com.pravdatv.core.NewsFeed
 import com.pravdatv.core.Slots
 import com.pravdatv.core.Streams
+import com.pravdatv.core.SupabasePlanStore
 import com.pravdatv.core.TvClock
 import com.pravdatv.core.YouTube
 import java.io.File
@@ -35,12 +36,14 @@ class PravdaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        lineup = Lineup.parse(assets.open("schedule.json").bufferedReader().use { it.readText() })
+        val scheduleText = assets.open("schedule.json").bufferedReader().use { it.readText() }
+        lineup = Lineup.parse(scheduleText)
         yt = YouTube()
         clock = TvClock(yt.http)
         val dir = File(filesDir, "tv")
         val catalog = NewPipeCatalog(yt, dir) { Slots.dayOf(clock.now(), lineup.zone).toString() }
-        broadcast = Broadcast(lineup, catalog, dir, clock, yt)
+        val store = SupabasePlanStore(yt.http, BuildConfig.PLANS_URL, BuildConfig.PLANS_KEY).takeIf { BuildConfig.PLANS_URL.isNotEmpty() }
+        broadcast = Broadcast(lineup, catalog, dir, clock, yt, store, SupabasePlanStore.lineupKey(scheduleText))
         frontends = Frontends(yt.http, File(dir, "frontends.json"))
         streams = Streams(yt, frontends)
         news = NewsFeed(yt.http, lineup.news)
