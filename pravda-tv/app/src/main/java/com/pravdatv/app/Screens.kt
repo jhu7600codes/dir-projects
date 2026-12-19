@@ -169,9 +169,11 @@ class AdView(context: Context) : CanvasScreen(context) {
             // icon and name on the left, the screenshots flipping in a phone on the right
             a.shots.isNotEmpty() -> {
                 val cx = w * 0.3f
+                // without an icon the name moves up to the middle
+                val ny = if (a.icon != null) h * 0.58f else h * 0.46f
                 a.icon?.let { icon(c, it, cx, h * 0.3f, h * 0.24f * pop * breathe) }
-                c.line(pr.name, cx, h * 0.58f, h * 0.12f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
-                if (t > 700) c.block(pr.tagline, w * 0.06f, h * 0.64f, (w * 0.48f).toInt(), h * 0.045f, Color.WHITE, maxLines = 3, center = true)
+                c.line(pr.name, cx, ny, h * 0.12f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+                if (t > 700) c.block(pr.tagline, w * 0.07f, ny + h * 0.06f, (w * 0.46f).toInt(), h * 0.045f, Color.WHITE, maxLines = 3, center = true)
                 phone(c, a.shots, t, w * 0.74f, h * 0.47f, h * 0.72f, pop)
             }
             // the icon above the name
@@ -207,7 +209,7 @@ class AdView(context: Context) : CanvasScreen(context) {
         val landscape = first.width > first.height
         // the frame follows the first shot's shape
         val ratio = first.width.toFloat() / first.height
-        val sh = if (landscape) ph * 0.62f else ph
+        val sh = if (landscape) ph * 0.5f else ph
         val sw = sh * ratio
         val bezel = sh * 0.035f
         c.save()
