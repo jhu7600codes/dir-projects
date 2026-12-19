@@ -10,7 +10,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -48,7 +47,7 @@ class TvActivity : AppCompatActivity() {
     private lateinit var speaker: Speaker
 
     private lateinit var screens: FrameLayout
-    private lateinit var logo: ImageView
+    private lateinit var logo: LogoView
     private lateinit var badge: View
     private lateinit var status: TextView
     private lateinit var bar: View
@@ -300,7 +299,7 @@ class TvActivity : AppCompatActivity() {
                 keepReadingNews(on)
             }
         }
-        logo.setImageResource(if (on.channel.logo == "deti") R.drawable.logo_deti else R.drawable.logo_main)
+        (on.channel.logo != "deti").let { if (logo.main != it) logo.main = it }
         sizeLogo()
     }
 

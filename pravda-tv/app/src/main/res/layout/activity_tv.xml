@@ -4,6 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/black"
+    android:clipChildren="false"
     android:keepScreenOn="true">
 
     <androidx.media3.ui.PlayerView
@@ -22,8 +23,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- the logo bug, top right, always on -->
-    <ImageView
+    <!-- the logo bug, top right, always on (its letters jump now and then) -->
+    <com.pravdatv.app.LogoView
         android:id="@+id/logo"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
