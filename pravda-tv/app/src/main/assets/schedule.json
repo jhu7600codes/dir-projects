@@ -41,7 +41,7 @@
 
   "channels": [
     {
-      "id": "main", "number": 1, "name": "правда тв", "logo": "main", "group": "правда тв",
+      "id": "main", "number": 1, "name": "ПРАВДА ТВ", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "главный канал",
       "backup": "kurzgesagt",
       "slots": [
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "deti", "number": 2, "name": "правда тв: дети", "logo": "deti", "kids": true,
+      "id": "deti", "number": 2, "name": "ПРАВДА ТВ: дети", "logo": "deti", "kids": true,
       "description": "для детей, без серьёзного",
       "backup": "smeshariki",
       "slots": [
@@ -77,23 +77,23 @@
       "rotate": { "everyHours": 1, "sources": ["errordan", "frish"] }
     },
     {
-      "id": "news", "number": 4, "name": "правда тв: новости", "logo": "main", "kind": "news",
+      "id": "news", "number": 4, "name": "ПРАВДА ТВ: новости", "logo": "main", "kind": "news",
       "description": "выпуск новостей каждый час"
     },
     {
-      "id": "pled", "number": 5, "name": "плед", "logo": "main", "group": "правда тв",
+      "id": "pled", "number": 5, "name": "плед", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "уютные чиллые gd шоукейсы",
       "adEveryMinutes": 20,
       "rotate": { "everyHours": 1, "sources": ["pled_nullscapes", "pled_acu", "pled_chill"] }
     },
     {
-      "id": "ritm", "number": 6, "name": "ритм", "logo": "main", "group": "правда тв",
+      "id": "ritm", "number": 6, "name": "ритм", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "gd шоукейсы по сложности, без инсейна",
       "adEveryMinutes": 20,
       "rotate": { "everyHours": 1, "sources": ["ritm_easy", "ritm_medium", "ritm_hard", "ritm_classic"] }
     },
     {
-      "id": "ad", "number": 7, "name": "ад", "logo": "main", "group": "правда тв",
+      "id": "ad", "number": 7, "name": "ад", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "практически невозможные уровни",
       "intro": "ad_music",
       "adEveryMinutes": 20,

@@ -369,7 +369,7 @@ class BreakingView(context: Context) : CanvasScreen(context) {
         p.color = if (on) 0xFFE00000.toInt() else 0xFFA00000.toInt()
         c.drawRect(0f, h * 0.28f, w, h * 0.42f, p)
         c.line("СРОЧНО", h * 0.06f, h * 0.385f, h * 0.1f, Color.WHITE, bold = true)
-        c.line("правда тв: новости  •  ${hm(t)}", w - h * 0.06f, h * 0.375f, h * 0.035f, Color.WHITE, align = Paint.Align.RIGHT)
+        c.line("ПРАВДА ТВ: новости  •  ${hm(t)}", w - h * 0.06f, h * 0.375f, h * 0.035f, Color.WHITE, align = Paint.Align.RIGHT)
         p.color = Color.WHITE
         c.drawRect(0f, h * 0.42f, w, h * 0.7f, p)
         c.block(hl.title, h * 0.06f, h * 0.45f, (w - h * 0.12f).toInt(), h * 0.06f, 0xFF0A0A0A.toInt(), bold = true, maxLines = 3)
