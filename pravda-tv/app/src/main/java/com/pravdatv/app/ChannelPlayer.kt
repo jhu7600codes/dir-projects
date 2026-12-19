@@ -105,7 +105,7 @@ class ChannelPlayer(
     }
 
     private fun source(p: Playable, audioOnly: Boolean): MediaSource {
-        val data = OkHttpDataSource.Factory(app.yt.http).setUserAgent(p.userAgent)
+        val data = ChunkedDataSource.Factory(OkHttpDataSource.Factory(app.yt.http).setUserAgent(p.userAgent))
         val f = ProgressiveMediaSource.Factory(data)
         val video = f.createMediaSource(MediaItem.fromUri(Uri.parse(p.videoUrl)))
         val audio = p.audioUrl?.let { f.createMediaSource(MediaItem.fromUri(Uri.parse(it))) }

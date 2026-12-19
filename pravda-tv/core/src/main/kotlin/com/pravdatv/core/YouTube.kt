@@ -30,6 +30,7 @@ import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeStreamLinkHandlerFactory
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
+import org.schabi.newpipe.extractor.stream.AudioTrackType
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
@@ -100,7 +101,9 @@ class YouTube(val http: OkHttpClient = defaultClient()) {
     /** the actual stream urls for a video: separate video and audio, like newpipe plays them */
     suspend fun resolve(id: String, maxHeight: Int = 1080): Playable = io {
         val info = StreamInfo.getInfo(yt, "https://www.youtube.com/watch?v=$id")
+        // the video's own voice, never youtube's auto-dub into some other language
         val audio = info.audioStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl }
+            .let { a -> a.filter { it.audioTrackType == AudioTrackType.ORIGINAL }.ifEmpty { a.filter { it.audioTrackType == null } }.ifEmpty { a } }
             .let { a -> a.filter { it.format?.suffix == "m4a" }.maxByOrNull { it.averageBitrate } ?: a.maxByOrNull { it.averageBitrate } }
         val videoOnly = info.videoOnlyStreams.filter { it.deliveryMethod == DeliveryMethod.PROGRESSIVE_HTTP && it.isUrl && it.height in 1..maxHeight }
         // avc (mp4) first: every tv box decodes it in hardware. then vp9/av1 if that's all there is.

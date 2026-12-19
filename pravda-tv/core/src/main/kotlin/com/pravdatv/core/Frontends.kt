@@ -72,7 +72,10 @@ class Frontends(http: OkHttpClient, private val cacheFile: File? = null) {
                 val video = formats.filter { it.str("type").orEmpty().startsWith("video/mp4") && it.str("type").orEmpty().contains("avc") }
                     .filter { (it.str("resolution")?.removeSuffix("p")?.toIntOrNull() ?: 0) in 1..maxHeight }
                     .maxByOrNull { it.str("resolution")?.removeSuffix("p")?.toIntOrNull() ?: 0 }
-                val audio = formats.firstOrNull { it.str("itag") == "140" } ?: formats.firstOrNull { it.str("type").orEmpty().startsWith("audio/") }
+                // the original voice: multi-language videos mark it isDefault, plain ones have no audioTrack
+                val audios = formats.filter { it.str("type").orEmpty().startsWith("audio/") }
+                    .let { a -> a.filter { f -> f.toString().let { "\"isDefault\":true" in it.replace(" ", "") || "audioTrack" !in it } }.ifEmpty { a } }
+                val audio = audios.firstOrNull { it.str("itag")?.startsWith("140") == true } ?: audios.firstOrNull { it.str("type").orEmpty().startsWith("audio/mp4") } ?: audios.firstOrNull()
                 val muxed = o.list("formatStreams").lastOrNull()
                 val (v, a) = if (video != null && audio != null) abs(video.str("url")!!) to abs(audio.str("url")!!)
                 else abs(muxed?.str("url") ?: return@withContext null) to null
@@ -83,8 +86,9 @@ class Frontends(http: OkHttpClient, private val cacheFile: File? = null) {
                 val o = get("${inst.api}/streams/$id") ?: return@withContext null
                 val video = o.list("videoStreams").filter { it.str("videoOnly") == "true" && it.str("codec").orEmpty().startsWith("avc") }
                     .filter { (it.num("height")?.toInt() ?: 0) in 1..maxHeight }.maxByOrNull { it.num("height") ?: 0.0 }
-                val audio = o.list("audioStreams").filter { it.str("mimeType").orEmpty().contains("mp4") }.maxByOrNull { it.num("bitrate") ?: 0.0 }
-                    ?: o.list("audioStreams").maxByOrNull { it.num("bitrate") ?: 0.0 }
+                val audios = o.list("audioStreams").let { a -> a.filter { it.str("audioTrackType").let { t -> t == null || t == "ORIGINAL" } }.ifEmpty { a } }
+                val audio = audios.filter { it.str("mimeType").orEmpty().contains("mp4") }.maxByOrNull { it.num("bitrate") ?: 0.0 }
+                    ?: audios.maxByOrNull { it.num("bitrate") ?: 0.0 }
                 val v = video?.str("url") ?: return@withContext null
                 val a = audio?.str("url") ?: return@withContext null
                 if (!plays(v) || !plays(a)) return@withContext null

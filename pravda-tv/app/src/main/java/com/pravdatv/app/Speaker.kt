@@ -94,16 +94,23 @@ class Speaker(context: Context) {
 
     /** plays on the voice's thread, returns when done or stopped */
     private fun play(samples: FloatArray, rate: Int, my: Int) {
-        val t = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-            .setBufferSizeInBytes(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT).coerceAtLeast(rate))
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .build()
+        // the buffer is in bytes and must hold whole frames (4 bytes each for mono float)
+        val bytes = maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT), rate / 4 * 4) / 4 * 4
+        val t = try {
+            AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setBufferSizeInBytes(bytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        } catch (e: Throwable) {
+            VoiceLog.err("звук не открылся", e)
+            return
+        }
         track = t
         try {
             t.play()
-            VoiceLog.add("играю ${"%.1f".format(samples.size / rate.toFloat())} с, громкость звука медиа см. на устройстве")
+            VoiceLog.add("играю ${"%.1f".format(samples.size / rate.toFloat())} с")
             var at = 0
             val chunk = rate / 10
             while (at < samples.size && turn.get() == my) {
