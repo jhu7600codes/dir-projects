@@ -25,16 +25,19 @@ class LogoView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private var waveStart = 0L
     private var lastWave = System.currentTimeMillis()
 
+    /** called when a wave has finished (the tv then flips the logo over to the title) */
+    var onWaveDone: (() -> Unit)? = null
+
     private fun decode(id: Int) = BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inScaled = false })
 
     fun wave() { waveStart = System.currentTimeMillis(); invalidate() }
 
     override fun onDraw(canvas: Canvas) {
         val now = System.currentTimeMillis()
-        if (main && waveStart == 0L && now - lastWave > EVERY_MS) wave()
+        if (main && waveStart == 0L && now - lastWave > EVERY_MS && rotationX == 0f) wave()
         val t = now - waveStart
         if (!main || waveStart == 0L || t > LETTER_MS + DELAY_MS * (LETTERS.size - 1)) {
-            if (waveStart != 0L) { waveStart = 0L; lastWave = now }
+            if (waveStart != 0L) { waveStart = 0L; lastWave = now; onWaveDone?.let { post(it) } }
             super.onDraw(canvas)
             // keep checking for the next wave, cheaply
             postInvalidateDelayed(1_000)

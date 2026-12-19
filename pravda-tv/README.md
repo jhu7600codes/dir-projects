@@ -76,7 +76,13 @@ while locked: only дети (and the news, if allowed), and switching away, sett
 ./gradlew :core:guide            # builds today's real plan from youtube and prints what's on
 ```
 
-a built debug apk is in [dist/](dist).
+the apk is too big for the repo now (the built-in voice is about 70 mb): build it, or grab it from the
+ci run's artifacts.
+
+the voice is "denis" (piper, cc0) run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+(apache 2.0, `app/libs/`), with [piper-phonemize](https://github.com/csukuangfj/piper-phonemize)
+(gpl 3.0, espeak-ng inside) for the phonemes. the gpl part means the app's source has to stay
+available, which it is, here. without the built-in voice the app falls back to the device's own.
 
 ## known gaps
 

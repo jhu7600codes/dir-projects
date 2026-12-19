@@ -89,6 +89,7 @@ class TvActivity : AppCompatActivity() {
 
         screens = findViewById(R.id.screens)
         logo = findViewById(R.id.logo)
+        logo.onWaveDone = { flipToTitle() }
         badge = findViewById(R.id.badge)
         status = findViewById(R.id.status)
         bar = findViewById(R.id.bar)
@@ -279,7 +280,7 @@ class TvActivity : AppCompatActivity() {
                     adView.product?.let { pr ->
                         speaker.say(pr.voice ?: "${pr.name}. ${pr.tagline}.") {
                             // then the small print, as fast as the voice goes
-                            if (shown == item) pr.fine?.let { speaker.say(it, rate = 2.4f) }
+                            if (shown == item) pr.fine?.let { speaker.say(it, rate = 3.4f) }
                         }
                     }
                 }
@@ -507,6 +508,36 @@ class TvActivity : AppCompatActivity() {
     private fun setStatus(s: String?) {
         status.text = s
         status.visibility = if (s == null) View.GONE else View.VISIBLE
+    }
+
+    /** after the wave: the logo flips over to a long black card with the video's title, then back */
+    private fun flipToTitle() {
+        val item = onAir?.item ?: return
+        if (item.type != ItemType.VIDEO || logo.visibility != View.VISIBLE) return
+        val card = findViewById<TextView>(R.id.logoCard)
+        val w = resources.displayMetrics.widthPixels
+        val lp = logo.layoutParams as FrameLayout.LayoutParams
+        card.layoutParams = (card.layoutParams as FrameLayout.LayoutParams).apply {
+            height = logo.height; topMargin = lp.topMargin; marginEnd = lp.marginEnd
+        }
+        card.minWidth = logo.width
+        card.maxWidth = (w * 0.45f).toInt()
+        card.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, logo.height * 0.36f)
+        card.text = item.label
+        val d = resources.displayMetrics.density * 8000
+        logo.cameraDistance = d; card.cameraDistance = d
+        fun flip(out: View, into: View, then: () -> Unit) {
+            out.animate().rotationX(90f).setDuration(220).withEndAction {
+                out.visibility = if (out === logo) View.INVISIBLE else View.GONE
+                out.rotationX = 0f
+                into.rotationX = -90f
+                into.visibility = View.VISIBLE
+                into.animate().rotationX(0f).setDuration(220).withEndAction(then).start()
+            }.start()
+        }
+        flip(logo, card) {
+            card.postDelayed({ flip(card, logo) {} }, 6_000)
+        }
     }
 
     private fun sizeLogo() {

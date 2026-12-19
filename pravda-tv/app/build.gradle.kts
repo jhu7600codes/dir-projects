@@ -19,7 +19,8 @@ android {
         // a publishable key: it can only read plans and add today's, the table's rls allows nothing else.
         buildConfigField("String", "PLANS_URL", "\"https://kicqdpzodcwiuzrdriie.supabase.co\"")
         buildConfigField("String", "PLANS_KEY", "\"sb_publishable_hwEmdxrj1_TsoUAzkeqxMA_K_nh5qBa\"")
-        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // tvs and phones are arm; the voice's native libs make every other abi expensive
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildTypes {
@@ -40,7 +41,14 @@ android {
         buildConfig = true
     }
 
+    // the voice model is read straight from the apk
+    androidResources {
+        noCompress += "onnx"
+    }
+
     packaging {
+        // compressed in the apk (the voice's native libs are big), unpacked on install
+        jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
     }
 
@@ -76,6 +84,12 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
+
+    // the built-in voice (works with no google tts, e.g. on sberbox): sherpa-onnx (apache 2.0,
+    // from its github releases) runs the piper voice "denis" (cc0) in assets/tts; piper-phonemize
+    // (gpl 3.0, espeak-ng inside) turns the text into phonemes
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
 
     testImplementation("junit:junit:4.13.2")
     // renders the screens to png on the jvm (./gradlew :app:testDebugUnitTest --tests '*ScreenShots*')

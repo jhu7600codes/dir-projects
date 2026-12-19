@@ -34,6 +34,22 @@
         android:contentDescription="@string/app_name"
         android:src="@drawable/logo_main" />
 
+    <!-- what the logo flips over to after its wave: the title of the video on air -->
+    <TextView
+        android:id="@+id/logoCard"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:alpha="0.85"
+        android:background="@android:color/black"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="16dp"
+        android:singleLine="true"
+        android:textColor="@android:color/white"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- channel number when switching -->
     <LinearLayout
         android:id="@+id/badge"
