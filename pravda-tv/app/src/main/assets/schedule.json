@@ -119,7 +119,9 @@
       { "name": "stash",        "tagline": "вся музыка в одном месте, даже без интернета",         "color": "#7C4DFF" },
       { "name": "spy",          "tagline": "один телефон, одна компания, один шпион",              "color": "#2E7D32" },
       { "name": "orbital surf", "tagline": "бесконечный паркур по крышам",                         "color": "#FF6D00" },
-      { "name": "maytube",      "tagline": "ютуб как в 2009 году",                                 "color": "#CC0000" },
+      { "name": "maytube",      "tagline": "ютуб как в 2009 году",                                 "color": "#CC0000",
+        "voice": "Maytube. Почувствуй 2009. Инстанс yt2009 в комплект НЕ ВХОДИТ!",
+        "fine": "внимание! побочные эффекты: не посмотреть через vpn, не захочется возвращаться, вы почувствуете себя ребёнком." },
       { "name": "dynablocks",   "tagline": "dynablocks на андроиде, быстро и на весь экран",       "color": "#00897B" },
       { "name": "lineagifier",  "tagline": "почти lineageos внутри twoyi",                         "color": "#167C80" },
       { "name": "pystore",      "tagline": "магазин python-пакетов для pyto на айфоне",            "color": "#3776AB" }

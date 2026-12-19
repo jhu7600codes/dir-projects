@@ -1,6 +1,8 @@
 package com.pravdatv.app
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -130,6 +132,18 @@ class AdView(context: Context) : CanvasScreen(context) {
     var startMs = 0L
     var lengthMs = 15_000L
 
+    /** a product's pictures: assets/ads/<name without spaces>/icon.png and shot*.png */
+    private class Art(val icon: Bitmap?, val shots: List<Bitmap>)
+    private val art = HashMap<String, Art>()
+
+    private fun art(pr: Product): Art = art.getOrPut(pr.name) {
+        val dir = "ads/" + pr.name.lowercase().replace(" ", "")
+        val am = context.assets
+        fun load(f: String) = runCatching { am.open("$dir/$f").use { BitmapFactory.decodeStream(it) } }.getOrNull()
+        val files = runCatching { am.list(dir)?.toList() }.getOrNull().orEmpty()
+        Art(load("icon.png"), files.filter { it.startsWith("shot") }.sorted().mapNotNull { load(it) })
+    }
+
     override fun draw2(c: Canvas) {
         val pr = product ?: return
         val w = width.toFloat(); val h = height.toFloat()
@@ -144,15 +158,88 @@ class AdView(context: Context) : CanvasScreen(context) {
         for (i in 0 until 12) { c.drawRect(w / 2 - h / 40, -h, w / 2 + h / 40, h / 2, p); c.rotate(30f, w / 2, h / 2) }
         c.restore()
         c.line("РЕКЛАМА", h * 0.05f, h * 0.08f, h * 0.035f, 0xCCFFFFFF.toInt(), bold = true)
+        c.line("скачать: dir-projects-site.vercel.app", w / 2, h * 0.93f, h * 0.035f, 0xCCFFFFFF.toInt(), align = Paint.Align.CENTER)
+        // the fast-talked small print, like the real ones
+        if (t > 4_000) pr.fine?.let { c.block(it, w * 0.05f, h * 0.81f, (w * 0.9f).toInt(), h * 0.022f, 0x99FFFFFF.toInt(), maxLines = 3, center = true) }
 
-        // the product name pops in and breathes
-        val pop = min(1f, t / 400f)
-        val scale = (0.6f + 0.4f * easeOut(pop)) * (1f + 0.03f * sin(t / 250f))
-        c.save(); c.scale(scale, scale, w / 2, h * 0.42f)
-        c.line(pr.name, w / 2, h * 0.48f, h * 0.2f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+        val a = art(pr)
+        val pop = easeOut(min(1f, t / 400f))
+        val breathe = 1f + 0.03f * sin(t / 250f)
+        when {
+            // icon and name on the left, the screenshots flipping in a phone on the right
+            a.shots.isNotEmpty() -> {
+                val cx = w * 0.3f
+                a.icon?.let { icon(c, it, cx, h * 0.3f, h * 0.24f * pop * breathe) }
+                c.line(pr.name, cx, h * 0.58f, h * 0.12f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+                if (t > 700) c.block(pr.tagline, w * 0.06f, h * 0.64f, (w * 0.48f).toInt(), h * 0.045f, Color.WHITE, maxLines = 3, center = true)
+                phone(c, a.shots, t, w * 0.74f, h * 0.47f, h * 0.72f, pop)
+            }
+            // the icon above the name
+            a.icon != null -> {
+                icon(c, a.icon, w / 2, h * 0.3f, h * 0.26f * pop * breathe)
+                c.line(pr.name, w / 2, h * 0.6f, h * 0.13f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+                if (t > 700) c.block(pr.tagline, w * 0.12f, h * 0.66f, (w * 0.76f).toInt(), h * 0.05f, Color.WHITE, maxLines = 2, center = true)
+            }
+            // just the name, popping in and breathing
+            else -> {
+                val scale = (0.6f + 0.4f * pop) * breathe
+                c.save(); c.scale(scale, scale, w / 2, h * 0.42f)
+                c.line(pr.name, w / 2, h * 0.48f, h * 0.2f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+                c.restore()
+                if (t > 700) c.block(pr.tagline, w * 0.12f, h * 0.58f, (w * 0.76f).toInt(), h * 0.055f, Color.WHITE, maxLines = 2, center = true)
+            }
+        }
+    }
+
+    private fun icon(c: Canvas, b: Bitmap, cx: Float, cy: Float, size: Float) {
+        if (size <= 1f) return
+        // a soft shadow under it
+        p.color = 0x44000000
+        c.drawRoundRect(RectF(cx - size / 2, cy - size / 2 + size * 0.05f, cx + size / 2, cy + size / 2 + size * 0.05f), size * 0.22f, size * 0.22f, p)
+        p.color = Color.WHITE
+        p.isFilterBitmap = true
+        c.drawBitmap(b, null, RectF(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2), p)
+    }
+
+    /** a phone, slightly tilted, flipping through the screenshots across the break */
+    private fun phone(c: Canvas, shots: List<Bitmap>, t: Long, cx: Float, cy: Float, ph: Float, pop: Float) {
+        val first = shots[0]
+        val landscape = first.width > first.height
+        // the frame follows the first shot's shape
+        val ratio = first.width.toFloat() / first.height
+        val sh = if (landscape) ph * 0.62f else ph
+        val sw = sh * ratio
+        val bezel = sh * 0.035f
+        c.save()
+        c.translate(cx, cy + (1 - pop) * ph * 0.6f)
+        c.rotate(-6f)
+        val outer = RectF(-sw / 2 - bezel, -sh / 2 - bezel, sw / 2 + bezel, sh / 2 + bezel)
+        p.color = 0x55000000
+        c.drawRoundRect(RectF(outer.left + bezel, outer.top + bezel * 1.5f, outer.right + bezel, outer.bottom + bezel * 1.5f), bezel * 3, bezel * 3, p)
+        p.color = 0xFF111111.toInt()
+        c.drawRoundRect(outer, bezel * 3, bezel * 3, p)
+        val screen = RectF(-sw / 2, -sh / 2, sw / 2, sh / 2)
+        val per = lengthMs / shots.size
+        val i = (t / per).toInt().coerceIn(0, shots.size - 1)
+        val into = t - i * per
+        c.save()
+        c.clipRect(screen)
+        p.isFilterBitmap = true
+        p.alpha = 255
+        // the previous shot under the new one while it fades in
+        if (i > 0 && into < 400) c.drawBitmap(shots[i - 1], null, fit(shots[i - 1], screen), p)
+        p.alpha = if (i > 0) (min(1f, into / 400f) * 255).toInt() else 255
+        c.drawBitmap(shots[i], null, fit(shots[i], screen), p)
+        p.alpha = 255
         c.restore()
-        if (t > 700) c.block(pr.tagline, w * 0.12f, h * 0.58f, (w * 0.76f).toInt(), h * 0.055f, Color.WHITE, maxLines = 2, center = true)
-        c.line("скачать: dir-projects-site.vercel.app", w / 2, h * 0.9f, h * 0.035f, 0xCCFFFFFF.toInt(), align = Paint.Align.CENTER)
+        c.restore()
+    }
+
+    /** cover the screen, cropping what sticks out */
+    private fun fit(b: Bitmap, r: RectF): RectF {
+        val k = maxOf(r.width() / b.width, r.height() / b.height)
+        val bw = b.width * k; val bh = b.height * k
+        return RectF(r.centerX() - bw / 2, r.centerY() - bh / 2, r.centerX() + bw / 2, r.centerY() + bh / 2)
     }
 
     private fun easeOut(x: Float) = 1 - (1 - x) * (1 - x)

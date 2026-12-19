@@ -12,7 +12,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** draws every ad from schedule.json to build/screens/ad_*.png, 3 seconds into the break */
+/** draws every ad from schedule.json to build/screens/ad_*.png, 6 seconds into the break */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi")
@@ -25,7 +25,7 @@ class ScreenShots {
             val v = AdView(ctx)
             v.product = pr
             v.startMs = 0
-            v.clock = { 3_000L }
+            v.clock = { 6_000L }
             val w = 1920; val h = 1080
             v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             v.layout(0, 0, w, h)

@@ -278,7 +278,10 @@ class TvActivity : AppCompatActivity() {
                 if (app.clock.now() - item.startMs < 2_000 && adSpoken != item && !newYearLive.on) {
                     adSpoken = item
                     adView.product?.let { pr ->
-                        speaker.say("${pr.name}. ${pr.tagline}.")
+                        speaker.say(pr.voice ?: "${pr.name}. ${pr.tagline}.") {
+                            // then the small print, as fast as the voice goes
+                            if (shown == item) pr.fine?.let { speaker.say(it, rate = 2.4f) }
+                        }
                     }
                 }
             }

@@ -41,18 +41,19 @@ class Speaker(context: Context) {
     }
 
     /** says [text], replacing whatever was being said; [onDone] on the main thread when finished (or at once when there's no voice) */
-    fun say(text: String, pitch: Float = 1f, onDone: () -> Unit = {}) {
+    fun say(text: String, pitch: Float = 1f, rate: Float = 1f, onDone: () -> Unit = {}) {
         silent?.let { main.removeCallbacks(it) }
         if (!ready) {
             // no voice: pretend to talk for about as long as it would take
             val r = Runnable { silent = null; onDone() }
             silent = r
-            main.postDelayed(r, (text.length * 60L).coerceIn(1500, 9000))
+            main.postDelayed(r, (text.length * 60L / rate).toLong().coerceIn(1500, 9000))
             return
         }
         val id = UUID.randomUUID().toString()
         synchronized(done) { done.clear(); done[id] = onDone }
         tts.setPitch(pitch)
+        tts.setSpeechRate(rate)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
     }
 

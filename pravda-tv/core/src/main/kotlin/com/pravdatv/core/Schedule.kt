@@ -143,7 +143,15 @@ data class AdConfig(
 )
 
 @Serializable
-data class Product(val name: String, val tagline: String, val color: String = "#0066FF")
+data class Product(
+    val name: String,
+    val tagline: String,
+    val color: String = "#0066FF",
+    /** what the narrator says (default: name and tagline) */
+    val voice: String? = null,
+    /** said right after, very fast, and shown as small print */
+    val fine: String? = null,
+)
 
 /** "07:30" -> minutes after midnight */
 fun parseHm(hm: String): Int {
