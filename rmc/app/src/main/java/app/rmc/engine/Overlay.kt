@@ -39,12 +39,39 @@ class Overlay(private val ctx: Context) {
 
     /** needs the overlay permission; with root it grants itself */
     fun show(): String? {
-        if (!Settings.canDrawOverlays(ctx)) {
-            Su.exec("appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow", 15)
-            if (!Settings.canDrawOverlays(ctx)) return "no overlay permission"
+        if (!ensurePermission(ctx)) return "overlay: no \"display over other apps\" permission"
+        main.post {
+            try {
+                build()
+            } catch (t: Throwable) {
+                root = null
+                Engine.set { it.copy(message = "overlay failed: ${t.message}") }
+            }
         }
-        main.post { build() }
         return null
+    }
+
+    companion object {
+        /**
+         * blocking (su). tries every way root has to grant "display over other apps"; android 15
+         * blocks the normal toggle for sideloaded apps ("restricted setting"), appops doesn't care.
+         */
+        fun ensurePermission(ctx: Context): Boolean {
+            if (Settings.canDrawOverlays(ctx)) return true
+            val pkg = ctx.packageName
+            Su.exec(
+                "appops set $pkg SYSTEM_ALERT_WINDOW allow; appops set --uid $pkg SYSTEM_ALERT_WINDOW allow; " +
+                    "pm grant $pkg android.permission.SYSTEM_ALERT_WINDOW 2>/dev/null; " +
+                    "appops set $pkg ACCESS_RESTRICTED_SETTINGS allow 2>/dev/null",
+                15,
+            )
+            // the permission check can lag a moment behind appops
+            repeat(10) {
+                if (Settings.canDrawOverlays(ctx)) return true
+                Thread.sleep(100)
+            }
+            return false
+        }
     }
 
     fun hide() {

@@ -103,8 +103,22 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
         } else toast = "recording not allowed, arm again or turn recording off"
     }
     fun arm() {
-        if (!s.record) { RmcService.send(ctx, RmcService.ACTION_ARM); return }
         scope.launch {
+            if (s.overlay) {
+                val ok = withContext(Dispatchers.IO) { app.rmc.engine.Overlay.ensurePermission(ctx) }
+                if (!ok) {
+                    // root couldn't do it: send the user to the toggle, then they arm again
+                    toast = "allow \"display over other apps\" for rmc, then arm again. if it's greyed out: app info, ⋮, allow restricted settings"
+                    ctx.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:${ctx.packageName}"),
+                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                    return@launch
+                }
+            }
+            if (!s.record) { RmcService.send(ctx, RmcService.ACTION_ARM); return@launch }
             withContext(Dispatchers.IO) {
                 // game audio capture needs the mic permission; root grants it without a dialog
                 if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -301,6 +315,25 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
 
             Section("overlay & recording") {
                 SwitchRow("overlay (only you see it)", s.overlay) { v -> set { it.copy(overlay = v) } }
+                if (s.overlay) OutlinedButton(onClick = {
+                    scope.launch {
+                        val o = app.rmc.engine.Overlay(ctx.applicationContext)
+                        val err = withContext(Dispatchers.IO) { o.show() }
+                        if (err != null) {
+                            toast = "$err. allow it in the page that opened, then try again"
+                            ctx.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:${ctx.packageName}"),
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        } else {
+                            toast = "overlay test: showing for 5 s"
+                            kotlinx.coroutines.delay(5000)
+                            o.hide()
+                        }
+                    }
+                }) { Text("test overlay") }
                 SwitchRow("record gameplay", s.record) { v -> set { it.copy(record = v) } }
                 if (s.record) {
                     LabeledSlider("game in recording", s.recGameVolume, 0f..1f, "${(s.recGameVolume * 100).roundToInt()}%") { v -> set { it.copy(recGameVolume = v) } }

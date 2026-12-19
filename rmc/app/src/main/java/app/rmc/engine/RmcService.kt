@@ -78,7 +78,7 @@ class RmcService : Service() {
             val o = Overlay(this)
             overlay = o
             // may ask su for the overlay permission, keep that off the main thread
-            kotlin.concurrent.thread { o.show()?.let { notifyText(it) } }
+            kotlin.concurrent.thread { o.show()?.let { err -> notifyText(err); Engine.set { it.copy(message = err) } } }
         }
         if (projData != null && !calibrate) {
             val pm = getSystemService(android.media.projection.MediaProjectionManager::class.java)
