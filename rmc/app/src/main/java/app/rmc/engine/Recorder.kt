@@ -3,8 +3,6 @@ package app.rmc.engine
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
-import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
 import android.media.AudioRecord
@@ -16,13 +14,9 @@ import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.provider.MediaStore
-import android.util.DisplayMetrics
-import android.view.WindowManager
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -35,8 +29,13 @@ import kotlin.concurrent.thread
  * captured as two separate playback captures, so the clicks can sit way above the game in the video
  * without touching what you hear.
  */
-class Recorder(private val ctx: Context, private val projection: MediaProjection, private val gameVol: Float, private val clickVol: Float) {
-    private var display: VirtualDisplay? = null
+class Recorder(
+    private val ctx: Context,
+    private val projection: MediaProjection,
+    private val hub: CaptureHub,
+    private val gameVol: Float,
+    private val clickVol: Float,
+) {
     private var video: MediaCodec? = null
     private var audio: MediaCodec? = null
     private var muxer: MediaMuxer? = null
@@ -54,17 +53,9 @@ class Recorder(private val ctx: Context, private val projection: MediaProjection
 
     @SuppressLint("MissingPermission")
     fun start(): String? {
-        // landscape, since gd is landscape. the virtual display just letterboxes anything else
-        val m = DisplayMetrics()
-        @Suppress("DEPRECATION") ctx.getSystemService(WindowManager::class.java).defaultDisplay.getRealMetrics(m)
-        var w = maxOf(m.widthPixels, m.heightPixels)
-        var h = minOf(m.widthPixels, m.heightPixels)
-        w -= w % 16; h -= h % 16
-
-        // mediaprojection on 14+ wants a callback before the display exists
-        projection.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { stop() }
-        }, Handler(Looper.getMainLooper()))
+        // the hub owns the one virtual display; it draws every frame into our encoder too
+        val w = hub.fullW
+        val h = hub.fullH
 
         try {
             openOutput()
@@ -79,9 +70,7 @@ class Recorder(private val ctx: Context, private val projection: MediaProjection
             val surface = vc.createInputSurface()
             vc.start()
             video = vc
-            display = projection.createVirtualDisplay(
-                "rmc-rec", w, h, m.densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
-            )
+            hub.setEncoderSurface(surface, w, h)
 
             val af = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, RATE, 2).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -234,10 +223,11 @@ class Recorder(private val ctx: Context, private val projection: MediaProjection
 
     fun stop() {
         if (!stopOnce.compareAndSet(false, true)) return
+        // stop feeding frames first, then end the streams
+        hub.setEncoderSurface(null, 0, 0)
         running = false
         for (t in threads) t.join(3000)
         threads.clear()
-        runCatching { display?.release() }
         runCatching { video?.stop() }; runCatching { video?.release() }
         runCatching { audio?.stop() }; runCatching { audio?.release() }
         synchronized(lock) {
@@ -251,8 +241,7 @@ class Recorder(private val ctx: Context, private val projection: MediaProjection
             runCatching { ctx.contentResolver.update(u, v, null, null) }
             if (!muxStarted) runCatching { ctx.contentResolver.delete(u, null, null) }
         }
-        runCatching { projection.stop() }
-        display = null; video = null; audio = null
+        video = null; audio = null
     }
 
     companion object {

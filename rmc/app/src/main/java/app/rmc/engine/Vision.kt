@@ -3,33 +3,44 @@ package app.rmc.engine
 import kotlin.math.abs
 
 /**
- * a screencap frame kept as half-res luminance (1 byte per 2x2 pixels), filled while the raw stream
- * is read, so a 1080p capture costs ~0.6 mb instead of ~10 mb. coords are still full-res.
- * [atNs] is the estimated capture moment.
+ * a screen frame as small luminance: one byte per [sc]x[sc] block of the real screen, so 1080p costs
+ * ~0.6 mb at sc=2 and ~0.1 mb at the 60 fps capture's sc=4..5. coords passed to [lum] stay full-res
+ * (w x h), so templates cut from real screenshots still line up. [atNs] = capture moment (nanoTime base).
  */
-class RawFrame(val w: Int, val h: Int, val atNs: Long, val lumBuf: ByteArray = ByteArray(((w + 1) / 2) * ((h + 1) / 2))) {
-    val hw = (w + 1) / 2
+class RawFrame(val w: Int, val h: Int, val atNs: Long, val sc: Int = 2) {
+    val cols = (w + sc - 1) / sc
+    val rows = (h + sc - 1) / sc
+    val lumBuf = ByteArray(cols * rows)
 
-    fun lum(x: Int, y: Int): Int = lumBuf[(y shr 1) * hw + (x shr 1)].toInt() and 0xff
+    fun lum(x: Int, y: Int): Int = lumBuf[(y / sc).coerceIn(0, rows - 1) * cols + (x / sc).coerceIn(0, cols - 1)].toInt() and 0xff
+    fun cell(c: Int, r: Int): Int = lumBuf[r * cols + c].toInt() and 0xff
+
+    /** blanks a full-res rect (the overlay), so its flashing never looks like motion */
+    fun mask(x0: Int, y0: Int, x1: Int, y1: Int) {
+        val c0 = (x0 / sc).coerceIn(0, cols); val c1 = ((x1 + sc - 1) / sc).coerceIn(0, cols)
+        val r0 = (y0 / sc).coerceIn(0, rows); val r1 = ((y1 + sc - 1) / sc).coerceIn(0, rows)
+        for (r in r0 until r1) java.util.Arrays.fill(lumBuf, r * cols + c0, r * cols + c1, 0)
+    }
 
     companion object {
         fun lumOf(r: Int, g: Int, b: Int) = (r * 77 + g * 150 + b * 29) shr 8
 
         /** from a full rgba8888 buffer (tests, one-off captures) */
-        fun fromRgba(buf: ByteArray, off: Int, w: Int, h: Int, atNs: Long): RawFrame {
-            val f = RawFrame(w, h, atNs)
-            for (y in 0 until h step 2) fillRow(f, y, buf, off + y * w * 4)
+        fun fromRgba(buf: ByteArray, off: Int, w: Int, h: Int, atNs: Long, sc: Int = 2): RawFrame {
+            val f = RawFrame(w, h, atNs, sc)
+            for (y in 0 until h step sc) fillRow(f, y, buf, off + y * w * 4)
             return f
         }
 
-        /** writes one even full-res row (rgba at [rowOff]) into the half-res buffer */
+        /** writes one full-res rgba row (y a multiple of sc) into the small buffer */
         fun fillRow(f: RawFrame, y: Int, row: ByteArray, rowOff: Int) {
-            val base = (y shr 1) * f.hw
+            val base = (y / f.sc) * f.cols
             var x = 0
+            var c = 0
             while (x < f.w) {
                 val i = rowOff + x * 4
-                f.lumBuf[base + (x shr 1)] = lumOf(row[i].toInt() and 0xff, row[i + 1].toInt() and 0xff, row[i + 2].toInt() and 0xff).toByte()
-                x += 2
+                f.lumBuf[base + c] = lumOf(row[i].toInt() and 0xff, row[i + 1].toInt() and 0xff, row[i + 2].toInt() and 0xff).toByte()
+                x += f.sc; c++
             }
         }
     }
@@ -46,28 +57,43 @@ data class MotionResult(val moving: Boolean, val shift: Int, val diff: Float, va
  * a fade (menu -> level transition) changes brightness but has no shift, so it doesn't count.
  */
 object Vision {
-    const val STEP = 3
     private val bandCenters = floatArrayOf(0.25f, 0.5f, 0.82f)
     private const val BAND_HALF = 0.06f
 
+    /** one strip per band along the long axis, one value per grid cell, averaged across the band */
     fun strips(f: RawFrame): Strips {
         val landscape = f.w >= f.h
-        val long = if (landscape) f.w else f.h
-        val short = if (landscape) f.h else f.w
-        val n = long / STEP
+        val long = if (landscape) f.cols else f.rows
+        val short = if (landscape) f.rows else f.cols
         val bands = Array(bandCenters.size) { bi ->
             val c = bandCenters[bi]
             val a = ((c - BAND_HALF) * short).toInt().coerceIn(0, short - 1)
             val b = ((c + BAND_HALF) * short).toInt().coerceIn(a + 1, short)
-            val rows = (a until b step maxOf(1, (b - a) / 6)).toList()
-            FloatArray(n) { k ->
-                val l = k * STEP
-                var s = 0
-                for (r in rows) s += if (landscape) f.lum(l, r) else f.lum(r, l)
-                s.toFloat() / rows.size
+            val step = maxOf(1, (b - a) / 6)
+            var cnt = 0
+            for (r in a until b step step) cnt++
+            FloatArray(long) { l ->
+                var sum = 0
+                var r = a
+                while (r < b) { sum += if (landscape) f.cell(l, r) else f.cell(r, l); r += step }
+                sum.toFloat() / cnt
             }
         }
         return Strips(bands, f.atNs)
+    }
+
+    /** how alike two moments look, allowing a small scroll: mean abs diff, 0 = same */
+    fun distance(a: Strips, b: Strips): Float {
+        var sum = 0f
+        for (i in a.bands.indices) sum += bestShift(a.bands[i], b.bands[i], a.bands[i].size / 8).second
+        return sum / a.bands.size
+    }
+
+    /** mean abs diff with no shift, how much changed at all */
+    fun change(a: Strips, b: Strips): Float {
+        var sum = 0f
+        for (i in a.bands.indices) sum += sad(a.bands[i], b.bands[i], 0)
+        return sum / a.bands.size
     }
 
     /** mean abs diff between a and b with b shifted by s */
@@ -103,7 +129,7 @@ object Vision {
         for (i in prev.bands.indices) {
             val a = prev.bands[i]
             val b = cur.bands[i]
-            val maxShift = a.size / 4
+            val maxShift = a.size / 8
             val d0 = sad(a, b, 0)
             diffSum += d0
             val (s, v) = bestShift(a, b, maxShift)
@@ -166,6 +192,7 @@ class Template(val x: Int, val y: Int, val w: Int, val h: Int, val screenW: Int,
         val tw = w / STEP
         val th = h / STEP
         var best = Float.MAX_VALUE
+        val posStep = maxOf(4, f.sc)
         val baseX = (x * sx).toInt()
         val baseY = (y * sy).toInt()
         var dy = -margin
@@ -176,19 +203,26 @@ class Template(val x: Int, val y: Int, val w: Int, val h: Int, val screenW: Int,
                 val oy = baseY + dy
                 if (ox >= 0 && oy >= 0 && ox + (w * sx).toInt() <= f.w && oy + (h * sy).toInt() <= f.h) {
                     var sum = 0L
-                    var i = 0
-                    for (ty in 0 until th) {
+                    var n = 0
+                    // no point sampling finer than the frame itself
+                    val k = maxOf(1, f.sc / STEP)
+                    var ty = 0
+                    while (ty < th) {
                         val py = oy + (ty * STEP * sy).toInt()
-                        for (tx in 0 until tw) {
-                            sum += abs(f.lum(ox + (tx * STEP * sx).toInt(), py) - pix[i++])
+                        var tx = 0
+                        while (tx < tw) {
+                            sum += abs(f.lum(ox + (tx * STEP * sx).toInt(), py) - pix[ty * tw + tx])
+                            n++
+                            tx += k
                         }
+                        ty += k
                     }
-                    val v = sum.toFloat() / (tw * th)
+                    val v = sum.toFloat() / maxOf(1, n)
                     if (v < best) best = v
                 }
-                dx += 4
+                dx += posStep
             }
-            dy += 4
+            dy += posStep
         }
         return best
     }

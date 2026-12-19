@@ -79,6 +79,7 @@ class Overlay(private val ctx: Context) {
         main.post {
             root?.let { runCatching { wm.removeView(it) } }
             root = null
+            Engine.overlayRect = null
         }
     }
 
@@ -127,6 +128,13 @@ class Overlay(private val ctx: Context) {
             (background as GradientDrawable).setColor(0xFF3B82F6.toInt())
         }
         col.addView(startBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(6) })
+
+        val row2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row2.addView(pill("realign") { Engine.session?.realign() }, gap())
+        row2.addView(pill("stop") {
+            ctx.startService(android.content.Intent(ctx, RmcService::class.java).setAction(RmcService.ACTION_STOP))
+        }.apply { (background as GradientDrawable).setColor(0xFF7F1D1D.toInt()) }, gap())
+        col.addView(row2, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -193,6 +201,11 @@ class Overlay(private val ctx: Context) {
         val ft = s?.fineTune() ?: 0
         tune.text = "${if (ft >= 0) "+" else ""}$ft ms"
         startBtn.visibility = if (st.phase == Phase.WAITING_TRIGGER) View.VISIBLE else View.GONE
+        root?.let { v ->
+            val loc = IntArray(2)
+            v.getLocationOnScreen(loc)
+            Engine.overlayRect = intArrayOf(loc[0], loc[1], loc[0] + v.width, loc[1] + v.height)
+        }
         val since = now - (s?.lastClickNs ?: 0L)
         dot.alpha = if (since < 70_000_000L) 1f else 0.15f
         main.postDelayed({ if (root != null) tick() }, 16)

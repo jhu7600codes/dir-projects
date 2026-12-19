@@ -47,6 +47,15 @@ overlay and nothing on screen, only a quiet foreground notification with start /
    single miss means nothing) and then starts at the first real movement: the camera scrolling, or a
    small thing like the icon moving on a still screen.
 
+11. **fully automatic (0.4)**: one loop watches the game until you stop it. the screen comes from a
+   mediaprojection virtual display at display rate (gl copies each frame to a ~480 px luma image
+   with its exact capture timestamp, and to the encoder when recording), root screencap is the
+   fallback. still for ~150 ms (paused / dead) -> clicks mute at once. moving again in place
+   (unpause) -> the timeline shifts by the pause. the picture jumped and moves again at the same spot
+   as frame 0 (respawn, restart from the pause menu) -> clicks restart from 0 on that frame; it starts
+   at once and is verified 150 ms later against a signature of the level start. play button back ->
+   left the level, wait for the next start. overlay has realign + stop.
+
 ## build
 
 ```

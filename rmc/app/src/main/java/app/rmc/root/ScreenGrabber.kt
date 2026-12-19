@@ -1,5 +1,6 @@
 package app.rmc.root
 
+import app.rmc.engine.FrameSource
 import app.rmc.engine.RawFrame
 
 /**
@@ -8,7 +9,11 @@ import app.rmc.engine.RawFrame
  * the stream is read row by row into a half-res luminance frame, so only one row (~4 kb) and the
  * small frame live in memory, never the full 10 mb capture.
  */
-class ScreenGrabber {
+class ScreenGrabber : FrameSource {
+    override val frameIntervalMs = 200L
+
+    override fun next(timeoutMs: Long): RawFrame? = grab()
+
     private var shell: RootShell? = null
     private var total = 0L
     private var header = 0
@@ -58,7 +63,7 @@ class ScreenGrabber {
         (b[o].toInt() and 0xff) or ((b[o + 1].toInt() and 0xff) shl 8) or
             ((b[o + 2].toInt() and 0xff) shl 16) or ((b[o + 3].toInt() and 0xff) shl 24)
 
-    fun close() {
+    override fun close() {
         shell?.close()
         shell = null
     }

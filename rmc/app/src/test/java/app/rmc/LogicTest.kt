@@ -94,16 +94,41 @@ class LogicTest {
     }
 
     /** a landscape frame whose pattern is scrolled by [scroll] px */
-    private fun frame(scroll: Int, w: Int = 600, h: Int = 300, bright: Int = 0, t: Long = 0): RawFrame {
+    private fun frame(scroll: Int, w: Int = 600, h: Int = 300, bright: Int = 0, t: Long = 0, sc: Int = 2): RawFrame {
         val buf = ByteArray(w * h * 4)
         val rnd = Random(42)
-        val pattern = IntArray(w + 400) { rnd.nextInt(256) }
+        // blocks of 8-40 px with soft edges, like level geometry; plain noise at sc 1-2 for old tests
+        val pattern = if (sc <= 2) IntArray(w + 400) { rnd.nextInt(256) } else {
+            val raw = IntArray(w + 400)
+            var x = 0
+            while (x < raw.size) {
+                val len = 8 + rnd.nextInt(33)
+                val v = rnd.nextInt(256)
+                for (k in x until minOf(raw.size, x + len)) raw[k] = v
+                x += len
+            }
+            IntArray(raw.size) { i -> (raw[maxOf(0, i - 1)] + raw[i] + raw[minOf(raw.size - 1, i + 1)]) / 3 }
+        }
         for (y in 0 until h) for (x in 0 until w) {
             val v = (pattern[(x + scroll + 200).coerceIn(0, pattern.size - 1)] + bright).coerceIn(0, 255)
             val i = (y * w + x) * 4
             buf[i] = v.toByte(); buf[i + 1] = v.toByte(); buf[i + 2] = v.toByte(); buf[i + 3] = -1
         }
-        return RawFrame.fromRgba(buf, 0, w, h, t)
+        return RawFrame.fromRgba(buf, 0, w, h, t, sc)
+    }
+
+    @Test fun smallFramesSeeSlowScroll() {
+        // 60 fps capture: ~4-5 px per block, the level moves ~10 px a frame
+        val a = Vision.strips(frame(0, w = 1920, h = 880, sc = 4))
+        val b = Vision.strips(frame(10, w = 1920, h = 880, sc = 4))
+        assertTrue(Vision.motion(a, b).moving)
+        assertFalse(Vision.motion(a, Vision.strips(frame(0, w = 1920, h = 880, sc = 4))).moving)
+        // same spot of the level, just scrolled a bit = close; another spot = far
+        val near = Vision.distance(a, b)
+        val far = Vision.distance(a, Vision.strips(frame(300, w = 1920, h = 880, sc = 4)))
+        println("near $near far $far")
+        assertTrue(near < app.rmc.engine.Session.SAME_PLACE)
+        assertTrue(far > app.rmc.engine.Session.SAME_PLACE)
     }
 
     @Test fun motionSeesScrollNotFade() {

@@ -32,6 +32,9 @@ object Engine {
 
     @Volatile var session: Session? = null
 
+    /** where the overlay is on screen (l, t, r, b), so detection can ignore it */
+    @Volatile var overlayRect: IntArray? = null
+
     fun set(f: (EngineState) -> EngineState) = _state.update(f)
 
     fun macroFile(ctx: Context) = File(ctx.filesDir, "macro.gdr2")

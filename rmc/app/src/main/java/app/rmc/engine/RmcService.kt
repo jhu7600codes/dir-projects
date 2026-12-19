@@ -40,6 +40,7 @@ class RmcService : Service() {
 
     private var overlay: Overlay? = null
     private var recorder: Recorder? = null
+    private var hub: CaptureHub? = null
 
     private fun arm(calibrate: Boolean, intent: Intent) {
         ensureChannel()
@@ -64,7 +65,31 @@ class RmcService : Service() {
         wake = wl
         // calibration only needs the screen, an empty macro is fine
         val macro = m ?: app.rmc.macro.Macro("", "", 0f, 0, 240.0, 0, 0, false, false, "", 0, 0, "", emptyList(), emptyList())
-        val session = Session(this, s, macro, calibrate, onNotify = { msg -> notifyText(msg) }, onFinished = {
+        if (s.overlay) {
+            val o = Overlay(this)
+            overlay = o
+            // may ask su for the overlay permission, keep that off the main thread
+            kotlin.concurrent.thread { o.show()?.let { err -> notifyText(err); Engine.set { it.copy(message = err) } } }
+        }
+        // one projection feeds both the 60 fps detection and the recording
+        if (projData != null) {
+            val pm = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            val proj = runCatching { pm.getMediaProjection(projCode, projData) }.getOrNull()
+            if (proj == null) notifyText("screen capture refused, using root screencap")
+            else {
+                val h = CaptureHub(this, proj)
+                val err = h.start()
+                if (err != null) { notifyText(err); h.close() } else {
+                    hub = h
+                    if (s.record && !calibrate) {
+                        val r = Recorder(this, proj, h, s.recGameVolume, s.recClickVolume)
+                        val rerr = r.start()
+                        if (rerr != null) notifyText(rerr) else recorder = r
+                    }
+                }
+            }
+        }
+        val session = Session(this, s, macro, calibrate, hub, onNotify = { msg -> notifyText(msg) }, onFinished = {
             // a newer session may already own the service
             android.os.Handler(mainLooper).post {
                 if (Engine.session == null) {
@@ -74,22 +99,6 @@ class RmcService : Service() {
                 }
             }
         })
-        if (s.overlay) {
-            val o = Overlay(this)
-            overlay = o
-            // may ask su for the overlay permission, keep that off the main thread
-            kotlin.concurrent.thread { o.show()?.let { err -> notifyText(err); Engine.set { it.copy(message = err) } } }
-        }
-        if (projData != null && !calibrate) {
-            val pm = getSystemService(android.media.projection.MediaProjectionManager::class.java)
-            val proj = runCatching { pm.getMediaProjection(projCode, projData) }.getOrNull()
-            if (proj == null) notifyText("couldn't start recording")
-            else {
-                val r = Recorder(this, proj, s.recGameVolume, s.recClickVolume)
-                val err = r.start()
-                if (err != null) notifyText(err) else recorder = r
-            }
-        }
         Engine.session = session
         Engine.set { it.copy(attempt = 0, fakeDeaths = 0) }
         session.start()
@@ -98,12 +107,18 @@ class RmcService : Service() {
     /** overlay goes at once, the recording after [delayMs] */
     private fun finishExtras(delayMs: Long) {
         overlay?.hide(); overlay = null
-        val r = recorder ?: return
+        val r = recorder
+        val h = hub
         recorder = null
+        hub = null
+        if (r == null && h == null) return
         val done = Runnable {
             kotlin.concurrent.thread {
-                r.stop()
-                Engine.set { it.copy(message = it.message + "  (saved Movies/RMC/${r.outputName})") }
+                if (r != null) {
+                    r.stop()
+                    Engine.set { it.copy(message = it.message + "  (saved Movies/RMC/${r.outputName})") }
+                }
+                h?.close()
             }
         }
         if (delayMs <= 0) done.run() else android.os.Handler(mainLooper).postDelayed(done, delayMs)

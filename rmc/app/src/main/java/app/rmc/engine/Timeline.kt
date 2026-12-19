@@ -23,6 +23,9 @@ class Timeline(
         private set
     @Volatile private var stopped = false
     @Volatile private var resumeLatch = false
+    @Volatile private var reseek = false
+    /** keeps time but plays nothing (while a restart is being checked) */
+    @Volatile var silent = false
     private var thread: Thread? = null
 
     /** level time right now, in ns from frame 0 */
@@ -46,6 +49,16 @@ class Timeline(
         thread?.let { LockSupport.unpark(it) }
     }
 
+    /**
+     * the level was paused for [ns]: move frame 0 later by that much and pick up at the right event
+     * again (the ones that ran silently while muted come back)
+     */
+    fun shift(ns: Long) {
+        startNs += ns
+        reseek = true
+        thread?.let { LockSupport.unpark(it) }
+    }
+
     /** the player survived the tap: keep clicking from where the level is now */
     fun resume() {
         resumeLatch = true
@@ -62,6 +75,11 @@ class Timeline(
             val target = if (cutPending) minOf(nextEvent, cutAtNs!!) else nextEvent
             if (target == Long.MAX_VALUE) break
             if (!waitUntil(target)) break
+            if (reseek) {
+                reseek = false
+                i = events.firstAtOrAfter(levelNs() - 15_000_000L)
+                continue
+            }
             if (cutPending && cutAtNs!! <= nextEvent) {
                 cutPending = false
                 onCut()
@@ -73,7 +91,7 @@ class Timeline(
                 continue
             }
             // a backwards nudge can leave events in the past: drop them instead of a burst
-            if (levelNs() - events.atNs[i] < 30_000_000L) click(events.down(i), events.p2(i))
+            if (!silent && levelNs() - events.atNs[i] < 30_000_000L) click(events.down(i), events.p2(i))
             i++
         }
         if (!stopped) onEnd()
@@ -83,6 +101,7 @@ class Timeline(
     private fun waitUntil(levelTarget: Long): Boolean {
         while (true) {
             if (stopped) return false
+            if (reseek) return true
             val left = startNs + levelTarget - System.nanoTime()
             if (left <= 0) return true
             if (left > 2_000_000L) LockSupport.parkNanos(minOf(left - 1_500_000L, 20_000_000L))

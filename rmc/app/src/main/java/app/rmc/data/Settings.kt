@@ -22,6 +22,8 @@ data class Settings(
     /** small overlay for you only (start, countdown, offset nudge), kept out of the recording */
     val overlay: Boolean = true,
     val record: Boolean = false,
+    /** 60 fps detection through android's screen capture (asks once per arm) instead of root screencap */
+    val fastCapture: Boolean = true,
     /** levels in the recording's own mix */
     val recGameVolume: Float = 0.35f,
     val recClickVolume: Float = 1f,
@@ -69,6 +71,7 @@ object SettingsStore {
             clickBoostDb = p.getFloat("clickBoostDb", d.clickBoostDb),
             overlay = p.getBoolean("overlay", d.overlay),
             record = p.getBoolean("record", d.record),
+            fastCapture = p.getBoolean("fastCapture", d.fastCapture),
             recGameVolume = p.getFloat("recGameVolume", d.recGameVolume),
             recClickVolume = p.getFloat("recClickVolume", d.recClickVolume),
             autoOffset = p.getBoolean("autoOffset", d.autoOffset),
@@ -105,6 +108,7 @@ object SettingsStore {
             .putFloat("clickBoostDb", s.clickBoostDb)
             .putBoolean("overlay", s.overlay)
             .putBoolean("record", s.record)
+            .putBoolean("fastCapture", s.fastCapture)
             .putFloat("recGameVolume", s.recGameVolume)
             .putFloat("recClickVolume", s.recClickVolume)
             .putBoolean("autoOffset", s.autoOffset)

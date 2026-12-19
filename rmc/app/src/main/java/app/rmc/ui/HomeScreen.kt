@@ -97,12 +97,18 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
             macroTick++
         }
     }
+    var pendingAction by remember { mutableStateOf(RmcService.ACTION_ARM) }
     val projLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == android.app.Activity.RESULT_OK && r.data != null) {
-            RmcService.send(ctx, RmcService.ACTION_ARM, r.resultCode, r.data)
-        } else toast = "recording not allowed, arm again or turn recording off"
+            RmcService.send(ctx, pendingAction, r.resultCode, r.data)
+        } else {
+            // no screen capture: still works, just with slow root screencap and no recording
+            toast = "no screen capture, using root screencap (slower)"
+            RmcService.send(ctx, pendingAction)
+        }
     }
-    fun arm() {
+    fun arm(action: String = RmcService.ACTION_ARM) {
+        pendingAction = action
         scope.launch {
             if (s.overlay) {
                 val ok = withContext(Dispatchers.IO) { app.rmc.engine.Overlay.ensurePermission(ctx) }
@@ -118,7 +124,7 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
                     return@launch
                 }
             }
-            if (!s.record) { RmcService.send(ctx, RmcService.ACTION_ARM); return@launch }
+            if (!s.record && !s.fastCapture) { RmcService.send(ctx, action); return@launch }
             withContext(Dispatchers.IO) {
                 // game audio capture needs the mic permission; root grants it without a dialog
                 if (ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -280,7 +286,7 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
                         Info("calibrated", if (cal == null) "not yet" else "$cal ms (this device)")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(
-                                onClick = { RmcService.send(ctx, RmcService.ACTION_CALIBRATE) },
+                                onClick = { arm(RmcService.ACTION_CALIBRATE) },
                                 enabled = !running && root == RootStatus.READY,
                             ) { Text(if (cal == null) "calibrate" else "recalibrate") }
                             if (cal != null) TextButton(onClick = {
@@ -334,6 +340,11 @@ fun HomeScreen(settings: Settings, onSettings: (Settings) -> Unit) {
                         }
                     }
                 }) { Text("test overlay") }
+                SwitchRow("60 fps detection (screen capture)", s.fastCapture) { v -> set { it.copy(fastCapture = v) } }
+                Text(
+                    "watches the game at display rate with exact frame times, so clicks start on the right frame. android asks once per arm; off = root screencap (~5 fps, late).",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 SwitchRow("record gameplay", s.record) { v -> set { it.copy(record = v) } }
                 if (s.record) {
                     LabeledSlider("game in recording", s.recGameVolume, 0f..1f, "${(s.recGameVolume * 100).roundToInt()}%") { v -> set { it.copy(recGameVolume = v) } }
