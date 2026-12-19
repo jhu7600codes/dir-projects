@@ -36,6 +36,12 @@ class PravdaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // a crash leaves its reason behind, shown on the next start so it can be screenshotted
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { File(filesDir, "last-crash.txt").writeText("${t.name}: ${e.stackTraceToString().take(1500)}") }
+            before?.uncaughtException(t, e)
+        }
         val scheduleText = assets.open("schedule.json").bufferedReader().use { it.readText() }
         lineup = Lineup.parse(scheduleText)
         yt = YouTube()
@@ -51,6 +57,13 @@ class PravdaApp : Application() {
         // past days' catalogs
         val today = LocalDate.now(lineup.zone)
         catalog.prune(setOf(today.toString(), today.minusDays(1).toString(), today.plusDays(1).toString()))
+    }
+
+    /** what killed the last run, once, or null */
+    fun lastCrash(): String? {
+        val f = File(filesDir, "last-crash.txt")
+        if (!f.exists()) return null
+        return runCatching { f.readText() }.getOrNull().also { f.delete() }
     }
 
     companion object {

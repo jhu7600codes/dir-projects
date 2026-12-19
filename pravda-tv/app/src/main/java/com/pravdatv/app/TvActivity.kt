@@ -94,6 +94,11 @@ class TvActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         bar = findViewById(R.id.bar)
         speaker = Speaker(this)
+        app.lastCrash()?.let { crash ->
+            val lines = crash.lines().filter { it.isNotBlank() }
+            val short = (lines.take(2) + lines.filter { "pravdatv" in it }.take(3)).distinct().joinToString("\n")
+            android.widget.Toast.makeText(this, "в прошлый раз упало:\n$short", android.widget.Toast.LENGTH_LONG).show()
+        }
 
         fun <T : CanvasScreen> add(v: T, parent: ViewGroup = screens): T {
             v.clock = app.clock::now; v.zone = app.lineup.zone; v.visibility = View.GONE

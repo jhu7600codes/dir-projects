@@ -16,6 +16,7 @@ import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -51,11 +52,17 @@ class Speaker(context: Context) {
         val my = turn.get()
         when {
             Voice.ready -> Voice.worker.execute {
-                if (turn.get() != my) return@execute
-                val audio = Voice.speak(text, rate)
-                if (turn.get() != my) return@execute
-                if (audio == null) { main.post { if (turn.get() == my) onDone() }; return@execute }
-                play(audio.first, audio.second, my)
+                try {
+                    if (turn.get() != my) return@execute
+                    val audio = Voice.speak(text, rate)
+                    if (turn.get() != my) return@execute
+                    if (audio != null) play(audio.first, audio.second, my)
+                } catch (e: Throwable) {
+                    // never let the voice take the app down: drop to the device's voice from now on
+                    Log.w(TAG, "built-in voice broke", e)
+                    Voice.ready = false
+                    main.post { startSystemVoice() }
+                }
                 main.post { if (turn.get() == my) onDone() }
             }
             systemReady -> system?.let { tts ->
@@ -97,7 +104,7 @@ class Speaker(context: Context) {
                 val endFrames = samples.size
                 while (turn.get() == my && t.playState == AudioTrack.PLAYSTATE_PLAYING && t.playbackHeadPosition < endFrames) Thread.sleep(20)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.w(TAG, "playback", e)
         } finally {
             track = null
@@ -160,23 +167,73 @@ class Speaker(context: Context) {
                 loading = true
             }
             worker.execute {
-                val ok = runCatching {
-                    // espeak-ng's data comes out of the apk into files once
-                    piperPhonemizeInitialize(context)
-                    tts = OfflineTts(
-                        context.assets,
-                        OfflineTtsConfig(
-                            model = OfflineTtsModelConfig(
-                                vits = OfflineTtsVitsModelConfig(model = "tts/denis.onnx", tokens = "tts/tokens.txt"),
-                                numThreads = 2,
-                            ),
-                        ),
-                    )
-                    true
-                }.onFailure { Log.w(TAG, "built-in voice failed", it) }.getOrDefault(false)
+                val ok = try {
+                    // a crash inside the native voice can't be caught, so a marker file is left while
+                    // it works: still there at the next start means it took the app down, never again
+                    val marker = File(context.filesDir, "voice-busy")
+                    if (marker.exists()) {
+                        Log.w(TAG, "built-in voice crashed last time, skipping it")
+                        false
+                    } else {
+                        busy = marker
+                        guarded {
+                            check(piperPhonemizeInitialize(espeakData(context)) > 0) { "espeak-ng didn't start" }
+                            tts = OfflineTts(
+                                context.assets,
+                                OfflineTtsConfig(
+                                    model = OfflineTtsModelConfig(
+                                        vits = OfflineTtsVitsModelConfig(model = "tts/denis.onnx", tokens = "tts/tokens.txt"),
+                                        numThreads = 2,
+                                    ),
+                                ),
+                            )
+                            // one short word through the whole chain, so a bad voice shows up now and not mid-news
+                            checkNotNull(speak("да", 1f)) { "the voice said nothing" }
+                        }
+                        true
+                    }
+                } catch (e: Throwable) {
+                    Log.w(TAG, "built-in voice failed", e)
+                    false
+                }
                 val cbs = synchronized(this) { ready = ok; failed = !ok; loading = false; waiting.toList().also { waiting.clear() } }
                 cbs.forEach { it(ok) }
             }
+        }
+
+        private var busy: File? = null
+
+        /** runs [block] with the crash marker down */
+        fun <T> guarded(block: () -> T): T {
+            val m = busy
+            m?.writeText("1")
+            try { return block() } finally { m?.delete() }
+        }
+
+        /**
+         * espeak-ng's data (only what russian needs) copied out of the apk once, into a fresh folder that's
+         * renamed into place when complete, so a half-copied one is never used
+         */
+        private fun espeakData(context: Context): String {
+            val dir = File(context.filesDir, "espeak-ru-1")
+            if (File(dir, "ok").exists()) return dir.absolutePath
+            val tmp = File(context.filesDir, "espeak-ru-tmp")
+            tmp.deleteRecursively()
+            fun copy(path: String) {
+                val kids = context.assets.list(path).orEmpty()
+                if (kids.isEmpty()) {
+                    val name = path.substringAfterLast('/')
+                    if (name.endsWith("_dict") && name != "ru_dict") return
+                    val out = File(tmp, path.removePrefix("espeak-ng-data").trimStart('/'))
+                    out.parentFile?.mkdirs()
+                    context.assets.open(path).use { i -> out.outputStream().use { i.copyTo(it) } }
+                } else kids.forEach { copy("$path/$it") }
+            }
+            copy("espeak-ng-data")
+            File(tmp, "ok").writeText("1")
+            dir.deleteRecursively()
+            check(tmp.renameTo(dir)) { "couldn't move espeak data" }
+            return dir.absolutePath
         }
 
         private var failed = false
@@ -184,12 +241,16 @@ class Speaker(context: Context) {
         /** the samples and their rate, or null when there's nothing to say */
         fun speak(text: String, rate: Float): Pair<FloatArray, Int>? {
             val t = tts ?: return null
-            val ph = runCatching { piperPhonemizeText(text, "ru") }.getOrNull() ?: return null
-            val sentences = try { Array(ph.numSentences) { ph.getPhonemes(it) } } finally { ph.close() }
-            if (sentences.isEmpty()) return null
-            val audio = t.generateWithConfig("", GenerationConfig(speed = rate, phonemeCodepoints = sentences))
-            if (audio.samples.isEmpty()) return null
-            return audio.samples to audio.sampleRate
+            val clean = text.trim()
+            if (clean.isEmpty()) return null
+            return guarded {
+                val ph = piperPhonemizeText(clean, "ru") ?: return@guarded null
+                val sentences = try { Array(ph.numSentences) { ph.getPhonemes(it) } } finally { ph.close() }
+                    .filter { it.isNotEmpty() }.toTypedArray()
+                if (sentences.isEmpty()) return@guarded null
+                val audio = t.generateWithConfig("", GenerationConfig(speed = rate, phonemeCodepoints = sentences))
+                if (audio.samples.isEmpty()) null else audio.samples to audio.sampleRate
+            }
         }
     }
 
