@@ -163,12 +163,46 @@ class TvActivity : AppCompatActivity() {
         var lastShareCheck = 0L
         while (lifecycleScope.isActive) {
             runCatching { tick() }
+            runCatching { newYear() }
             // a tv that planned on its own switches to the shared plan once another tv put one up
             if (System.currentTimeMillis() - lastShareCheck > 10 * 60_000L) {
                 lastShareCheck = System.currentTimeMillis()
                 lifecycleScope.launch { runCatching { app.broadcast.adoptShared(app.broadcast.today()) } }
             }
             delay(500)
+        }
+    }
+
+    /** dec 31 from 19:00 (tv time): a countdown on top of every channel, the last minute big in the middle */
+    private fun newYear() {
+        val small = findViewById<TextView>(R.id.newYear)
+        val big = findViewById<TextView>(R.id.newYearBig)
+        val now = java.time.Instant.ofEpochMilli(app.clock.now()).atZone(app.lineup.zone)
+        val next = now.year + 1
+        val midnight = java.time.LocalDate.of(next, 1, 1).atStartOfDay(app.lineup.zone)
+        val left = (midnight.toInstant().toEpochMilli() - app.clock.now() + 999) / 1000
+        val afterMs = now.toInstant().toEpochMilli() - java.time.LocalDate.of(now.year, 1, 1).atStartOfDay(app.lineup.zone).toInstant().toEpochMilli()
+        when {
+            // the first minute of the year
+            now.monthValue == 1 && now.dayOfMonth == 1 && afterMs < 60_000 -> {
+                small.visibility = View.GONE
+                big.textSize = 64f
+                big.text = "с новым годом!\n${now.year}"
+                big.visibility = View.VISIBLE
+            }
+            now.monthValue == 12 && now.dayOfMonth == 31 && now.hour >= 19 -> {
+                if (left <= 60) {
+                    small.visibility = View.GONE
+                    big.textSize = 140f
+                    big.text = left.coerceAtLeast(0).toString()
+                    big.visibility = View.VISIBLE
+                } else {
+                    big.visibility = View.GONE
+                    small.text = "до нового года: %d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60)
+                    small.visibility = View.VISIBLE
+                }
+            }
+            else -> { small.visibility = View.GONE; big.visibility = View.GONE }
         }
     }
 
@@ -226,10 +260,7 @@ class TvActivity : AppCompatActivity() {
                 if (app.clock.now() - item.startMs < 2_000 && adSpoken != item) {
                     adSpoken = item
                     adView.product?.let { pr ->
-                        speaker.say("${pr.name}. ${pr.tagline}.") { lifecycleScope.launch {
-                            delay((item.endMs - 4_500 - app.clock.now()).coerceAtLeast(0))
-                            if (shown == item) speaker.say("бэйби, йе-е-е!", pitch = 1.3f)
-                        } }
+                        speaker.say("${pr.name}. ${pr.tagline}.")
                     }
                 }
             }

@@ -124,7 +124,7 @@ class TestCardView(context: Context) : CanvasScreen(context) {
     }
 }
 
-/** an ad break slot: one of jhu's own products, "baby yeeeaahh" style */
+/** an ad break slot: one of jhu's own products */
 class AdView(context: Context) : CanvasScreen(context) {
     var product: Product? = null
     var startMs = 0L
@@ -145,28 +145,14 @@ class AdView(context: Context) : CanvasScreen(context) {
         c.restore()
         c.line("РЕКЛАМА", h * 0.05f, h * 0.08f, h * 0.035f, 0xCCFFFFFF.toInt(), bold = true)
 
-        val outro = lengthMs - 4_500
-        if (t < outro) {
-            // the product name pops in and breathes
-            val pop = min(1f, t / 400f)
-            val scale = (0.6f + 0.4f * easeOut(pop)) * (1f + 0.03f * sin(t / 250f))
-            c.save(); c.scale(scale, scale, w / 2, h * 0.42f)
-            c.line(pr.name, w / 2, h * 0.48f, h * 0.2f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
-            c.restore()
-            if (t > 700) c.block(pr.tagline, w * 0.12f, h * 0.58f, (w * 0.76f).toInt(), h * 0.055f, Color.WHITE, maxLines = 2, center = true)
-            c.line("скачать: dir-projects-site.vercel.app", w / 2, h * 0.9f, h * 0.035f, 0xCCFFFFFF.toInt(), align = Paint.Align.CENTER)
-        } else {
-            // baby yeeeaahh
-            val k = (t - outro) / 4_500f
-            val bounce = abs(sin(k * PI * 5)).toFloat()
-            c.save()
-            c.rotate(-6f + 12f * sin(k * PI.toFloat() * 3), w / 2, h / 2)
-            c.scale(0.9f + 0.25f * bounce, 0.9f + 0.25f * bounce, w / 2, h / 2)
-            c.line("baby", w / 2, h * 0.42f, h * 0.14f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
-            c.line("yeeeaahh", w / 2, h * 0.64f, h * 0.2f, 0xFFFFEB3B.toInt(), bold = true, align = Paint.Align.CENTER)
-            c.restore()
-            c.line(pr.name, w / 2, h * 0.88f, h * 0.06f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
-        }
+        // the product name pops in and breathes
+        val pop = min(1f, t / 400f)
+        val scale = (0.6f + 0.4f * easeOut(pop)) * (1f + 0.03f * sin(t / 250f))
+        c.save(); c.scale(scale, scale, w / 2, h * 0.42f)
+        c.line(pr.name, w / 2, h * 0.48f, h * 0.2f, Color.WHITE, bold = true, align = Paint.Align.CENTER)
+        c.restore()
+        if (t > 700) c.block(pr.tagline, w * 0.12f, h * 0.58f, (w * 0.76f).toInt(), h * 0.055f, Color.WHITE, maxLines = 2, center = true)
+        c.line("скачать: dir-projects-site.vercel.app", w / 2, h * 0.9f, h * 0.035f, 0xCCFFFFFF.toInt(), align = Paint.Align.CENTER)
     }
 
     private fun easeOut(x: Float) = 1 - (1 - x) * (1 - x)

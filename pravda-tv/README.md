@@ -40,7 +40,9 @@ there, not in code.
   invidious / piped mirrors instead (the same community list stash uses).
 - **sync**: joining plays from the moment that's on air now; after buffering it snaps back to now instead of
   running behind (more than 2.5 s off = jump).
-- **ads** between videos are jhu's own products, with a "baby yeeeaahh" outro.
+- **new year's eve**: from 19:00 moscow on dec 31 a countdown runs on top of every channel, the last
+  minute big in the middle, then "с новым годом!".
+- **ads** between videos are jhu's own products.
 - **news**: the voice reads the hourly bulletin (whatever russian voice the device's text-to-speech has).
   every 3 minutes the feed is checked; a fresh headline about drones, rockets or a new block cuts into any
   channel ("срочно"), at most every 20 minutes. on дети only if the parents allow news.
@@ -57,16 +59,9 @@ there, not in code.
 
 ## дети parental controls
 
-in settings. the parents give the kid's birthdate and a photo (taken with the camera, or picked). the
-photo is checked only on the device and deleted right after: it needs real camera exif from this year
-(no metadata or a messenger/editor in the exif = rejected), exactly one face, and an age that matches the
-birthdate within 2.5 years (3 tries). 14 or older: no controls. younger: the parents decide, set a code,
-and the lock switches itself off when the kid turns 14. if the photo and the birthdate still don't match
-after the retries, the two ages are averaged (the 21-year-old-on-family-link case).
-
-the age estimate needs a face-age model in `app/src/main/assets/age_model.tflite` (float rgb face crop in,
-one number out: years, or 0..1 meaning 0..116). none ships, because the open ones are trained on datasets
-that aren't free to use; without it the face and exif are still checked and the birthdate decides the age.
+in settings. the parents give the kid's birthdate. 14 or older: no controls. younger: the parents
+decide, set a code, and the lock switches itself off when the kid turns 14. checking the age from a
+photo is coming later (the rules for it are already in `core/Parental.kt`).
 
 while locked: only дети (and the news, if allowed), and switching away, settings or the full app need the code.
 
@@ -82,7 +77,5 @@ a built debug apk is in [dist/](dist).
 
 ## known gaps
 
-- `frish` isn't found by search (it finds a school), so ночные ужасы falls back to errordan on odd hours
-  until the real channel link goes into schedule.json (`"url": "https://www.youtube.com/@..."`).
 - pipepipe-style playback is against youtube's terms and breaks when youtube changes things; the
   creators also get no ad money from these plays (see the open questions in plan.md).

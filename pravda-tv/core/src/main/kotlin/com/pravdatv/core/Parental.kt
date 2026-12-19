@@ -3,13 +3,12 @@ package com.pravdatv.core
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
  * the rules behind дети's parental controls. no android in here, so all of it is unit tested.
- * the photo itself never gets here: the app reads the exif and estimates the age on the device
- * and passes only those numbers in.
+ * for now the age comes from the birthdate alone; the photo age estimate is coming later and
+ * plugs in as [evaluate]'s estimatedAge.
  */
 object Parental {
     const val ADULT_AGE = 14.0
@@ -40,7 +39,7 @@ object Parental {
         when {
             estimatedAge == null -> {
                 effective = byBirth
-                why = "по дате рождения (оценка по фото недоступна на этом устройстве)"
+                why = "по дате рождения"
             }
             kotlin.math.abs(estimatedAge - byBirth) <= TOLERANCE_YEARS -> {
                 effective = byBirth
@@ -63,32 +62,6 @@ object Parental {
     }
 
     fun yearsBetween(from: LocalDate, to: LocalDate): Double = ChronoUnit.DAYS.between(from, to) / 365.25
-
-    /** what the photo's exif has to say, read on the device */
-    data class PhotoMeta(
-        val make: String?,
-        val model: String?,
-        /** exif DateTimeOriginal, "yyyy:MM:dd HH:mm:ss" */
-        val takenAt: String?,
-        val software: String?,
-    )
-
-    /** apps whose name in the exif means the photo went through them, not straight from a camera */
-    private val notACamera = listOf("telegram", "whatsapp", "vk", "vkontakte", "instagram", "photoshop", "gimp", "canva", "snapseed", "picsart", "midjourney", "dall", "stable diffusion", "firefly")
-
-    /** null when the photo is fine, else why it's not */
-    fun checkPhoto(meta: PhotoMeta, today: LocalDate): String? {
-        if (meta.make.isNullOrBlank() || meta.model.isNullOrBlank())
-            return "у фото нет данных камеры. сделайте новое фото камерой телефона (не скачанное и не из мессенджера)."
-        val sw = meta.software?.lowercase().orEmpty()
-        if (notACamera.any { it in sw }) return "фото прошло через ${meta.software}. нужно фото прямо с камеры."
-        val taken = meta.takenAt?.let {
-            runCatching { LocalDate.parse(it.take(10), DateTimeFormatter.ofPattern("yyyy:MM:dd")) }.getOrNull()
-        } ?: return "у фото нет даты съёмки. сделайте новое фото камерой."
-        if (taken.isAfter(today.plusDays(1))) return "дата съёмки в будущем"
-        if (taken.year != today.year) return "фото должно быть сделано в этом году (${today.year})"
-        return null
-    }
 
     fun newSalt(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
 

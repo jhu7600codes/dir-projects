@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- the parental photo goes to the app's cache for the camera app to write into, and is deleted right after -->
-<paths>
-    <cache-path name="photo" path="parental/" />
-</paths>

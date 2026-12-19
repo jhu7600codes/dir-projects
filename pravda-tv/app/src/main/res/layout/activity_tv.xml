@@ -77,6 +77,34 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
+    <!-- new year's eve: countdown from 19:00 moscow, big numbers for the last minute -->
+    <TextView
+        android:id="@+id/newYear"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_margin="16dp"
+        android:background="@drawable/badge_bg"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:textColor="@android:color/white"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/newYearBig"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center"
+        android:shadowColor="#000000"
+        android:shadowRadius="16"
+        android:textColor="@android:color/white"
+        android:textSize="140sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <!-- now playing bar -->
     <LinearLayout
         android:id="@+id/bar"

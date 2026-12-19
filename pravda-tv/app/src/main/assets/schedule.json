@@ -20,7 +20,7 @@
     "kids_offair":     { "kind": "offair",  "name": "передачи окончены", "text": "передачи окончены. до завтра!" },
 
     "errordan":        { "kind": "channel", "name": "errordan",         "query": "errordan" },
-    "frish":           { "kind": "channel", "name": "frish",            "query": "frish", "blockWords": ["frisch"] },
+    "frish":           { "kind": "channel", "name": "frish",            "url": "https://www.youtube.com/@frish_tv" },
 
     "pled_nullscapes": { "kind": "search",  "name": "nullscapes, flow by creo", "queries": ["nullscapes geometry dash", "flow by creo geometry dash", "creo geometry dash level"], "minSec": 90, "maxSec": 180 },
     "pled_acu":        { "kind": "search",  "name": "acu",              "queries": ["acu geometry dash", "acu geometry dash showcase"], "minSec": 90, "maxSec": 180 },

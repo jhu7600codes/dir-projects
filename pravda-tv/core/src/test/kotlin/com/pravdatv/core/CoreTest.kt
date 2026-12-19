@@ -170,14 +170,7 @@ class CoreTest {
         assertTrue(Parental.evaluate(null, today.plusDays(3), today, 1) is Parental.Verdict.Rejected)
     }
 
-    @Test fun photoChecks() {
-        val today = LocalDate.of(2026, 12, 19)
-        val ok = Parental.PhotoMeta("Google", "Pixel 3a", "2026:12:19 14:02:11", "HDR+ 1.0")
-        assertNull(Parental.checkPhoto(ok, today))
-        assertNotNull(Parental.checkPhoto(ok.copy(make = null), today))
-        assertNotNull(Parental.checkPhoto(ok.copy(takenAt = "2024:05:01 10:00:00"), today))
-        assertNotNull(Parental.checkPhoto(ok.copy(takenAt = null), today))
-        assertNotNull(Parental.checkPhoto(ok.copy(software = "Telegram"), today))
+    @Test fun pinHashing() {
         val salt = Parental.newSalt()
         assertEquals(Parental.hashPin("1234", salt), Parental.hashPin("1234", salt))
         assertTrue(Parental.hashPin("1234", salt) != Parental.hashPin("1235", salt))
