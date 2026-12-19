@@ -24,4 +24,4 @@ rootProject.name = "pravda-tv"
 // core: the tv clock, schedule, day planner, youtube catalog, news. plain kotlin, tested on the jvm.
 include(":core")
 // app: the android tv / phone app on top of core.
-// include(":app")
+include(":app")

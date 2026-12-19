@@ -6,6 +6,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
@@ -204,9 +205,13 @@ class NewPipeCatalog(
                 val url = source.url ?: channelUrl(sourceId, source.query ?: source.name) ?: return emptyList()
                 yt.channelVideos(url, source.take)
             }
-            SourceKind.SEARCH -> (listOfNotNull(source.query) + source.queries).flatMap { q ->
-                runCatching { yt.search(q, pages = if (source.queries.isEmpty()) 3 else 1) }.getOrDefault(emptyList())
-            }.distinctBy { it.id }
+            SourceKind.SEARCH -> {
+                val queries = listOfNotNull(source.query) + source.queries
+                val results = queries.map { q -> runCatching { yt.search(q, pages = if (source.queries.isEmpty()) 3 else 1) } }
+                // all of them failing is a network problem, not an empty search
+                if (results.all { it.isFailure }) throw results.first().exceptionOrNull()!!
+                results.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }
+            }
             SourceKind.OFFAIR -> emptyList()
         }
         if (list.isNotEmpty()) {
@@ -216,7 +221,7 @@ class NewPipeCatalog(
         return list
     }
 
-    private suspend fun channelUrl(sourceId: String, query: String): String? = lock.run {
+    private suspend fun channelUrl(sourceId: String, query: String): String? = lock.withLock {
         val file = File(dir, "channels.json")
         val known: MutableMap<String, String> = if (file.exists())
             runCatching { Lineup.json.decodeFromString<Map<String, String>>(file.readText()).toMutableMap() }.getOrDefault(mutableMapOf())

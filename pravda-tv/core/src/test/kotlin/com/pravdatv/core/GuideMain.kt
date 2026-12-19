@@ -27,6 +27,7 @@ fun main(args: Array<String>) = runBlocking {
     if (only.isNotEmpty()) return@runBlocking
     val b = Broadcast(lineup, catalog, dir, clock, yt)
     b.day(b.today()) { println("  planning: $it") }
+    println("validate changed plan: ${b.validate(b.today())}")
     val zone = lineup.zone
     fun t(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalTime().toString().take(5)
     for (c in lineup.channels) {

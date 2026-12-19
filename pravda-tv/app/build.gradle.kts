@@ -1,1 +1,81 @@
-// placeholder, replaced below
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.pravdatv.app"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.pravdatv.app"
+        // android tv 8+ and any phone from the last years
+        minSdk = 26
+        targetSdk = 34
+        versionCode = 1
+        versionName = "0.1.0"
+        // phones and tv boxes are arm; x86_64 for the emulator
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        // NewPipeExtractor uses java.time / nio
+        isCoreLibraryDesugaringEnabled = true
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    packaging {
+        resources.excludes += setOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
+    }
+
+    // the age model is memory-mapped straight from the apk
+    androidResources {
+        noCompress += "tflite"
+    }
+
+    lint {
+        // newpipe's rhino pulls in javax.script etc that android doesn't have; it never calls them
+        disable += setOf("InvalidPackage", "MissingTranslation")
+        abortOnError = true
+    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
+}
+
+dependencies {
+    implementation(project(":core"))
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
+
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // playback: the stream urls go straight into exoplayer, no youtube player
+    implementation("androidx.media3:media3-exoplayer:1.4.1")
+    implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
+
+    // дети's parental setup: finds the face in the photo, fully on the device (bundled model, no network)
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    // and estimates the age, if an age model is put in assets/age_model.tflite (see README)
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+
+    testImplementation("junit:junit:4.13.2")
+}

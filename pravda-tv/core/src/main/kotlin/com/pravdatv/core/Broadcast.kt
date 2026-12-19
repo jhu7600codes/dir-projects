@@ -1,6 +1,11 @@
 package com.pravdatv.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -56,45 +61,102 @@ class Broadcast(
     val clock: TvClock,
     private val yt: YouTube? = null,
 ) {
-    private val mutex = Mutex()
-    private val days = HashMap<String, Map<String, ChannelDay>>()
+    /** one lock per day: building tomorrow at 23:00 must not hold up what's on today */
+    private val locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val days = java.util.concurrent.ConcurrentHashMap<String, Map<String, ChannelDay>>()
+    private fun lockFor(day: LocalDate) = locks.getOrPut(day.toString()) { Mutex() }
 
     fun today(): LocalDate = Slots.dayOf(clock.now(), lineup.zone)
 
-    suspend fun day(day: LocalDate, onProgress: (String) -> Unit = {}): Map<String, ChannelDay> = mutex.withLock {
+    /**
+     * the plan for [day]: from memory, else from disk, else built (all sources fetched a few at a
+     * time, then planned). videos found gone by [validate] stay out of it.
+     */
+    suspend fun day(day: LocalDate, onProgress: (String) -> Unit = {}): Map<String, ChannelDay> {
         days[day.toString()]?.let { return it }
-        val file = File(dir, "plan/$day.json")
+        return lockFor(day).withLock { dayLocked(day, onProgress) }
+    }
+
+    private suspend fun dayLocked(day: LocalDate, onProgress: (String) -> Unit): Map<String, ChannelDay> {
+        days[day.toString()]?.let { return it }
+        val file = planFile(day)
         val cached = if (file.exists()) runCatching {
             Lineup.json.decodeFromString<List<ChannelDay>>(file.readText()).associateBy { it.channelId }
         }.getOrNull() else null
         val built = if (cached != null && cached.keys == lineup.channels.map { it.id }.toSet()) cached else {
-            var gone = emptySet<String>()
-            var plans: Map<String, ChannelDay>
-            var round = 0
-            while (true) {
-                val filtered = Catalog { id, src -> catalog.videos(id, src).filter { it.id !in gone } }
-                val planner = Planner(lineup, filtered)
-                plans = lineup.channels.associate { c ->
-                    onProgress(c.name)
-                    c.id to planner.plan(c, day)
-                }
-                if (yt == null || round >= 2) break
-                onProgress("проверка видео")
-                val missing = missingVideos(yt, plans.values.toList())
-                if (missing.isEmpty()) break
-                gone = gone + missing
-                round++
+            onProgress("загрузка каналов")
+            val sources = lineup.sources.values.count { it.kind != SourceKind.OFFAIR }
+            val failed = prefetch(onProgress)
+            if (failed * 3 > sources) throw java.io.IOException("нет связи с youtube ($failed из $sources источников)")
+            // with a few sources failing, the day is planned but not saved: the next start tries again
+            build(day, goneFor(day), onProgress, save = failed == 0)
+        }
+        remember(day, built)
+        return built
+    }
+
+    /**
+     * checks every video picked for [day] still exists (the plan's "before the day starts"
+     * check) and re-plans around the ones that are gone. true when the plan changed.
+     */
+    suspend fun validate(day: LocalDate): Boolean {
+        val yt = yt ?: return false
+        val plans = day(day)
+        val missing = missingVideos(yt, plans.values.toList())
+        if (missing.isEmpty()) return false
+        return lockFor(day).withLock {
+            val gone = goneFor(day) + missing
+            File(dir, "plan/$day.gone").writeText(gone.joinToString("\n"))
+            remember(day, build(day, gone, {}))
+            true
+        }
+    }
+
+    /**
+     * fetches every source's video list, a few at a time. returns how many failed (network,
+     * youtube errors); too many and there's no point planning a day of "технический перерыв".
+     */
+    private suspend fun prefetch(onProgress: (String) -> Unit): Int = coroutineScope {
+        val gate = Semaphore(4)
+        var done = 0
+        var failed = 0
+        lineup.sources.filter { it.value.kind != SourceKind.OFFAIR }.map { (id, src) ->
+            async {
+                val ok = gate.withPermit { runCatching { catalog.videos(id, src) }.isSuccess }
+                synchronized(this@Broadcast) { done++; if (!ok) failed++ }
+                onProgress("каналы: $done из ${lineup.sources.size}")
             }
+        }.awaitAll()
+        failed
+    }
+
+    private suspend fun build(day: LocalDate, gone: Set<String>, onProgress: (String) -> Unit, save: Boolean = true): Map<String, ChannelDay> {
+        val filtered = Catalog { id, src -> catalog.videos(id, src).filter { it.id !in gone } }
+        val planner = Planner(lineup, filtered)
+        val plans = lineup.channels.associate { c ->
+            onProgress(c.name)
+            c.id to planner.plan(c, day)
+        }
+        if (save) {
+            val file = planFile(day)
             file.parentFile.mkdirs()
             file.writeText(Lineup.json.encodeToString(plans.values.toList()))
-            plans
         }
-        days[day.toString()] = built
+        return plans
+    }
+
+    private fun planFile(day: LocalDate) = File(dir, "plan/$day.json")
+
+    private fun goneFor(day: LocalDate): Set<String> =
+        File(dir, "plan/$day.gone").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+
+    private fun remember(day: LocalDate, plans: Map<String, ChannelDay>) {
+        days[day.toString()] = plans
         // drop old days from memory and disk
         val keep = setOf(day.toString(), day.plusDays(1).toString(), day.minusDays(1).toString())
         days.keys.retainAll(keep)
-        File(dir, "plan").listFiles()?.filter { it.nameWithoutExtension !in keep }?.forEach { it.delete() }
-        built
+        locks.keys.retainAll(keep)
+        File(dir, "plan").listFiles()?.filter { it.name.substringBefore('.') !in keep }?.forEach { it.delete() }
     }
 
     /** what [channelId] is showing at [ms] (default: now) */
