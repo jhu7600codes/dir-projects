@@ -20,7 +20,8 @@ android {
         buildConfigField("String", "PLANS_URL", "\"https://kicqdpzodcwiuzrdriie.supabase.co\"")
         buildConfigField("String", "PLANS_KEY", "\"sb_publishable_hwEmdxrj1_TsoUAzkeqxMA_K_nh5qBa\"")
         // tvs and phones are arm; the voice's native libs make every other abi expensive
-        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
+        // -Pabis=x86_64 for an emulator build
+        ndk { abiFilters += (findProperty("abis") as String?)?.split(",")?.toSet() ?: setOf("arm64-v8a", "armeabi-v7a") }
     }
 
     buildTypes {

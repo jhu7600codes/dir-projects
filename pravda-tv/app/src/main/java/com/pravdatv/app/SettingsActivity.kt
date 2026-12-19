@@ -49,6 +49,16 @@ class SettingsActivity : AppCompatActivity() {
             else -> "выключен"
         }) { startActivity(Intent(this, ParentalActivity::class.java)) }
         Ui.button(list, "собрать программу на сегодня заново") { rebuild() }
+        Ui.button(list, "проверить голос") { (speaker ?: Speaker(this).also { speaker = it }).say("Правда ТВ. Проверка голоса. Раз, два, три.") { build() } }
+        if (File(filesDir, "voice-busy").exists()) Ui.button(list, "denis упал, попробовать его снова") {
+            File(filesDir, "voice-busy").delete(); restart()
+        }
+        Ui.button(list, "скопировать журнал голоса") {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("журнал голоса", "версия ${BuildConfig.VERSION_NAME}\n" + VoiceLog.text()))
+            android.widget.Toast.makeText(this, "скопировано", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        Ui.text(list, "журнал голоса:\n" + VoiceLog.apply { init(this@SettingsActivity) }.text().lines().takeLast(25).joinToString("\n"), dim = true)
         Ui.text(list, "эфир идёт по московскому времени, у всех одновременно. часы устройства поправлены на ${app.clock.offsetMs} мс.\n" +
             "видео берутся с youtube напрямую (без плеера и рекламы youtube), а если youtube не отдаёт ссылку, через зеркала invidious / piped.\n" +
             "версия ${BuildConfig.VERSION_NAME}", dim = true)
@@ -60,6 +70,19 @@ class SettingsActivity : AppCompatActivity() {
             val dir = File(filesDir, "tv")
             File(dir, "plan").deleteRecursively()
             File(dir, "catalog").deleteRecursively()
+            restart()
+        }
+    }
+
+    private var speaker: Speaker? = null
+
+    override fun onDestroy() {
+        speaker?.release()
+        super.onDestroy()
+    }
+
+    private fun restart() {
+        run {
             val i = packageManager.getLaunchIntentForPackage(packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(i)
             Runtime.getRuntime().exit(0)

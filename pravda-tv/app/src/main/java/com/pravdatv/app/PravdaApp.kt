@@ -36,9 +36,11 @@ class PravdaApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        VoiceLog.init(this)
         // a crash leaves its reason behind, shown on the next start so it can be screenshotted
         val before = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { VoiceLog.add("краш в ${t.name}: ${e.stackTraceToString().lines().take(6).joinToString(" | ")}") }
             runCatching { File(filesDir, "last-crash.txt").writeText("${t.name}: ${e.stackTraceToString().take(1500)}") }
             before?.uncaughtException(t, e)
         }

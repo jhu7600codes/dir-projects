@@ -41,6 +41,7 @@ class Speaker(context: Context) {
     private val systemDone = HashMap<String, () -> Unit>()
 
     init {
+        VoiceLog.init(app)
         Voice.load(app) { ok -> if (!ok) main.post { startSystemVoice() } }
     }
 
@@ -50,14 +51,18 @@ class Speaker(context: Context) {
         @Suppress("NAME_SHADOWING") val text = text.replace("ПРАВДА ТВ", "Правда ТВ")
         stop()
         val my = turn.get()
-        when {
-            Voice.ready -> Voice.worker.execute {
+        // while denis is still loading the job just waits behind the loading on his thread
+        VoiceLog.add("сказать «${text.take(30)}» через " + when { Voice.ready -> "denis"; Voice.loading -> "denis (ещё грузится)"; systemReady -> "голос устройства"; else -> "никак (тишина)" })
+        if (Voice.ready || Voice.loading) Voice.worker.execute {
+                if (!Voice.ready) { main.post { if (turn.get() == my) other(text, pitch, rate, onDone) }; return@execute }
                 try {
                     if (turn.get() != my) return@execute
                     val audio = Voice.speak(text, rate)
                     if (turn.get() != my) return@execute
-                    if (audio != null) play(audio.first, audio.second, my)
+                    if (audio == null) VoiceLog.add("denis ничего не сгенерировал")
+                    else play(audio.first, audio.second, my)
                 } catch (e: Throwable) {
+                    VoiceLog.err("denis сломался", e)
                     // never let the voice take the app down: drop to the device's voice from now on
                     Log.w(TAG, "built-in voice broke", e)
                     Voice.ready = false
@@ -65,6 +70,12 @@ class Speaker(context: Context) {
                 }
                 main.post { if (turn.get() == my) onDone() }
             }
+        else other(text, pitch, rate, onDone)
+    }
+
+    /** the device's voice, or silence */
+    private fun other(text: String, pitch: Float, rate: Float, onDone: () -> Unit) {
+        when {
             systemReady -> system?.let { tts ->
                 val id = UUID.randomUUID().toString()
                 synchronized(systemDone) { systemDone.clear(); systemDone[id] = onDone }
@@ -92,6 +103,7 @@ class Speaker(context: Context) {
         track = t
         try {
             t.play()
+            VoiceLog.add("играю ${"%.1f".format(samples.size / rate.toFloat())} с, громкость звука медиа см. на устройстве")
             var at = 0
             val chunk = rate / 10
             while (at < samples.size && turn.get() == my) {
@@ -105,7 +117,7 @@ class Speaker(context: Context) {
                 while (turn.get() == my && t.playState == AudioTrack.PLAYSTATE_PLAYING && t.playbackHeadPosition < endFrames) Thread.sleep(20)
             }
         } catch (e: Throwable) {
-            Log.w(TAG, "playback", e)
+            VoiceLog.err("звук не играет", e)
         } finally {
             track = null
             runCatching { t.stop() }
@@ -129,12 +141,14 @@ class Speaker(context: Context) {
 
     private fun startSystemVoice() {
         if (system != null) return
+        VoiceLog.add("пробую голос устройства")
         lateinit var tts: TextToSpeech
         tts = TextToSpeech(app) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val r = tts.setLanguage(Locale("ru", "RU"))
                 systemReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
-            }
+                VoiceLog.add("голос устройства: ${tts.defaultEngine}, русский " + if (systemReady) "есть" else "нет ($r)")
+            } else VoiceLog.add("голоса на устройстве нет ($status)")
         }
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
@@ -155,7 +169,7 @@ class Speaker(context: Context) {
         val worker = Executors.newSingleThreadExecutor { Thread(it, "voice").apply { priority = Thread.NORM_PRIORITY + 1 } }
         @Volatile var ready = false
         private var tts: OfflineTts? = null
-        private var loading = false
+        @Volatile var loading = false
         private val waiting = ArrayList<(Boolean) -> Unit>()
 
         fun load(context: Context, then: (Boolean) -> Unit) {
@@ -171,13 +185,18 @@ class Speaker(context: Context) {
                     // a crash inside the native voice can't be caught, so a marker file is left while
                     // it works: still there at the next start means it took the app down, never again
                     val marker = File(context.filesDir, "voice-busy")
+                    VoiceLog.add("denis грузится")
+                    val t0 = System.currentTimeMillis()
                     if (marker.exists()) {
-                        Log.w(TAG, "built-in voice crashed last time, skipping it")
+                        VoiceLog.add("denis упал в прошлый раз, пропускаю (в настройках можно попробовать снова)")
                         false
                     } else {
                         busy = marker
                         guarded {
-                            check(piperPhonemizeInitialize(espeakData(context)) > 0) { "espeak-ng didn't start" }
+                            val data = espeakData(context)
+                            val init = piperPhonemizeInitialize(data)
+                            VoiceLog.add("espeak: $init (${File(data).list()?.size} файлов)")
+                            check(init > 0) { "espeak-ng didn't start" }
                             tts = OfflineTts(
                                 context.assets,
                                 OfflineTtsConfig(
@@ -188,12 +207,13 @@ class Speaker(context: Context) {
                                 ),
                             )
                             // one short word through the whole chain, so a bad voice shows up now and not mid-news
-                            checkNotNull(speak("да", 1f)) { "the voice said nothing" }
+                            val test = checkNotNull(speak("да", 1f)) { "the voice said nothing" }
+                            VoiceLog.add("denis готов за ${System.currentTimeMillis() - t0} мс, тест: ${test.first.size} сэмплов")
                         }
                         true
                     }
                 } catch (e: Throwable) {
-                    Log.w(TAG, "built-in voice failed", e)
+                    VoiceLog.err("denis не загрузился", e)
                     false
                 }
                 val cbs = synchronized(this) { ready = ok; failed = !ok; loading = false; waiting.toList().also { waiting.clear() } }
@@ -255,4 +275,33 @@ class Speaker(context: Context) {
     }
 
     companion object { private const val TAG = "Speaker" }
+}
+
+/** what the voice did, newest last, kept in a file so it survives crashes; shown in the settings */
+object VoiceLog {
+    private var file: File? = null
+    private val lines = ArrayDeque<String>()
+
+    fun init(context: Context): Unit = synchronized(this) {
+        if (file != null) return
+        val f = File(context.applicationContext.filesDir, "voice-log.txt")
+        file = f
+        runCatching { lines.addAll(f.readLines().takeLast(MAX)) }
+        add("--- запуск ---")
+    }
+
+    fun add(msg: String) {
+        Log.i("VoiceLog", msg)
+        synchronized(this) {
+            lines += java.time.LocalTime.now().withNano(0).toString() + " " + msg
+            while (lines.size > MAX) lines.removeFirst()
+            runCatching { file?.writeText(lines.joinToString("\n")) }
+        }
+    }
+
+    fun err(msg: String, e: Throwable) = add("$msg: ${e.javaClass.simpleName}: ${e.message}")
+
+    fun text() = synchronized(this) { lines.joinToString("\n") }
+
+    private const val MAX = 60
 }
