@@ -42,6 +42,8 @@ class Speaker(context: Context) {
 
     /** says [text], replacing whatever was being said; [onDone] on the main thread when finished (or at once when there's no voice) */
     fun say(text: String, pitch: Float = 1f, rate: Float = 1f, onDone: () -> Unit = {}) {
+        // the caps name gets spelled out letter by letter by some voices
+        @Suppress("NAME_SHADOWING") val text = text.replace("ПРАВДА ТВ", "Правда ТВ")
         silent?.let { main.removeCallbacks(it) }
         if (!ready) {
             // no voice: pretend to talk for about as long as it would take

@@ -34,7 +34,7 @@ class ParentalActivity : AppCompatActivity() {
         val s = app.settings
         val exp = s.expiresOn
         Ui.text(list, buildString {
-            append(if (s.locked(today)) "включён: на этом устройстве только «ПРАВДА ТВ: дети».\n" else "выключен.\n")
+            append(if (s.locked(today)) "включён: на этом устройстве только «ПРАВДА ТВ: Дети».\n" else "выключен.\n")
             if (exp != null) append("отключится сам $exp (ребёнку исполнится 14).\n")
             if (s.ageWhy.isNotEmpty()) append("возраст: ${s.effectiveAge.toInt()}, ${s.ageWhy}.")
         })

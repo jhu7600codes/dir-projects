@@ -10,33 +10,33 @@
     "kurzgesagt":      { "kind": "channel", "name": "kurzgesagt",       "url": "https://www.youtube.com/@kurzgesagt" },
     "jon_bringus":     { "kind": "channel", "name": "jon bringus",      "query": "jon bringus" },
     "durevvpn":        { "kind": "channel", "name": "durevvpn",         "query": "durevvpn" },
-    "calm_music":      { "kind": "search",  "name": "спокойная инструментальная музыка", "query": "спокойная инструментальная музыка", "minSec": 600 },
+    "calm_music":      { "kind": "search",  "name": "Спокойная инструментальная музыка", "query": "спокойная инструментальная музыка", "minSec": 600 },
     "bringus_studios": { "kind": "channel", "name": "bringus studios",  "query": "bringus studios" },
     "kotiynet":        { "kind": "channel", "name": "kotiynet",         "query": "kotiynet" },
 
     "alex_boyko":      { "kind": "channel", "name": "alex boyko",       "query": "alex boyko" },
-    "poznavatelno":    { "kind": "search",  "name": "познавательно",    "query": "познавательные видео для детей", "queries": ["интересные факты для детей", "научные мультики для детей"], "minSec": 180, "maxSec": 1800 },
-    "smeshariki":      { "kind": "channel", "name": "смешарики",        "query": "смешарики официальный канал" },
-    "kids_offair":     { "kind": "offair",  "name": "передачи окончены", "text": "передачи окончены. до завтра!" },
+    "poznavatelno":    { "kind": "search",  "name": "Познавательно",    "query": "познавательные видео для детей", "queries": ["интересные факты для детей", "научные мультики для детей"], "minSec": 180, "maxSec": 1800 },
+    "smeshariki":      { "kind": "channel", "name": "Смешарики",        "query": "смешарики официальный канал" },
+    "kids_offair":     { "kind": "offair",  "name": "Передачи окончены", "text": "передачи окончены. до завтра!" },
 
     "errordan":        { "kind": "channel", "name": "errordan",         "query": "errordan" },
     "frish":           { "kind": "channel", "name": "frish",            "url": "https://www.youtube.com/@frish_tv" },
 
     "pled_nullscapes": { "kind": "search",  "name": "nullscapes, flow by creo", "queries": ["nullscapes geometry dash", "flow by creo geometry dash", "creo geometry dash level"], "minSec": 90, "maxSec": 180 },
     "pled_acu":        { "kind": "search",  "name": "acu",              "queries": ["acu geometry dash", "acu geometry dash showcase"], "minSec": 90, "maxSec": 180 },
-    "pled_chill":      { "kind": "search",  "name": "чиллые gd шоукейсы", "queries": ["chill geometry dash showcase", "relaxing geometry dash level", "geometry dash art level showcase"], "minSec": 90, "maxSec": 180, "blockWords": ["extreme demon", "top 1"] },
+    "pled_chill":      { "kind": "search",  "name": "Чиллые gd шоукейсы", "queries": ["chill geometry dash showcase", "relaxing geometry dash level", "geometry dash art level showcase"], "minSec": 90, "maxSec": 180, "blockWords": ["extreme demon", "top 1"] },
 
-    "ritm_easy":       { "kind": "search",  "name": "лёгкие",           "queries": ["geometry dash easy level showcase", "geometry dash normal level showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["demon", "insane", "impossible", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
-    "ritm_medium":     { "kind": "search",  "name": "средние",          "queries": ["geometry dash hard level showcase", "geometry dash harder level showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["extreme", "impossible", "insane demon", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
-    "ritm_hard":       { "kind": "search",  "name": "сложные",          "queries": ["geometry dash easy demon showcase", "geometry dash medium demon showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["extreme", "impossible", "insane demon", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
-    "ritm_classic":    { "kind": "search",  "name": "старая классика",  "queries": ["geometry dash 1.9 classic level", "geometry dash old classic levels", "geometry dash 2.0 level showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["extreme", "impossible", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
+    "ritm_easy":       { "kind": "search",  "name": "Лёгкие",           "queries": ["geometry dash easy level showcase", "geometry dash normal level showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["demon", "insane", "impossible", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
+    "ritm_medium":     { "kind": "search",  "name": "Средние",          "queries": ["geometry dash hard level showcase", "geometry dash harder level showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["extreme", "impossible", "insane demon", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
+    "ritm_hard":       { "kind": "search",  "name": "Сложные",          "queries": ["geometry dash easy demon showcase", "geometry dash medium demon showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["extreme", "impossible", "insane demon", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
+    "ritm_classic":    { "kind": "search",  "name": "Старая классика",  "queries": ["geometry dash 1.9 classic level", "geometry dash old classic levels", "geometry dash 2.0 level showcase"], "minSec": 60, "maxSec": 180, "blockWords": ["extreme", "impossible", "slaughterhouse", "tartarus", "acheron", "grief", "kocmoc", "bloodbath", "abyss of darkness", "top 1", "extreme", "impossible", "hardest"] },
 
-    "ad_impossible":     { "kind": "search", "name": "импосибл-уровни",       "queries": ["geometry dash impossible level", "geometry dash impossible level showcase"], "minSec": 45, "maxSec": 420 },
-    "ad_extreme":        { "kind": "search", "name": "экстремальные демоны",  "queries": ["geometry dash extreme demon verified", "exasperation geometry dash", "grief geometry dash", "carmine bullet geometry dash", "kocmoc unleashed geometry dash"], "minSec": 45, "maxSec": 420 },
-    "ad_old_impossible": { "kind": "search", "name": "старые импосибл-уровни", "queries": ["geometry dash old impossible level", "old slaughterhouse geometry dash", "geometry dash 2.1 impossible level"], "minSec": 45, "maxSec": 420 },
-    "ad_practically":    { "kind": "search", "name": "практически невозможные", "queries": ["geometry dash practically impossible level", "ton 618 geometry dash", "open window geometry dash"], "minSec": 45, "maxSec": 420 },
-    "ad_top":            { "kind": "search", "name": "топ демонлиста",        "queries": ["geometry dash top 1 demonlist", "artemis 13 geometry dash", "geometry dash hardest level verified"], "minSec": 45, "maxSec": 420 },
-    "ad_music":          { "kind": "search", "name": "музыка ада",            "queries": ["the human limit song", "the beast i worship song"], "minSec": 60, "maxSec": 600, "blockWords": ["reaction", "реакция"] }
+    "ad_impossible":     { "kind": "search", "name": "Импосибл-уровни",       "queries": ["geometry dash impossible level", "geometry dash impossible level showcase"], "minSec": 45, "maxSec": 420 },
+    "ad_extreme":        { "kind": "search", "name": "Экстремальные демоны",  "queries": ["geometry dash extreme demon verified", "exasperation geometry dash", "grief geometry dash", "carmine bullet geometry dash", "kocmoc unleashed geometry dash"], "minSec": 45, "maxSec": 420 },
+    "ad_old_impossible": { "kind": "search", "name": "Старые импосибл-уровни", "queries": ["geometry dash old impossible level", "old slaughterhouse geometry dash", "geometry dash 2.1 impossible level"], "minSec": 45, "maxSec": 420 },
+    "ad_practically":    { "kind": "search", "name": "Практически невозможные", "queries": ["geometry dash practically impossible level", "ton 618 geometry dash", "open window geometry dash"], "minSec": 45, "maxSec": 420 },
+    "ad_top":            { "kind": "search", "name": "Топ демонлиста",        "queries": ["geometry dash top 1 demonlist", "artemis 13 geometry dash", "geometry dash hardest level verified"], "minSec": 45, "maxSec": 420 },
+    "ad_music":          { "kind": "search", "name": "Музыка ада",            "queries": ["the human limit song", "the beast i worship song"], "minSec": 60, "maxSec": 600, "blockWords": ["reaction", "реакция"] }
   },
 
   "channels": [
@@ -56,7 +56,7 @@
       ]
     },
     {
-      "id": "deti", "number": 2, "name": "ПРАВДА ТВ: дети", "logo": "deti", "kids": true,
+      "id": "deti", "number": 2, "name": "ПРАВДА ТВ: Дети", "logo": "deti", "kids": true,
       "description": "для детей, без серьёзного",
       "backup": "smeshariki",
       "slots": [
@@ -70,30 +70,30 @@
       ]
     },
     {
-      "id": "horror", "number": 3, "name": "ночные ужасы", "logo": "main",
+      "id": "horror", "number": 3, "name": "Ночные ужасы", "logo": "main",
       "description": "для тех, кто засыпает под телик",
       "adEveryMinutes": 30,
       "backup": "errordan",
       "rotate": { "everyHours": 1, "sources": ["errordan", "frish"] }
     },
     {
-      "id": "news", "number": 4, "name": "ПРАВДА ТВ: новости", "logo": "main", "kind": "news",
+      "id": "news", "number": 4, "name": "ПРАВДА ТВ: Новости", "logo": "main", "kind": "news",
       "description": "выпуск новостей каждый час"
     },
     {
-      "id": "pled", "number": 5, "name": "плед", "logo": "main", "group": "ПРАВДА ТВ",
+      "id": "pled", "number": 5, "name": "ПРАВДА ТВ: Плед", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "уютные чиллые gd шоукейсы",
       "adEveryMinutes": 20,
       "rotate": { "everyHours": 1, "sources": ["pled_nullscapes", "pled_acu", "pled_chill"] }
     },
     {
-      "id": "ritm", "number": 6, "name": "ритм", "logo": "main", "group": "ПРАВДА ТВ",
+      "id": "ritm", "number": 6, "name": "ПРАВДА ТВ: Ритм", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "gd шоукейсы по сложности, без инсейна",
       "adEveryMinutes": 20,
       "rotate": { "everyHours": 1, "sources": ["ritm_easy", "ritm_medium", "ritm_hard", "ritm_classic"] }
     },
     {
-      "id": "ad", "number": 7, "name": "ад", "logo": "main", "group": "ПРАВДА ТВ",
+      "id": "ad", "number": 7, "name": "ПРАВДА ТВ: Ад", "logo": "main", "group": "ПРАВДА ТВ",
       "description": "практически невозможные уровни",
       "intro": "ad_music",
       "adEveryMinutes": 20,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ПРАВДА ТВ</string>
-    <string name="news_only_label">ПРАВДА ТВ: новости</string>
+    <string name="news_only_label">ПРАВДА ТВ: Новости</string>
 </resources>
