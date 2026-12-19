@@ -173,34 +173,52 @@ class TvActivity : AppCompatActivity() {
         }
     }
 
-    /** dec 31 from 19:00 (tv time): a countdown on top of every channel, the last minute big in the middle */
+    private val newYearLive by lazy { NewYearLive(this, app.yt.http, lifecycleScope, findViewById(R.id.newYearLive)) }
+
+    /**
+     * dec 31 from 19:00 (tv time): a countdown on top of every channel. the last 3 minutes and the
+     * first minute of the year: россия 1 live for the куранты, or, if it won't load, the last minute
+     * in big numbers and "с новым годом!".
+     */
     private fun newYear() {
         val small = findViewById<TextView>(R.id.newYear)
         val big = findViewById<TextView>(R.id.newYearBig)
-        val now = java.time.Instant.ofEpochMilli(app.clock.now()).atZone(app.lineup.zone)
-        val next = now.year + 1
-        val midnight = java.time.LocalDate.of(next, 1, 1).atStartOfDay(app.lineup.zone)
-        val left = (midnight.toInstant().toEpochMilli() - app.clock.now() + 999) / 1000
-        val afterMs = now.toInstant().toEpochMilli() - java.time.LocalDate.of(now.year, 1, 1).atStartOfDay(app.lineup.zone).toInstant().toEpochMilli()
+        val nowMs = app.clock.now()
+        val now = Instant.ofEpochMilli(nowMs).atZone(app.lineup.zone)
+        val midnight = LocalDate.of(now.year + 1, 1, 1).atStartOfDay(app.lineup.zone).toInstant().toEpochMilli()
+        val left = (midnight - nowMs + 999) / 1000
+        val afterMs = nowMs - LocalDate.of(now.year, 1, 1).atStartOfDay(app.lineup.zone).toInstant().toEpochMilli()
+        val eve = now.monthValue == 12 && now.dayOfMonth == 31 && now.hour >= 19
+        val firstMinute = now.monthValue == 1 && now.dayOfMonth == 1 && afterMs < 60_000
+        val kuranty = (eve && left <= 180) || firstMinute
+
+        if (kuranty && !newYearLive.failed) {
+            if (!newYearLive.on) { newYearLive.start(); player.muted = true; speaker.stop() }
+        } else if (newYearLive.on) {
+            // back to the channel; the news starts reading again
+            newYearLive.stop(); player.muted = false; newsSpoken = null
+        }
+        if (!eve && !firstMinute && newYearLive.failed) newYearLive.reset()
+        val live = newYearLive.on
+
         when {
-            // the first minute of the year
-            now.monthValue == 1 && now.dayOfMonth == 1 && afterMs < 60_000 -> {
+            firstMinute && live -> { big.visibility = View.GONE; small.text = "с новым годом!"; small.visibility = View.VISIBLE }
+            firstMinute -> {
                 small.visibility = View.GONE
                 big.textSize = 64f
                 big.text = "с новым годом!\n${now.year}"
                 big.visibility = View.VISIBLE
             }
-            now.monthValue == 12 && now.dayOfMonth == 31 && now.hour >= 19 -> {
-                if (left <= 60) {
-                    small.visibility = View.GONE
-                    big.textSize = 140f
-                    big.text = left.coerceAtLeast(0).toString()
-                    big.visibility = View.VISIBLE
-                } else {
-                    big.visibility = View.GONE
-                    small.text = "до нового года: %d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60)
-                    small.visibility = View.VISIBLE
-                }
+            eve && left <= 60 && !live -> {
+                small.visibility = View.GONE
+                big.textSize = 140f
+                big.text = left.coerceAtLeast(0).toString()
+                big.visibility = View.VISIBLE
+            }
+            eve -> {
+                big.visibility = View.GONE
+                small.text = "до нового года: %d:%02d:%02d".format(left / 3600, left / 60 % 60, left % 60)
+                small.visibility = View.VISIBLE
             }
             else -> { small.visibility = View.GONE; big.visibility = View.GONE }
         }
@@ -256,8 +274,8 @@ class TvActivity : AppCompatActivity() {
                 adView.product = products.getOrNull(item.adIndex % products.size.coerceAtLeast(1))
                 adView.startMs = item.startMs
                 adView.lengthMs = item.durationMs
-                // the voice only from the start: joining halfway, it would talk over the outro
-                if (app.clock.now() - item.startMs < 2_000 && adSpoken != item) {
+                // the voice only from the start, and never over the куранты
+                if (app.clock.now() - item.startMs < 2_000 && adSpoken != item && !newYearLive.on) {
                     adSpoken = item
                     adView.product?.let { pr ->
                         speaker.say("${pr.name}. ${pr.tagline}.")
@@ -300,7 +318,7 @@ class TvActivity : AppCompatActivity() {
     }
 
     private fun readHeadline(item: PlanItem, prefix: String = "") {
-        if (shown != item || breakingUntil > 0) return
+        if (shown != item || breakingUntil > 0 || newYearLive.on) return
         val h = headlines.getOrNull(newsIndex) ?: return
         newsView.index = newsIndex
         speaker.say(prefix + h.title + ".") {
@@ -327,7 +345,7 @@ class TvActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ breaking news
 
     private fun breaking(h: Headline) {
-        if (!app.settings.breakingNews || newsOnly) return
+        if (!app.settings.breakingNews || newsOnly || newYearLive.on) return
         val ch = channel(channelId)
         if (ch.kind == ChannelKind.NEWS) return
         // дети: only if the parents allow the news
@@ -600,6 +618,7 @@ class TvActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        newYearLive.stop()
         player.release()
         speaker.release()
         super.onDestroy()

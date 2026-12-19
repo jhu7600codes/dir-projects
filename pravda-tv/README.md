@@ -41,7 +41,8 @@ there, not in code.
 - **sync**: joining plays from the moment that's on air now; after buffering it snaps back to now instead of
   running behind (more than 2.5 s off = jump).
 - **new year's eve**: from 19:00 moscow on dec 31 a countdown runs on top of every channel, the last
-  minute big in the middle, then "с новым годом!".
+  minute big in the middle, then "с новым годом!". the last 3 minutes and the first minute of the year
+  play россия 1 live from smotrim.ru for the куранты (if it doesn't load, the big countdown instead).
 - **ads** between videos are jhu's own products.
 - **news**: the voice reads the hourly bulletin (whatever russian voice the device's text-to-speech has).
   every 3 minutes the feed is checked; a fresh headline about drones, rockets or a new block cuts into any

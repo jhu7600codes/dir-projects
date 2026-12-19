@@ -55,6 +55,12 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+android.testOptions.unitTests.isIncludeAndroidResources = true
+android.testOptions.unitTests.all {
+    // robolectric downloads its android jars itself; the mirror, since maven central rate-limits
+    it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+}
+
 dependencies {
     implementation(project(":core"))
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.4")
@@ -68,7 +74,10 @@ dependencies {
     // playback: the stream urls go straight into exoplayer, no youtube player
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-datasource-okhttp:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
+    // renders the screens to png on the jvm (./gradlew :app:testDebugUnitTest --tests '*ScreenShots*')
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
