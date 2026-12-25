@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jhu7600codes.hexdirect" android:versionCode="1" android:versionName="1.0">
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.jhu7600codes.hexdirect" android:versionCode="2" android:versionName="1.1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <application android:label="hex direct" android:icon="@drawable/icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">

@@ -28,6 +28,7 @@ import org.json.JSONObject;
 public class Main extends Activity {
     static final String[] SITES = {"hxagon.xyz", "hexagon.pw"};
     static final String[] SPARE = {"104.21.12.167", "172.67.152.208"}; // both sites live behind cloudflare, any of its doors works
+    static int crashes;
     final ExecutorService pool = Executors.newFixedThreadPool(4);
     String site, hook, agent; WebView web; TextView status; ProgressBar bar;
     volatile Network real; volatile boolean refused; volatile String details = ""; volatile Direct direct;
@@ -55,6 +56,7 @@ public class Main extends Activity {
                 if ("https".equals(sc) || "http".equals(sc)) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (ActivityNotFoundException ignored) { }
                 return true;
             }
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail g) { if (++crashes < 3) recreate(); else finish(); return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return ours(r.getUrl()) ? serve(r) : null; }
         });
         start();
@@ -72,7 +74,13 @@ public class Main extends Activity {
             log.append("vpn: ").append(vpn ? "on" : "off").append('\n');
             if (n == null) log.append("no wifi or mobile network found\n");
             else {
-                Direct d = new Direct(this::open, (SSLSocketFactory) SSLSocketFactory.getDefault()); me = d.probe(host, log); direct = d;
+                Direct d = new Direct(this::open, (SSLSocketFactory) SSLSocketFactory.getDefault());
+                if (!vpn || free(n)) me = d.probe(host, log);
+                if (me == null && vpn) { // the vpn is strict, so ask root for help
+                    if (refused) log.append("the vpn doesn't let apps around it\n");
+                    say("asking for root.."); if (help(log)) { say("finding a way to " + host + ".."); me = d.probe(host, log); }
+                }
+                direct = d;
             }
             if (me != null) log.append("the site sees: ").append(me.get("ip")).append(", ").append(me.get("loc")).append('\n');
             details = log.toString(); final Map<String, String> m = me;
@@ -81,7 +89,7 @@ public class Main extends Activity {
                 bar.setVisibility(View.GONE);
                 if (m != null) {
                     status.setText("connected as " + new Locale("", String.valueOf(m.get("loc"))).getDisplayCountry(Locale.ENGLISH).toLowerCase(Locale.ENGLISH) + (vpn ? ", around the vpn" : ". turn the vpn on if the page looks broken")); web.loadUrl("https://" + host + "/");
-                } else { status.setText("couldn't get through, tap here"); web.loadDataWithBaseURL(null, page(refused ? "your vpn doesn't let apps go around it. in the vpn app, turn off \"block connections without vpn\" (also in android's vpn settings), or use one that allows bypass. then tap retry." : n == null ? "no internet. connect and tap retry." : "every way got blocked on this network. try mobile data instead of wifi (or the other way), then tap retry."), "text/html", "utf-8", null); }
+                } else { status.setText("couldn't get through, tap here"); web.loadDataWithBaseURL(null, page(refused && relay == 0 ? "your vpn is strict, so i need root to go around it. tap retry and allow hex direct in your root app (magisk, kernelsu..). if it doesn't ask, turn it on for hex direct in there." : n == null ? "no internet. connect and tap retry." : "every way got blocked on this network. try mobile data instead of wifi (or the other way), then tap retry."), "text/html", "utf-8", null); }
             });
         });
     }
@@ -104,12 +112,39 @@ public class Main extends Activity {
         try { for (InetAddress a : n.getAllByName(host)) if (a instanceof Inet4Address) to.add(a); } catch (IOException ignored) { }
         IOException last = null;
         for (InetAddress a : to) {
+            if (relay != 0) try { return Relay.ask(relay, key, n.getNetworkHandle(), a, Math.min(timeout, 4000)); } catch (IOException e) { last = e; continue; }
             Socket s = new Socket();
             try { n.bindSocket(s); s.connect(new InetSocketAddress(a, port), Math.min(timeout, 4000)); return s; }
             catch (IOException e) { last = e; if (String.valueOf(e.getMessage()).contains("EPERM") || String.valueOf(e.getCause()).contains("EPERM")) refused = true; try { s.close(); } catch (IOException ignored) { } }
         }
         throw last;
     }
+
+    /** does the vpn let us pick the network ourselves? */
+    boolean free(Network n) {
+        try (Socket s = new Socket()) { n.bindSocket(s); return true; } catch (IOException e) { refused = true; return false; }
+    }
+
+    // ---- the root helper
+    volatile int relay; volatile Process helper; String key;
+    synchronized boolean help(StringBuilder log) {
+        Process old = helper; if (old != null && old.isAlive() && relay != 0) return true;
+        stopHelp(); byte[] k = new byte[24]; new java.security.SecureRandom().nextBytes(k); key = Base64.encodeToString(k, Base64.NO_WRAP | Base64.URL_SAFE);
+        String cmd = "CLASSPATH='" + getApplicationInfo().sourceDir + "' exec app_process /system/bin " + Helper.class.getName();
+        try {
+            final Process p = new ProcessBuilder("su", "-c", cmd).redirectErrorStream(true).start(); helper = p;
+            p.getOutputStream().write((key + "\n").getBytes(StandardCharsets.UTF_8)); p.getOutputStream().flush();
+            Future<Integer> f = pool.submit(() -> {
+                BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8)); String l;
+                while ((l = in.readLine()) != null) { if (l.startsWith("port ")) return Integer.parseInt(l.substring(5).trim()); synchronized (log) { log.append("root: ").append(l).append('\n'); } }
+                return 0;
+            });
+            relay = f.get(45, TimeUnit.SECONDS); log.append(relay == 0 ? "no root\n" : "root helper works\n");
+        } catch (TimeoutException e) { log.append("root didn't answer\n"); }
+        catch (Exception e) { log.append("no root: ").append(e.getMessage()).append('\n'); }
+        if (relay == 0) stopHelp(); return relay != 0;
+    }
+    void stopHelp() { relay = 0; Process p = helper; helper = null; if (p != null) { try { p.getOutputStream().close(); } catch (IOException ignored) { } p.destroy(); } }
 
     // ---- answering the page
     static boolean big(String path) { return path.startsWith("/_app/immutable/") || path.matches(".*\\.(js|css|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|mp3|webm|mp4)$"); }
@@ -194,5 +229,5 @@ public class Main extends Activity {
             .setNeutralButton("copy without ip", (d, i) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("log", details.replaceAll("the site sees: [^,\\n]+", "the site sees: (hidden)")))).show();
     }
     @Override public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
-    @Override protected void onDestroy() { pool.shutdownNow(); web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { pool.shutdownNow(); stopHelp(); web.destroy(); super.onDestroy(); }
 }
