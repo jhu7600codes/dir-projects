@@ -13,50 +13,72 @@ var jumps: Array = [] # for the test: [gap, rise]
 var path: Array = [] # {at, half, node}: the way through the obby, for the test
 var bottom := -30.0
 var clock := 0.0
-var _top := SurfaceTool.new()
-var _side := SurfaceTool.new()
+var _st := SurfaceTool.new()
 var _body := StaticBody3D.new()
-static var _stud: Texture2D
-static var _m1: StandardMaterial3D
-static var _m2: StandardMaterial3D
+static var _mat: ShaderMaterial
 
-static func stud_tex() -> Texture2D:
-	if _stud == null:
-		var im := Image.new()
-		im.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle cx="34" cy="35" r="17" fill="#ccc"/><circle cx="31.500" cy="31.500" r="16" fill="#f6f6f6" stroke="#dedede"/></svg>', 2.0)
-		im.generate_mipmaps(); _stud = ImageTexture.create_from_image(im)
-		_m1 = StandardMaterial3D.new(); _m1.vertex_color_use_as_albedo = true; _m1.vertex_color_is_srgb = true; _m1.roughness = 1; _m1.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		_m2 = _m1.duplicate(); _m2.albedo_texture = _stud; _m2.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	return _stud
+const LOOK := """shader_type spatial;
+varying flat float kind;
+float h(vec2 p) { return fract(sin(dot(floor(p), vec2(12.99, 78.23))) * 4375.85); }
+float n(vec2 p) { vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(p), h(p + vec2(1, 0)), f.x), mix(h(p + vec2(0, 1)), h(p + vec2(1, 1)), f.x), f.y); }
+void vertex() { kind = floor((1.0 - COLOR.a) * 10.0 + .5); }
+void fragment() {
+	vec3 c = COLOR.rgb; float px = max(length(dFdx(UV)), length(dFdy(UV))); float near = clamp(1.4 - px * 5.0, 0.0, 1.0); float rough = .5;
+	if (kind == 1.0) { // studs: soft square bumps
+		vec2 q = fract(UV) - .5; vec2 d = abs(q) - .17; float s = length(max(d, 0.0)) - .09; float e = (1.0 - smoothstep(.0, .055, abs(s))) * near;
+		c *= 1.0 + e * (dot(normalize(q + .0001), vec2(-.7, -.7)) * .42 - .06) + near * .05 * step(s, 0.0);
+	} else if (kind == 2.0) { // bricks
+		vec2 q = UV / vec2(2.0, 1.0); q.x += .5 * mod(floor(q.y), 2.0); vec2 e = min(fract(q), 1.0 - fract(q)) * vec2(2.0, 1.0); c *= mix(1.0, .72, (1.0 - smoothstep(.04, .09 + px, min(e.x, e.y))) * near) * (.95 + .08 * h(q));
+		rough = .9;
+	} else if (kind == 3.0) { // wood
+		vec2 q = UV2.x > UV2.y ? UV.yx : UV; float g = n(vec2(q.x * 9.0 + n(q * .7) * 2.0, q.y * .55)); c *= mix(1.0, .82 + .28 * g, near * .9); rough = .8;
+	} else if (kind == 4.0) { // grass
+		c *= .95 + .07 * n(UV * .23) + (.09 * n(UV * 5.0) - .045) * near + .04 * (n(UV * 13.0) - .5) * near; rough = 1.0;
+	}
+	if (UV2.x > 0.0) { // the thin line where bricks meet
+		vec2 e = min(UV, UV2 - UV); float l = 1.0 - smoothstep(0.0, .035 + px * 1.1, min(e.x, e.y)); c *= 1.0 - .42 * l * clamp(.12 / (px + .03), .15, 1.0);
+	}
+	ALBEDO = c; ROUGHNESS = rough; SPECULAR = rough < .6 ? .4 : .1;
+}"""
+const KIND := {"studs": 1, "brick": 2, "wood": 3, "grass": 4}
 
-static func _faces(top: SurfaceTool, side: SurfaceTool, p: Vector3, s: Vector3, c: Color) -> void:
+static func look() -> ShaderMaterial:
+	if _mat == null: var s := Shader.new(); s.code = LOOK; _mat = ShaderMaterial.new(); _mat.shader = s
+	return _mat
+
+# kind: true is studs on top, false is smooth, or the name of a texture for all sides
+static func _faces(st: SurfaceTool, p: Vector3, s: Vector3, c: Color, kind) -> void:
 	var a := p - s / 2; var b := p + s / 2
 	var f := [
-		[Vector3.UP, Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)],
-		[Vector3.DOWN, Vector3(a.x, a.y, b.z), Vector3(b.x, a.y, b.z), Vector3(b.x, a.y, a.z), Vector3(a.x, a.y, a.z)],
-		[Vector3.BACK, Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z)],
-		[Vector3.FORWARD, Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z)],
-		[Vector3.RIGHT, Vector3(b.x, b.y, b.z), Vector3(b.x, b.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z)],
-		[Vector3.LEFT, Vector3(a.x, b.y, a.z), Vector3(a.x, b.y, b.z), Vector3(a.x, a.y, b.z), Vector3(a.x, a.y, a.z)]]
+		[Vector3.UP, Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z), s.x, s.z],
+		[Vector3.DOWN, Vector3(a.x, a.y, b.z), Vector3(b.x, a.y, b.z), Vector3(b.x, a.y, a.z), Vector3(a.x, a.y, a.z), s.x, s.z],
+		[Vector3.BACK, Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), s.x, s.y],
+		[Vector3.FORWARD, Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), s.x, s.y],
+		[Vector3.RIGHT, Vector3(b.x, b.y, b.z), Vector3(b.x, b.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), s.z, s.y],
+		[Vector3.LEFT, Vector3(a.x, b.y, a.z), Vector3(a.x, b.y, b.z), Vector3(a.x, a.y, b.z), Vector3(a.x, a.y, a.z), s.z, s.y]]
 	for i in 6:
-		var st := top if i == 0 and top else side
-		for k in [1, 2, 3, 1, 3, 4]:
-			st.set_normal(f[i][0]); st.set_color(c); st.set_uv(Vector2(f[i][k].x, f[i][k].z)); st.add_vertex(f[i][k])
+		var w: float = f[i][5]; var h: float = f[i][6]; var uv := [Vector2.ZERO, Vector2(w, 0), Vector2(w, h), Vector2(0, h)]
+		var k: int = KIND[kind] if kind is String else 1 if kind and i == 0 else 0
+		if kind is String and kind == "grass" and i > 0: k = 0
+		for q in [1, 2, 3, 1, 3, 4]:
+			st.set_normal(f[i][0]); st.set_color(Color(c, 1 - k * .1)); st.set_uv(uv[q - 1]); st.set_uv2(Vector2(w, h)); st.add_vertex(f[i][q])
 
-static func brick(s: Vector3, c: Color, studs := true) -> ArrayMesh:
-	stud_tex()
-	var t := SurfaceTool.new(); var d := SurfaceTool.new(); t.begin(Mesh.PRIMITIVE_TRIANGLES); d.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_faces(t if studs else null, d, Vector3.ZERO, s, c)
-	d.set_material(_m1); var m := d.commit()
-	if studs: t.set_material(_m2); t.commit(m)
-	return m
+static func brick(s: Vector3, c: Color, studs = true) -> ArrayMesh:
+	var t := SurfaceTool.new(); t.begin(Mesh.PRIMITIVE_TRIANGLES); _faces(t, Vector3.ZERO, s, c, studs); t.set_material(look()); return t.commit()
 
 # x,z are the middle, y is the bottom
-func add(x: float, y: float, z: float, w: float, h: float, d: float, c, studs := true, solid := true) -> void:
+func add(x: float, y: float, z: float, w: float, h: float, d: float, c, studs = true, solid := true) -> void:
 	var p := Vector3(x, y + h / 2, z); var s := Vector3(w, h, d)
-	_faces(_top if studs else null, _side, p, s, Color(c))
+	_faces(_st, p, s, Color(c), studs)
 	if solid:
 		var sh := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = s; sh.shape = b; sh.position = p; _body.add_child(sh)
+
+# only for looks
+func ball(p: Vector3, r: Vector3, c: Color) -> void:
+	var at := func(i: int, j: int) -> Vector3: var a := TAU * i / 14; var b := PI * j / 8; return Vector3(cos(a) * sin(b), cos(b), sin(a) * sin(b))
+	for i in 14:
+		for j in 8:
+			for q in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]: var v: Vector3 = at.call(i + q[0], j + q[1]); _st.set_normal((v / r).normalized()); _st.set_color(c); _st.set_uv(Vector2.ZERO); _st.set_uv2(Vector2(-1, -1)); _st.add_vertex(p + v * r)
 
 func mover(a: Vector3, b: Vector3, s: Vector3, c, period: float, phase := 0.0, deadly := false) -> void:
 	var n := AnimatableBody3D.new(); n.sync_to_physics = false
@@ -71,38 +93,43 @@ func lava(x: float, y: float, z: float, w: float, h: float, d: float) -> void:
 	kill.append(AABB(Vector3(x - w / 2, y, z - d / 2), Vector3(w, h, d)))
 
 func build(kind: String) -> void:
-	stud_tex()
-	_top.begin(Mesh.PRIMITIVE_TRIANGLES); _side.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	add_child(_body)
 	match kind:
 		"battle": _battle()
 		"obby": _obby()
 		"town": _town()
-	_side.set_material(_m1); var m := _side.commit(); _top.set_material(_m2); _top.commit(m)
+	_st.set_material(look()); var m := _st.commit()
 	var i := MeshInstance3D.new(); i.mesh = m; add_child(i)
 
 func _spawn(x: float, y: float, z: float, yaw := 0.0) -> void:
 	spawn_points.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(x, y, z)))
 
 func tree(x: float, z: float, y := 0.0, k := 1.0) -> void:
-	add(x, y, z, k, 3 * k, k, "#7a5230", false); add(x, y + 3 * k, z, 4 * k, 2 * k, 4 * k, "#3f9b45"); add(x, y + 5 * k, z, 2 * k, 1.5 * k, 2 * k, "#4db054")
+	add(x, y, z, .8 * k, 3.4 * k, .8 * k, "#7b4f36", false); var c := Color("#3d7f45") if int(absf(x * 3 + z)) % 3 else Color("#a3a63a")
+	var sh := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(2.6, 2, 2.6) * k; sh.shape = b; sh.position = Vector3(x, y + 4.1 * k, z); _body.add_child(sh)
+	ball(sh.position, Vector3(1.55, 1.3, 1.55) * k, c)
 
 # ---- brick battle
 func _battle() -> void:
-	add(0, -2, 0, 150, 2, 150, "#58a84f"); add(0, 0, 0, 8, .2, 150, "#c9c2ad"); add(0, 0, 0, 150, .19, 8, "#c9c2ad")
-	for t in [[-34, -34, "#d8453b", "#8f2a24", 1], [34, 34, "#3b7bd8", "#25508f", -1]]: _tower(t[0], t[1], t[2], t[3], t[4])
-	for i in 6: add(44, i * 2.5, -44, 40 - i * 6, 2.5, 40 - i * 6, ["#4c9a48", "#57a852", "#62b35c", "#8a8f94", "#a3a8ad", "#f2f4f7"][i])
+	add(0, -2, 0, 150, 2, 150, "#38864a", "grass"); add(0, 0, 0, 8, .2, 150, "#cfcdc6", false); add(0, 0, 0, 150, .19, 8, "#cfcdc6", false)
+	for t in [[-34, -34, "#c4281c", "#4a1f1c", 1], [34, 34, "#0d69ac", "#1b2a35", -1]]: _tower(t[0], t[1], t[2], t[3], t[4])
+	for i in 6: add(44, i * 2.5, -44, 40 - i * 6, 2.5, 40 - i * 6, ["#2f6f3c", "#38864a", "#4b974b", "#7c7f84", "#a3a2a5", "#e8e8ea"][i], i > 2)
 	for i in 5:
 		for j in 2: # steps up the hill
 			add(22.8 + i * 3 + j * 1.2 - 1.6, i * 2.5, -44, 1.5, .85 * (j + 1), 8, "#c9c2ad")
-	add(-44, 0, 44, 26, .3, 26, "#e7c98a") # sand fort
+	add(-44, 0, 44, 26, .3, 26, "#d7c59a", false) # sand fort
 	for s in [-1, 1]:
-		add(-44 + s * 12, 0, 44, 2, 6, 26, "#d9b36c"); add(-44, 0, 44 + s * 12, 8, 6, 2, "#d9b36c")
-		add(-44 + s * 8.5, 0, 44 + s * 12, 5, 3, 2, "#d9b36c")
-	add(-44, 0, 44, 6, 3, 6, "#c96f3b"); add(-44, 3, 44, 3, 2, 3, "#c96f3b")
+		add(-44 + s * 12, 0, 44, 2, 6, 26, "#d7c59a", "brick"); add(-44, 0, 44 + s * 12, 8, 6, 2, "#d7c59a", "brick")
+		add(-44 + s * 8.5, 0, 44 + s * 12, 5, 3, 2, "#d7c59a", "brick")
+	add(-44, 0, 44, 6, 3, 6, "#a0522d", "brick"); add(-44, 3, 44, 3, 2, 3, "#a0522d", "brick")
+	# sand cliffs with trees on top
+	for q in [[60, 0, -14, 22, 5, 24], [64, 5, -12, 13, 4, 16], [50, 0, -8, 6, 2.5, 14], [-62, 0, -44, 16, 4, 30], [-65, 4, -48, 10, 4, 18], [-54, 0, 12, 14, 3, 10], [18, 0, 60, 14, 4, 12], [21, 4, 62, 8, 3, 8]]: add(q[0], q[1], q[2], q[3], q[4], q[5], "#d7c59a" if q[1] == 0 else "#957977", false)
+	for q in [[56, 5, -22], [66, 9, -10], [-59, 4, -34], [-66, 8, -50], [-56, 3, 13], [21, 7, 62], [56, 5, -54], [36, 5, -56], [52, 5, -36]]: tree(q[0], q[2], q[1], 1.2)
+	add(-20, 0, -58, 26, 1, 5, "#694028", "wood"); add(-20, 1, -60, 26, 2, .6, "#694028", "wood")
 	for w in [[8, -14, 8, 3, 1.5], [-10, 12, 8, 3, 1.5], [16, 6, 1.5, 4, 8], [-18, -6, 1.5, 4, 8], [0, 26, 10, 2.5, 1.5], [0, -30, 10, 2.5, 1.5]]:
-		add(w[0], 0, w[1], w[2], w[3], w[4], "#e0a93a"); add(w[0], w[3], w[1], w[2] * .5, 1.2, w[4] * .8, "#c96f3b")
-	for p in [[-8, -52], [10, 52], [-60, -8], [60, 10], [-26, 22], [24, -18], [-62, 16], [58, -10], [14, 62], [-16, -64]]: tree(p[0], p[1], 0, 1.4)
+		add(w[0], 0, w[1], w[2], w[3], w[4], "#d7c59a", "brick"); add(w[0], w[3], w[1], w[2] * .5, 1.2, w[4] * .8, "#694028", "wood")
+	for p in [[-8, -52], [10, 52], [-60, -8], [62, 34], [-26, 22], [24, -18], [-66, 28], [30, 62], [-16, -64]]: tree(p[0], p[1], 0, 1.4)
 	for s in [-1, 1]: # low walls so nobody walks off by accident
 		add(s * 74, 0, 0, 2, 2.2, 150, "#8a8f94"); add(0, 0, s * 74, 146, 2.2, 2, "#8a8f94")
 	for q in [[0, 60, 0], [0, -60, PI], [60, 24, PI / 2], [-60, -24, -PI / 2], [-30, 4, -PI / 2], [30, -4, PI / 2], [-14, 40, 0], [14, -40, PI]]: _spawn(q[0], .4, q[1], q[2])
@@ -110,11 +137,13 @@ func _battle() -> void:
 func _tower(x: float, z: float, c1: String, c2: String, s: int) -> void:
 	for f in 2:
 		for a in [-5, 5]:
-			for b in [-5, 5]: add(x + a, f * 10, z + b, 1.8, 9, 1.8, c2)
+			for b in [-5, 5]: add(x + a, f * 10, z + b, 1.8, 9, 1.8, c2, false)
 		add(x, f * 10 + 9, z, 14, 1, 14, c1)
 	for i in range(-6, 7, 3):
-		for e in [-1, 1]: add(x + i, 20, z + e * 6.5, 1.5, 1.8, 1, c2)
-		add(x - s * 6.5, 20, z + i, 1, 1.8, 1.5, c2)
+		for e in [-1, 1]: add(x + i, 20, z + e * 6.5, 1, 1.2, .9, "#f5cd30", false)
+		add(x - s * 6.5, 20, z + i, .9, 1.2, 1, "#f5cd30", false)
+	for e in [-1, 1]: add(x, 21.2, z + e * 6.5, 14, .5, 1, "#fdea8d", false)
+	add(x - s * 6.5, 21.2, z, 1, .5, 12, "#fdea8d", false)
 	for i in 10: add(x + s * 8.6, 0, z - 9 + i * 1.8, 3.2, i + 1, 1.9, "#a3a8ad")
 	for i in 10: add(x + s * 11.8, 0, z + 9 - i * 1.8, 3.2, 10 + i + 1 if i else 10, 1.9, "#b5babf")
 	add(x + s * 10.2, 0, z + 10.3, 6.4, 10, 3, "#a3a8ad"); add(x + s * 9.4, 19, z - 8.6, 8, 1, 3.4, c1)
@@ -183,7 +212,7 @@ func _obby() -> void:
 
 # ---- stud town
 func _town() -> void:
-	add(0, -2, 0, 190, 2, 190, "#62b35c"); add(0, 0, 0, 12, .15, 190, "#6b7076"); add(0, 0, 0, 190, .14, 12, "#6b7076")
+	add(0, -2, 0, 190, 2, 190, "#38864a", "grass"); add(0, 0, 0, 12, .15, 190, "#5f6266", false); add(0, 0, 0, 190, .14, 12, "#5f6266", false)
 	for i in range(-90, 91, 9):
 		if absi(i) > 8: add(0, .15, i, .6, .04, 4, "#f2f4f7", false, false); add(i, .15, 0, 4, .04, .6, "#f2f4f7", false, false)
 	add(0, 0, 0, 22, .3, 22, "#c9c2ad") # fountain
@@ -208,21 +237,21 @@ func _town() -> void:
 	for z in [-70, -40, 24, 54]:
 		for s in [-1, 1]: add(s * 7.5, 0, z, .5, 9, .5, "#3a3d48", false); add(s * 7.5, 9, z, 1.6, 1, 1.6, "#fff3c0", false)
 	for z in [-18, 18]:
-		for s in [-1, 1]: add(s * 9.5, .8, z, 2, .5, 6, "#a8703c", false); add(s * 9.5, 0, z - 2, 1.5, .8, .6, "#3a3d48", false); add(s * 9.5, 0, z + 2, 1.5, .8, .6, "#3a3d48", false)
+		for s in [-1, 1]: add(s * 9.5, .8, z, 2, .5, 6, "#8a5a33", "wood"); add(s * 9.5, 0, z - 2, 1.5, .8, .6, "#3a3d48", false); add(s * 9.5, 0, z + 2, 1.5, .8, .6, "#3a3d48", false)
 	for i in 5: _spawn(-8 + i * 4, .5, 14, 0)
 
 func _house(x: float, z: float, w: String, r: String) -> void:
 	var s := 1.0 if x < 0 else -1.0 # the door faces the road
-	add(x, 0, z, 18, .4, 18, "#b98d5a", false)
-	add(x - s * 8.5, .4, z, 1, 9, 18, w, false)
+	add(x, 0, z, 18, .4, 18, "#a5713f", "wood")
+	add(x - s * 8.5, .4, z, 1, 9, 18, w, "brick")
 	for e in [-1, 1]:
-		add(x, .4, z + e * 8.5, 16, 3, 1, w, false); add(x, 6.4, z + e * 8.5, 16, 3, 1, w, false) # window gap
-		add(x - 6, 3.4, z + e * 8.5, 4, 3, 1, w, false); add(x + 6, 3.4, z + e * 8.5, 4, 3, 1, w, false)
-		add(x + s * 8.5, .4, z + e * 5.75, 1, 9, 6.5, w, false)
-	add(x + s * 8.5, 7.4, z, 1, 2, 5, w, false)
+		add(x, .4, z + e * 8.5, 16, 3, 1, w, "brick"); add(x, 6.4, z + e * 8.5, 16, 3, 1, w, "brick") # window gap
+		add(x - 6, 3.4, z + e * 8.5, 4, 3, 1, w, "brick"); add(x + 6, 3.4, z + e * 8.5, 4, 3, 1, w, "brick")
+		add(x + s * 8.5, .4, z + e * 5.75, 1, 9, 6.5, w, "brick")
+	add(x + s * 8.5, 7.4, z, 1, 2, 5, w, "brick")
 	for i in 5: add(x, 9.4 + i * 1.2, z, 20 - i * 4, 1.2, 20 - i * 1.0, r)
 	add(x - s * 5, .4, z - 4, 4, 1.6, 7, "#e8e8ef", false); add(x - s * 5, 2, z - 6.5, 3.5, .5, 1.6, Color(r).lightened(.4), false)
-	add(x - s * 2, .4, z + 5, 4, 2.4, 3, "#a8703c", false)
+	add(x - s * 2, .4, z + 5, 4, 2.4, 3, "#8a5a33", "wood")
 	add(x + s * 11, 0, z, 5, .2, 4, "#c9c2ad")
 
 func _physics_process(_dt: float) -> void:

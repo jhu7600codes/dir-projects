@@ -35,7 +35,10 @@ var big_t := 0.0
 var quiet := 0.0
 var show_log := true
 var safe_l := 0.0
-const SHADE := Color(.05, .09, .14, .55)
+const SHADE := Color(.13, .14, .16, .58)
+var show_board := not touch
+static func _knob() -> StyleBoxFlat:
+	var s := UI.box(Color(.36, .37, .39, .75), 40); s.set_border_width_all(3); s.border_color = Color(.55, .56, .58, .9); return s
 
 func _ready() -> void:
 	add_child(root); UI.full(root); root.theme = UI.theme(); root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -43,17 +46,20 @@ func _ready() -> void:
 	if OS.has_feature("mobile") and win.x > 0: safe_l = maxf(sa.position.x, win.x - sa.end.x) * root.get_viewport_rect().size.x / win.x
 	hurt.color = Color(1, 0, 0, 0); root.add_child(UI.full(hurt)); hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for x in [[stick, 84, "stick"], [jump, 84, "jump"]]:
-		var p: Panel = x[0]; var s := UI.box(Color(.1, .12, .14, .35), 60); s.set_border_width_all(3); s.border_color = Color(1, 1, 1, .45)
-		p.add_theme_stylebox_override("panel", s); p.size = Vector2(84, 84); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.visible = touch; root.add_child(p)
-	knob.add_theme_stylebox_override("panel", UI.box(Color(.12, .12, .12, .7), 40)); knob.size = Vector2(42, 42); knob.position = Vector2(21, 21); knob.mouse_filter = Control.MOUSE_FILTER_IGNORE; stick.add_child(knob)
-	var j := UI.icon("jump", 44); jump.add_child(j); j.position = Vector2(20, 20)
-	bar.color = SHADE; bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(bar); bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); bar.offset_bottom = 44
+		var p: Panel = x[0]; var s := UI.box(Color(.55, .57, .6, .22), 60); s.set_border_width_all(3); s.border_color = Color(.62, .63, .65, .9)
+		p.add_theme_stylebox_override("panel", s); p.size = Vector2(74, 74); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.visible = touch; root.add_child(p)
+		if x[2] == "jump":
+			var g := Panel.new(); var w := UI.box(Color(0, 0, 0, 0), 60); w.set_border_width_all(2); w.border_color = Color(1, 1, 1, .75); g.add_theme_stylebox_override("panel", w); g.position = Vector2(4, 4); g.size = Vector2(66, 66); g.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(g)
+	knob.add_theme_stylebox_override("panel", _knob()); knob.size = Vector2(36, 36); knob.position = Vector2(19, 19); knob.mouse_filter = Control.MOUSE_FILTER_IGNORE; stick.add_child(knob)
+	var j := UI.icon("jump", 42); jump.add_child(j); j.position = Vector2(16, 16)
+	bar.color = SHADE; bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(bar); bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); bar.offset_bottom = 38
 	var x := 14.0 + safe_l
 	for n in [["menu", _menu], ["cam", func(): show_log = not show_log; quiet = 0; _paint()], ["chat", _chat], ["bag", _dances]]:
-		var c := Control.new(); c.position = Vector2(x - 8, 0); c.size = Vector2(46, 44); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(c)
-		var i := UI.icon(n[0], 28); c.add_child(i); i.position = Vector2(9, 8); icons[n[0]] = i; taps.append([c, n[1]]); x += 61
+		var c := Control.new(); c.position = Vector2(x - 8, 0); c.size = Vector2(46, 38); c.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(c)
+		var i := UI.icon(n[0], 28); c.add_child(i); i.position = Vector2(9, 5); icons[n[0]] = i; taps.append([c, n[1]]); x += 54
 	var r := UI.h(18); bar.add_child(r); r.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); r.grow_horizontal = Control.GROW_DIRECTION_BEGIN; r.offset_right = -14 - safe_l; r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var me := UI.v(4); r.add_child(me); me.add_child(UI.gap(3)); var nm := UI.label(Api.me.name, 14, Color.WHITE, 600); me.add_child(nm); me.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var me := UI.v(4); r.add_child(me); var nm := UI.label(Api.me.name, 14, Color.WHITE, 600); me.add_child(nm); me.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	taps.append([me, func(): show_board = not show_board; refresh()])
 	hpback.color = Color(0, 0, 0, .4); hpback.custom_minimum_size = Vector2(190, 4); me.add_child(hpback); hpbar.color = Color("#1be25f"); hpbar.size = Vector2(190, 4); hpback.add_child(hpbar)
 	if game.place.id != "town":
 		r.add_child(stat); stat.add_theme_constant_override("separation", -2); stat.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -67,7 +73,7 @@ func _ready() -> void:
 	chat_in.add_theme_font_size_override("font_size", 15)
 	chat_in.text_submitted.connect(func(t: String): chat_in.clear(); game.chat(t); if not touch: _chat())
 	board.position.y = 52; root.add_child(board); board.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); board.offset_top = 52; board.offset_left = -210 - safe_l; board.offset_right = -10 - safe_l; board.add_theme_constant_override("separation", 2); board.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hot.add_theme_constant_override("separation", 6); hot.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(hot)
+	hot.add_theme_constant_override("separation", 5); hot.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(hot)
 	hot.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM); hot.grow_horizontal = Control.GROW_DIRECTION_BOTH; hot.offset_top = -74; hot.offset_bottom = -8
 	koscreen.color = Color(0, .02, .05, .45); koscreen.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(UI.full(koscreen)); koscreen.visible = false
 	ko_a = _mid(koscreen, 36, 600, -30); ko_b = _mid(koscreen, 20, 400, 12)
@@ -84,7 +90,7 @@ func _mid(p: Control, s: int, w: int, y: int) -> Label:
 
 func _place() -> void:
 	var s := root.get_viewport_rect().size
-	stick.position = Vector2(32 + safe_l, s.y - 110); jump.position = Vector2(s.x - 116 - safe_l, s.y - 110)
+	stick.position = Vector2(27 + safe_l, s.y - 97); jump.position = Vector2(s.x - 101 - safe_l, s.y - 97)
 
 func set_online(ok: bool) -> void: net.visible = not ok
 func typing() -> bool: return chat_in.has_focus() or menu != null
@@ -112,7 +118,7 @@ func refresh() -> void:
 	if game.out <= 0: koscreen.visible = false
 	var mine: int = game.stage + 1 if game.place.id == "obby" else game.score
 	if stat_n: stat_n.text = str(mine)
-	UI.clear(board)
+	UI.clear(board); board.visible = show_board
 	var rows := [[Api.me.name, mine]]
 	for i in game.folk: rows.append([game.folk[i].name, game.folk[i].score])
 	rows.sort_custom(func(a, b): return a[1] > b[1] if a[1] != b[1] else a[0] < b[0])
@@ -123,15 +129,15 @@ func refresh() -> void:
 		board.add_child(p)
 	UI.clear(hot); taps = taps.filter(func(t): return is_instance_valid(t[0]) and not t[0].is_queued_for_deletion())
 	for t in game.tools + ["Dances"]:
-		var p := Panel.new(); p.custom_minimum_size = Vector2(66, 66); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var p := Panel.new(); p.custom_minimum_size = Vector2(62, 62); p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var on: bool = game.tool == t or (t == "Dances" and dances != null)
-		var s := UI.box(Color(.08, .09, .11, .55)); s.set_border_width_all(3 if on else 0); s.border_color = UI.ACC; p.add_theme_stylebox_override("panel", s)
-		var l := UI.label(t, 13, Color.WHITE); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; p.add_child(UI.full(l)); hot.add_child(p)
+		var s := UI.box(Color(.12, .13, .15, .55)); s.set_border_width_all(4 if on else 0); s.border_color = UI.ACC; p.add_theme_stylebox_override("panel", s)
+		var l := UI.icon(t, 46); p.add_child(l); l.position = Vector2(8, 8); hot.add_child(p)
 		taps.append([p, _dances if t == "Dances" else game.pick.bind(t)])
 
 func _paint() -> void:
 	icons.menu.modulate = UI.ACC if menu else Color.WHITE; icons.chat.modulate = UI.ACC if chat_panel.visible else Color.WHITE
-	icons.bag.modulate = UI.ACC if dances else Color.WHITE; icons.cam.modulate = Color.WHITE if show_log else Color(1, 1, 1, .4)
+	icons.bag.modulate = UI.ACC if dances else Color.WHITE; icons.cam.modulate = UI.ACC if show_log else Color.WHITE
 
 # ---- panels
 func _chat() -> void:
@@ -161,7 +167,7 @@ func _menu() -> void:
 	hot.visible = menu == null; board.visible = menu == null; log_box.visible = menu == null and show_log; bar.color = Color("#1f1f1f") if menu else SHADE; _paint()
 
 # ---- input
-func _release() -> void: fingers.clear(); game.stick = Vector2.ZERO; game.want_jump = false; knob.position = Vector2(21, 21); _place()
+func _release() -> void: fingers.clear(); game.stick = Vector2.ZERO; game.want_jump = false; knob.position = Vector2(19, 19); _place()
 
 func _tapped(p: Vector2) -> bool:
 	for t in taps:
@@ -214,7 +220,7 @@ func _down(i: int, p: Vector2) -> void:
 	var has := false
 	for f in fingers.values(): if f.kind == "stick": has = true
 	if not has and (stick.get_global_rect().grow(40).has_point(p) or (follow and p.x < s.x * .4 and p.y > s.y * .35)):
-		if follow: stick.position = p - Vector2(42, 42)
+		if follow: stick.position = p - Vector2(37, 37)
 		fingers[i] = {"kind": "stick"}; _drag(i, p, Vector2.ZERO); return
 	fingers[i] = {"kind": "look", "at": p, "moved": 0.0, "time": Time.get_ticks_msec()}
 
@@ -222,7 +228,7 @@ func _drag(i: int, p: Vector2, r: Vector2) -> void:
 	if not fingers.has(i): return
 	var f: Dictionary = fingers[i]
 	if f.kind == "stick":
-		var o := (p - stick.position - Vector2(42, 42)) / 42; o = o.limit_length(1); knob.position = Vector2(21, 21) + o * 30
+		var o := (p - stick.position - Vector2(37, 37)) / 37; o = o.limit_length(1); knob.position = Vector2(19, 19) + o * 26
 		game.stick = o if o.length() > .18 else Vector2.ZERO
 	elif f.kind == "look":
 		f.moved += r.length(); var other = null
@@ -237,7 +243,7 @@ func _up(i: int, p: Vector2) -> void:
 	if not fingers.has(i): return
 	var f: Dictionary = fingers[i]; fingers.erase(i)
 	match f.kind:
-		"stick": game.stick = Vector2.ZERO; knob.position = Vector2(21, 21); _place()
+		"stick": game.stick = Vector2.ZERO; knob.position = Vector2(19, 19); _place()
 		"jump": game.want_jump = false; jump.modulate = Color.WHITE
 		"look": if f.moved < 14 and Time.get_ticks_msec() - f.time < 500: game.use(p)
 

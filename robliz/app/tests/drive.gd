@@ -188,3 +188,6 @@ func back() -> void:
 	print(names.call()); await press("Buy"); await wait(.4); print(names.call(), app.get_node_or_null("Ask")); app._notification(NOTIFICATION_WM_GO_BACK_REQUEST); await wait(.3); check(app.get_node_or_null("Ask") == null and app.stack[-1][0] == "item", "back closes the window first")
 	await press("Buy"); await wait(.4); await tap(mid(find("Buy", app.get_node("Ask")))); await until(func(): return Api.owns("shirt_purple"), 10); print(names.call(), app.get_node_or_null("Ask"), app.welcome, app.loader); await wait(1)
 	app._notification(NOTIFICATION_WM_GO_BACK_REQUEST); await wait(.4); print(names.call()); check(app.stack[-1][0] == "catalog", "back button"); print("DONE"); get_tree().quit()
+
+func home() -> void:
+	await login(); await Api.req("buy", {"p_item": "hair_black"}); await Api.req("wear", {"p_kind": "hair", "p_value": "hair_black"}); await Api.req("wear", {"p_kind": "all", "p_value": "#eceef1"}); await Api.req("wear", {"p_kind": "pants", "p_value": "pants_dark"}); await Api.load_me(); app.go("home"); await wait(3); await shot("new-home"); app.go("games"); await wait(2); await shot("new-games"); print("DONE"); get_tree().quit()

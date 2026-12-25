@@ -10,7 +10,7 @@ var world := World.new()
 var body := CharacterBody3D.new()
 var av := Avatar.new()
 var cam := Camera3D.new()
-var sun := DirectionalLight3D.new()
+var sun: DirectionalLight3D
 var hud: Hud
 var ray := RayCast3D.new()
 var yaw := 0.0
@@ -50,23 +50,13 @@ func setup(p: Dictionary, i: Dictionary) -> void:
 func _ready() -> void:
 	world.clock = fposmod(float(info.now) - float(info.epoch), 100000.0)
 	add_child(world); world.build(place.id)
-	var e := WorldEnvironment.new(); e.environment = Environment.new()
-	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color("#3f8bd8"); sky.sky_horizon_color = Color("#cfe8fb"); sky.ground_horizon_color = Color("#cfe8fb"); sky.ground_bottom_color = Color("#8fc0ea"); sky.sun_angle_max = 0; sky.sky_curve = .25
-	var s := Sky.new(); s.sky_material = sky; s.radiance_size = Sky.RADIANCE_SIZE_32
-	var n := e.environment
-	n.background_mode = Environment.BG_SKY; n.sky = s
-	n.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; n.ambient_light_color = Color("#d6e2f2"); n.ambient_light_energy = .42
-	n.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	n.fog_enabled = true; n.fog_mode = Environment.FOG_MODE_DEPTH; n.fog_light_color = Color("#cfe8fb"); n.fog_depth_begin = 90; n.fog_depth_end = 320; n.fog_density = .7; n.fog_sky_affect = 0
-	add_child(e)
-	sun.rotation = Vector3(-.95, .55, 0); sun.light_energy = .46; sun.shadow_bias = .06; sun.shadow_normal_bias = 1.5; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 75; add_child(sun)
+	var l := GameLook.make(); add_child(l[0]); sun = l[1]; add_child(sun)
 	var sh := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(1.6, 4.9, 1.6); sh.shape = b; sh.position.y = 2.45
 	body.add_child(sh); body.collision_layer = 2; body.collision_mask = 1; body.floor_snap_length = .6; body.floor_max_angle = .9
 	body.platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING
 	add_child(body)
 	add_child(av); av.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; av.build(Api.me.outfit)
-	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.fov = 60; cam.far = 600; add_child(cam); cam.make_current()
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF; cam.fov = 70; cam.far = 600; add_child(cam); cam.make_current()
 	_bubble = _tag(av, "", 7.4)
 	match place.id:
 		"battle": tools = ["Slingshot", "Sword"]

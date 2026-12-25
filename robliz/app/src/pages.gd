@@ -56,17 +56,26 @@ func status(p: Dictionary) -> String:
 	return Api.place(str(p.place)).get("name", "Playing") if p.place else "Online"
 
 func place_card(p: Dictionary) -> Control:
-	var c := UI.panel(Color.WHITE, Vector2(7, 7)); c.custom_minimum_size.x = 156; var v := UI.v(1); c.add_child(v); var im := UI.pic(load("res://assets/%s.jpg" % p.id), Vector2(142, 112), true); im.clip_contents = true; v.add_child(im)
-	v.add_child(UI.gap(3)); v.add_child(UI.label(p.name, 15)); v.add_child(UI.label("%d Playing" % int(p.playing), 13, UI.GREY)); v.add_child(UI.gap(3)); v.add_child(vote_bar(p)); return UI.tap(c, app.go.bind("game", [p.id]))
+	var c := UI.panel(Color.WHITE, Vector2(7, 7)); c.custom_minimum_size.x = 158; var v := UI.v(1); c.add_child(v); var im := UI.pic(load("res://assets/%s.jpg" % p.id), Vector2(144, 144), true); im.clip_contents = true; v.add_child(im)
+	v.add_child(UI.gap(10)); v.add_child(UI.label(p.name, 17, UI.INK, 300)); v.add_child(UI.label("%d Playing" % int(p.playing), 13, UI.GREY)); v.add_child(UI.gap(3)); v.add_child(vote_bar(p)); return UI.tap(c, app.go.bind("game", [p.id]))
 
+# a thumb and five little bars, green for how many people like it
 func vote_bar(p: Dictionary) -> Control:
-	var n := int(p.up) + int(p.down); var b := ColorRect.new(); b.color = Color("#c3c3c3"); b.custom_minimum_size.y = 4; b.mouse_filter = MOUSE_FILTER_IGNORE
-	if n: var g := ColorRect.new(); g.color = Color("#02b757"); g.mouse_filter = MOUSE_FILTER_IGNORE; b.add_child(g); g.anchor_right = float(p.up) / n; g.anchor_bottom = 1
-	return b
+	var n := int(p.up) + int(p.down); var h := UI.h(3); h.add_child(UI.icon("up", 15, Color("#757575")))
+	for i in 5:
+		var b := ColorRect.new(); b.color = Color("#02a551") if n and float(p.up) / n * 5 > i + .4 else Color("#757575"); b.custom_minimum_size.y = 4; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.size_flags_vertical = SIZE_SHRINK_CENTER; b.mouse_filter = MOUSE_FILTER_IGNORE; h.add_child(b)
+	return h
 
+# cards with < and > at the ends
 func row_of(cards: Array) -> Control:
-	var s := ScrollContainer.new(); s.vertical_scroll_mode = SCROLL_MODE_DISABLED; s.horizontal_scroll_mode = SCROLL_MODE_SHOW_NEVER; s.mouse_filter = MOUSE_FILTER_PASS; var h := UI.h(10); s.add_child(h); for c in cards: h.add_child(c)
-	return s
+	var o := UI.h(10); var s := ScrollContainer.new(); s.vertical_scroll_mode = SCROLL_MODE_DISABLED; s.horizontal_scroll_mode = SCROLL_MODE_SHOW_NEVER; s.mouse_filter = MOUSE_FILTER_PASS; s.size_flags_horizontal = SIZE_EXPAND_FILL; var h := UI.h(10); s.add_child(h)
+	for c in cards: h.add_child(c)
+	var ar := []
+	for d in [-1, 1]:
+		var p := UI.panel(Color.WHITE, Vector2(4, 4), false); p.custom_minimum_size.x = 38; var i := UI.icon("back" if d < 0 else "next", 20, Color("#555555")); p.add_child(i); ar.append(p)
+		UI.tap(p, func(): create_tween().set_trans(Tween.TRANS_CUBIC).tween_property(s, "scroll_horizontal", s.scroll_horizontal + d * 168, .25))
+	var b := s.get_h_scroll_bar(); var upd := func(): ar[0].modulate.a = 1.0 if b.value > 1 else .35; ar[1].modulate.a = 1.0 if b.value < b.max_value - b.page - 1 else .35
+	b.value_changed.connect(func(_v): upd.call()); b.changed.connect(upd); o.add_child(ar[0]); o.add_child(s); o.add_child(ar[1]); return o
 
 func recent() -> Array:
 	var a := []; for id in Cfg.d.recent: if Api.place(id): a.append(Api.place(id))
@@ -199,7 +208,7 @@ func _more() -> void:
 	var g := GridContainer.new(); g.columns = 3; for s in ["h", "v"]: g.add_theme_constant_override(s + "_separation", 14)
 	g.mouse_filter = MOUSE_FILTER_PASS; col.add_child(g)
 	for x in [["cart", "Catalog", "catalog", []], ["user", "Profile", "profile", [Api.me.name]], ["pen", "Character", "character", []], ["bag", "Inventory", "inventory", []], ["mail", "Messages", "chat", []], ["coin", "Blizbux", "blizbux", []], ["gear", "Settings", "settings", []], ["help", "Help", "help", []], ["out", "Log Out", "", []]]:
-		var p := UI.panel(); p.custom_minimum_size.y = 98; p.size_flags_horizontal = SIZE_EXPAND_FILL; var v := UI.v(5); v.alignment = BoxContainer.ALIGNMENT_CENTER; p.add_child(v); var i := UI.icon(x[0], 30, UI.INK); i.size_flags_horizontal = SIZE_SHRINK_CENTER; v.add_child(i)
+		var p := UI.panel(); p.custom_minimum_size.y = 108; p.size_flags_horizontal = SIZE_EXPAND_FILL; var v := UI.v(5); v.alignment = BoxContainer.ALIGNMENT_CENTER; p.add_child(v); var i := UI.icon(x[0], 30, UI.INK); i.size_flags_horizontal = SIZE_SHRINK_CENTER; v.add_child(i)
 		var l := UI.label(x[1], 15); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l); g.add_child(UI.tap(p, _tile.bind(x)))
 
 func _tile(x: Array) -> void:

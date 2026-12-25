@@ -109,6 +109,7 @@ func _show() -> void:
 	back_b.visible = stack.size() > 1; title.get_parent().get_child(2).visible = true
 	for k in tabs:
 		var c := (UI.GREEN if k == "games" else UI.INK if k == "more" else UI.BAR) if stack[0][0] == k else Color("#7d7d7d")
+		if k == "home": tabs[k].get_child(0).texture = UI.svg("home_on" if stack[0][0] == k else "home")
 		tabs[k].get_child(0).self_modulate = c; tabs[k].get_child(1).add_theme_color_override("font_color", c)
 	coins.visible = s[0] in ["home", "catalog", "item"]; gear.visible = not s[0] in ["catalog", "item"]
 	_me()
