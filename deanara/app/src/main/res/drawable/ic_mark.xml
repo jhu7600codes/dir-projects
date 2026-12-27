@@ -1,0 +1,5 @@
+<!-- plain placeholder: a gold shield on a passport cover -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#E0BD6A" android:strokeWidth="3.500" android:strokeLineJoin="round" android:pathData="M36,33H72V55C72,68 63,75 54,79C45,75 36,68 36,55Z" />
+    <path android:fillColor="#E0BD6A" android:pathData="M54,40L57.500,49.200L67.300,49.700L59.700,55.900L62.200,65.300L54,60L45.800,65.300L48.300,55.900L40.700,49.700L50.500,49.200Z" />
+</vector>

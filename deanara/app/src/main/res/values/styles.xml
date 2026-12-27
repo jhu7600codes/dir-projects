@@ -1,0 +1,4 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/paper</item></style>
+    <color name="paper">#F3ECDA</color><color name="cover">#22386B</color>
+</resources>
