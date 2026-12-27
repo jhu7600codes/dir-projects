@@ -12,8 +12,8 @@ android {
         // android tv 8+ and any phone from the last years
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 17
+        versionName = "1.9.1"
         // phones and tv boxes are arm; x86_64 for the emulator
         // the shared day plans (supabase, the pravda_plans table in the teamtag project).
         // a publishable key: it can only read plans and add today's, the table's rls allows nothing else.
