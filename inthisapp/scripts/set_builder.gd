@@ -51,7 +51,7 @@ func _sky(l: Dictionary, weather: String, inside: bool) -> void:
 	sun.light_color = l.sun
 	sun.light_energy = l.power * (0.75 if weather in ["rain", "fog", "snow"] else 1.0) * (0.7 if inside else 1.0)
 	sun.rotation_degrees = Vector3(-50, -20, 0) if inside else l.angle
-	sun.shadow_enabled = Store.settings.picture != "simple"
+	sun.shadow_enabled = Store.settings.drawing != "simple"
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 24.0
 	sun.shadow_blur = 1.5

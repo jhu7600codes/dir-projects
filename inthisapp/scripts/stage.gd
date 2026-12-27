@@ -93,7 +93,7 @@ func _build_page() -> void:
 func setup(new_story: Dictionary, voices: Array) -> void:
 	story = new_story
 	_voices = voices
-	msaa_3d = Viewport.MSAA_DISABLED if Store.settings.picture == "simple" else Viewport.MSAA_2X
+	msaa_3d = Viewport.MSAA_DISABLED if Store.settings.drawing == "simple" else Viewport.MSAA_2X
 	parts = []
 	var at := 0.0
 	for i in story.scenes.size():

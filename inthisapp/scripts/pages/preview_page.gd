@@ -64,10 +64,7 @@ func opening() -> void:
 	_picture.texture = book.stage.get_texture()
 	book.stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	book.stage.setup(book.story, book.voices)
-	var music: AudioStreamWAV = load("res://assets/sounds/music_%s.wav" % book.story.mood).duplicate()
-	music.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	music.loop_end = int(music.get_length() * music.mix_rate)
-	_music.stream = music
+	_music.stream = Store.music(book.story.mood)
 	_music.volume_linear = Store.settings.music * 0.75
 
 

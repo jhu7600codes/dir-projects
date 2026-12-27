@@ -33,8 +33,12 @@ func _ready() -> void:
 				Store.set_value("voice_fell", "yes")
 				notice = "the app fell over while making the voice"
 		"3d":
-			Store.set_value("picture", "simple")
-			notice = "the app fell over while drawing the story, so the picture is simpler now"
+			# the sound has its own thread. when that one died, the picture is not to blame
+			if text.contains("name: AudioTrack"):
+				notice = "the app fell over while playing a sound"
+			else:
+				Store.set_value("drawing", "simple")
+				notice = "the app fell over while drawing the story, so the picture is simpler now"
 		"video":
 			Store.set_value("film_way", "careful")
 			notice = "the app fell over while making the video, so it works slower and more carefully now"

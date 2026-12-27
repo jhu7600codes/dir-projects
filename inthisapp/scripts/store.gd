@@ -4,7 +4,7 @@ extends Node
 const DEFAULTS := {
 	"size": "720", "voice_rate": 1.05, "voice_pitch": 1.0, "music": 0.4, "length": "normal",
 	"aloud": "yes", "voice_fell": "no", "engine": "", "voice_en": "", "voice_ru": "",
-	"picture": "nice",  # nice, simple
+	"drawing": "nice",  # nice, simple
 	"film_way": "fast",  # fast, careful
 	"narrator": "boy",  # boy, girl, any
 	"brain": "offline",  # offline, gemini, server
@@ -121,6 +121,18 @@ func noise(sound: String, volume := 0.6) -> void:
 		_players[sound] = p
 	_players[sound].volume_linear = volume
 	_players[sound].play()
+
+
+## music that starts again at its end. godot also plays the sample at loop_end itself, so it has
+## to be the last one: one more reads memory behind the sound and kills the app
+func music(mood: String) -> AudioStreamWAV:
+	var song: AudioStreamWAV = load("res://assets/sounds/music_%s.wav" % mood).duplicate()
+	@warning_ignore("integer_division")
+	var samples := song.data.size() / (4 if song.stereo else 2)
+	song.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	song.loop_begin = 0
+	song.loop_end = samples - 1
+	return song
 
 
 ## a wav on disk with the same sound, because the mp4 mixer cannot look inside the apk
