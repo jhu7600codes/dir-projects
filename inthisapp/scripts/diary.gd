@@ -25,8 +25,13 @@ func _ready() -> void:
 		f.close()
 	match last.get_slice("|", 0):
 		"voice":
-			Store.set_value("read_aloud", "no")
-			notice = "the app fell over while making the voice, so the voice is off for now"
+			# once can be bad luck. the voice only goes away when it happens again right after
+			if Store.settings.voice_fell == "yes":
+				Store.set_value("aloud", "no")
+				notice = "the voice made the app fall over twice, so it is off for now"
+			else:
+				Store.set_value("voice_fell", "yes")
+				notice = "the app fell over while making the voice"
 		"3d":
 			Store.set_value("picture", "simple")
 			notice = "the app fell over while drawing the story, so the picture is simpler now"

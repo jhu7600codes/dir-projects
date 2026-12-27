@@ -3,7 +3,8 @@ extends Node
 
 const DEFAULTS := {
 	"size": "720", "voice_rate": 1.05, "voice_pitch": 1.0, "music": 0.4, "length": "normal",
-	"read_aloud": "yes", "picture": "nice",  # nice, simple
+	"aloud": "yes", "voice_fell": "no", "engine": "", "voice_en": "", "voice_ru": "",
+	"picture": "nice",  # nice, simple
 	"film_way": "fast",  # fast, careful
 	"narrator": "boy",  # boy, girl, any
 	"brain": "offline",  # offline, gemini, server

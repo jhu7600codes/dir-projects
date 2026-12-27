@@ -8,6 +8,9 @@ var _music := AudioStreamPlayer.new()
 var _voice := AudioStreamPlayer.new()
 var _playing := false
 var _voice_due := -1.0
+## no file for this page: android speaks it directly, like krala. only the video stays silent then
+var _live := false
+var _scene := 0
 var _slow := 0.0
 var _here := false
 
@@ -40,6 +43,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	if book.voice_problem:
+		var why := Look.note("no voice in the video: %s. look in settings, the voice" % book.voice_problem, 28, Look.RED)
+		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.add_child(why)
 	var make := Look.button("make the video", func() -> void: book.open(ExportPage.new()), 40, true)
 	if book.from_surprise:
 		body.add_child(Look.row([
@@ -75,6 +82,7 @@ func closing() -> void:
 	_set_playing(false)
 	_music.stop()
 	_voice.stop()
+	_hush()
 	book.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	book.stage.scaling_3d_scale = 1.0
 	Diary.doing("")
@@ -91,7 +99,11 @@ func _process(dt: float) -> void:
 	book.stage.advance(minf(dt, 0.1))
 	if _voice_due >= 0.0 and book.stage.now >= _voice_due:
 		_voice_due = -1.0
-		_voice.play()
+		if _live:
+			var s: Dictionary = Store.settings
+			Phone.press.voiceSay(book.story.scenes[_scene].narration, s.voice_rate, s.voice_pitch)
+		else:
+			_voice.play()
 	# if the phone gets hot and slow, draw the 3d part a little smaller instead of stuttering
 	_slow = _slow + dt if dt > 1.0 / 32.0 else maxf(0.0, _slow - dt)
 	if _slow > 1.5 and book.stage.scaling_3d_scale > 0.6:
@@ -105,12 +117,23 @@ func _on_scene(scene: int) -> void:
 	var i := book.stage.part
 	_where.text = "%d / %d" % [scene + 1, book.story.scenes.size()]
 	_voice.stop()
+	_hush()
 	_voice_due = -1.0
+	_scene = scene
+	_live = false
 	if i > 0 and _playing and not book.stage.parts[i].cut:
 		Store.noise("page", 0.2)
 	if scene >= 0 and scene < book.voices.size() and book.voices[scene].seconds > 0.0:
 		_voice.stream = AudioStreamWAV.load_from_file(book.voices[scene].path)
 		_voice_due = book.stage.now + Stage.LEAD
+	elif Phone.press and Store.settings.aloud == "yes":
+		_live = true
+		_voice_due = book.stage.now + Stage.LEAD
+
+
+func _hush() -> void:
+	if _live and Phone.press:
+		Phone.press.voiceStop()
 
 
 func _on_end() -> void:
@@ -127,6 +150,8 @@ func _toggle() -> void:
 func _set_playing(on: bool) -> void:
 	_playing = on
 	_voice.stream_paused = not on
+	if not on:
+		_hush()
 	_music.stream_paused = not on
 	_play.icon = load("res://assets/art/icon_%s.png" % ("pause" if on else "play"))
 	DisplayServer.screen_set_keep_on(on)

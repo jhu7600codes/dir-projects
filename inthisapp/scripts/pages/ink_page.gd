@@ -64,6 +64,7 @@ func opened() -> void:
 		return
 	book.story = story
 	book.voices = voices
+	book.voice_problem = _voices.problem
 	book.story_id = Store.save_story(book.story_id, story)
 	# my idea opens the editor first, a surprise goes straight to the show
 	if ready_story.is_empty() and not book.from_surprise:

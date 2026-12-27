@@ -15,7 +15,7 @@ func _ready() -> void:
 		# the plugin answers from its own threads, so come back to the main one first
 		press.connect("voice_done", func(id: String, ok: bool, ms: int) -> void: voice_done.emit(id, ok, ms), CONNECT_DEFERRED)
 		press.connect("export_done", func(ok: bool, uri: String, text: String) -> void: export_done.emit(ok, uri, text), CONNECT_DEFERRED)
-		press.voiceStart()
+		_wake_voice.call_deferred()
 
 
 func can_export() -> bool:
@@ -42,12 +42,24 @@ func network() -> String:
 	return press.networkKey() if press else "desk"
 
 
+## krala's rule: the chosen engine, or google's, or whatever the phone has
+func _wake_voice() -> void:
+	var s: Dictionary = Store.settings
+	press.voiceStart(s.engine, s.voice_en, s.voice_ru)
+
+
+## {engine, engines, voices}, see Narrator.list
+func voices() -> Dictionary:
+	var found: Variant = JSON.parse_string(press.voiceList()) if press else null
+	return found if found is Dictionary else {"engine": "", "engines": {}, "voices": []}
+
+
 ## waits until the text to speech engine woke up. false: this phone has none
 func voice_ready() -> bool:
 	if press == null:
 		return false
-	var waited := 0.0
-	while press.voiceState() == "waiting" and waited < 8.0:
-		waited += get_process_delta_time()
+	_wake_voice()
+	var start := Time.get_ticks_msec()
+	while press.voiceState() == "waiting" and Time.get_ticks_msec() - start < 20000:
 		await get_tree().process_frame
 	return press.voiceState() == "ready"

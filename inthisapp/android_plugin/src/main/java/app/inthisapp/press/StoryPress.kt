@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import org.godotengine.godot.Godot
 import org.godotengine.godot.plugin.GodotPlugin
@@ -35,8 +37,34 @@ class StoryPress(godot: Godot) : GodotPlugin(godot) {
 
     // --- narration ---
 
+    /** engine and voice names, "" lets the app choose */
     @UsedByGodot
-    fun voiceStart() = narrator.start()
+    fun voiceStart(engine: String, en: String, ru: String) = narrator.start(engine, en, ru)
+
+    /** the reason when there is no voice, else "" */
+    @UsedByGodot
+    fun voiceProblem(): String = narrator.why()
+
+    /** the engine in use failed, wake up another. false: there is none */
+    @UsedByGodot
+    fun voiceNextEngine(): Boolean = narrator.nextEngine()
+
+    /** the engines and voices of this phone as json */
+    @UsedByGodot
+    fun voiceList(): String = narrator.list()
+
+    /** speaks out loud right away. "" or why not */
+    @UsedByGodot
+    fun voiceSay(text: String, rate: Float, pitch: Float): String = narrator.say(text, rate, pitch)
+
+    /** opens the place where android downloads voices */
+    @UsedByGodot
+    fun voiceInstall() = launch(
+        Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(narrator.engineInUse()),
+        Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA),
+        Intent("com.android.settings.TTS_SETTINGS"),
+        Intent(Settings.ACTION_SETTINGS),
+    )
 
     /** "waiting", "ready" or "none" */
     @UsedByGodot
@@ -44,8 +72,8 @@ class StoryPress(godot: Godot) : GodotPlugin(godot) {
 
     /** writes [text] as a wav to [path], then emits voice_done(id, ok, milliseconds) */
     @UsedByGodot
-    fun speak(id: String, text: String, path: String, rate: Float, pitch: Float) =
-        narrator.speak(id, text, File(path), rate, pitch)
+    fun speak(id: String, text: String, path: String, rate: Float, pitch: Float, again: Boolean) =
+        narrator.speak(id, text, File(path), rate, pitch, again)
 
     @UsedByGodot
     fun voiceStop() = narrator.stop()
@@ -152,9 +180,14 @@ class StoryPress(godot: Godot) : GodotPlugin(godot) {
         )
     )
 
-    private fun launch(intent: Intent) {
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runOnUiThread { runCatching { activity!!.startActivity(intent) }.onFailure { Log.e(TAG, "open", it) } }
+    /** opens the first one that the phone knows */
+    private fun launch(vararg intents: Intent) {
+        runOnUiThread {
+            intents.any { intent ->
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runCatching { activity!!.startActivity(intent) }.onFailure { Log.w(TAG, "open", it) }.isSuccess
+            }
+        }
     }
 
     // --- keys and network ---

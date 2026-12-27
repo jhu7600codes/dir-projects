@@ -10,6 +10,7 @@ var online := OnlineTeller.new()
 var story := {}
 var story_id := ""
 var voices: Array = []
+var voice_problem := ""
 var from_surprise := false
 
 var _pages: Array[Page] = []

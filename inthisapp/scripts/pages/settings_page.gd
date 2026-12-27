@@ -3,6 +3,7 @@ extends Page
 
 var _list: VBoxContainer
 var _result: Label
+var _heard: Label
 
 
 func _init() -> void:
@@ -32,10 +33,16 @@ func _fill() -> void:
 	_choice("told by", {"boy": "a boy", "girl": "a girl", "any": "sometimes this, sometimes that"}, "narrator")
 	_slider("music", "music", 0.0, 1.0)
 	_title("the voice")
-	_choice("voice", {"yes": "reads the story", "no": "off, only words on the page"}, "read_aloud")
+	_choice("voice", {"yes": "reads the story", "no": "off, only words on the page"}, "aloud")
+	_voice_choices()
 	_slider("speed", "voice_rate", 0.6, 1.5)
 	_slider("pitch", "voice_pitch", 0.5, 1.5)
-	_list.add_child(Look.note("the voice itself comes from android: settings, text to speech.", 28))
+	_list.add_child(Look.button("let me hear it", _hear, 34))
+	_heard = Look.note("the same voice krala uses. if you hear nothing, get a voice here:", 28)
+	_list.add_child(_heard)
+	_list.add_child(Look.button("download voices", func() -> void:
+		if Phone.press:
+			Phone.press.voiceInstall(), 34))
 	_title("who writes the stories")
 	_choice("writer", {"offline": "this phone, no internet", "gemini": "gemini", "server": "my own server"}, "brain", true)
 	if s.brain == "gemini":
@@ -60,6 +67,55 @@ func _fill() -> void:
 	_list.add_child(Look.button("read the licenses", _licenses, 34))
 	if Diary.report():
 		_list.add_child(Look.button("the last crash", func() -> void: book.open(CrashPage.new()), 34))
+
+
+## which engine and which voice, like in krala
+func _voice_choices() -> void:
+	var here := Phone.voices()
+	var engines := {"": "choose for me"}
+	engines.merge(here.engines)
+	_named("engine", chooser("engine", engines, Store.settings.engine, func(id: String) -> void:
+		# the voices belong to the engine, so they are chosen anew
+		for k: String in ["voice_en", "voice_ru"]:
+			Store.set_value(k, "")
+		Store.set_value("engine", id)
+		await Phone.voice_ready()
+		if is_inside_tree() and visible:
+			_fill()))
+	for l: Array in [["en", "english"], ["ru", "russian"]]:
+		var names := {"": "choose for me"}
+		for v: Dictionary in here.voices:
+			if v.language == l[0] and v.installed:
+				names[v.name] = v.name + (", needs internet" if v.network else "")
+		if names.size() > 1:
+			_choice(l[1], names, "voice_" + l[0])
+
+
+## says a line out loud, then checks that it can also be written into a video
+func _hear() -> void:
+	var note := _heard
+	note.text = "..."
+	if not await Phone.voice_ready():
+		_tell(note, (Phone.press.voiceProblem() if Phone.press else "") + " (engine did not start)")
+		return
+	var s := Store.settings
+	var line := "in this town, everybody can hear me. can you?"
+	var why: String = Phone.press.voiceSay(line, s.voice_rate, s.voice_pitch)
+	if why:
+		_tell(note, why)
+		return
+	await get_tree().create_timer(4.0).timeout
+	var v := Voices.new()
+	var file := "try %d" % Time.get_ticks_msec()
+	var made := await v.read_out({"scenes": [{"narration": file}]})
+	var found := Phone.voices()
+	_tell(note, "engine: %s, voices here: %d, for videos: %s" % [found.engine, found.voices.filter(func(x: Dictionary) -> bool: return x.installed).size(),
+		"ok" if made[0].seconds > 0.0 else ("off" if s.aloud == "no" else v.problem)])
+
+
+func _tell(note: Label, text: String) -> void:
+	if is_instance_valid(note):
+		note.text = text
 
 
 func _title(text: String) -> void:

@@ -34,9 +34,13 @@ tools/              make the art, the sounds and the small character files again
 tests/              godot --headless -s tests/run.gd -- check_stories.gd
 ```
 
+## the voice
+
+android text to speech, with the code of krala's `Speaker`: google's engine if the phone has it, otherwise the phone's own, and if the language is missing, any voice that works. a voice that fails gets a second try with another installed one, and an engine that says nothing is swapped for the next one on the phone. if it still can't be written to a file, the preview speaks it directly and says why. engine, voice and a test are in settings.
+
 ## when it crashes
 
-`scripts/diary.gd` keeps a note of what the app is doing. if it died in the middle of something, the first page says so next time, and "show what happened" has the phone's own crash log with a copy button. a crash in the voice turns the voice off, a crash in the 3d picture switches to a simpler one (no shadows, no smooth edges), a crash in the video sends the pictures as pixels. all of it can be turned back on in settings.
+`scripts/diary.gd` keeps a note of what the app is doing. if it died in the middle of something, the first page says so next time, and "show what happened" has the phone's own crash log with a copy button. a second crash in a row in the voice turns the voice off, a crash in the 3d picture switches to a simpler one (no shadows, no smooth edges), a crash in the video sends the pictures as pixels. all of it can be turned back on in settings.
 
 ## build
 
