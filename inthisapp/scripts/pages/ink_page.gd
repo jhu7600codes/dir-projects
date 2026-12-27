@@ -56,6 +56,12 @@ func opened() -> void:
 	var voices := await _voices.read_out(story)
 	if _gone:
 		return
+	_line.text = "everybody is taking their places"
+	_small.text = " "
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if _gone:
+		return
 	book.story = story
 	book.voices = voices
 	book.story_id = Store.save_story(book.story_id, story)

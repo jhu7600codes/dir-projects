@@ -26,10 +26,13 @@ func _fill() -> void:
 	var s := Store.settings
 	_title("the video")
 	_choice("size", {"720": "720 x 1280", "1080": "1080 x 1920, slower"}, "size")
+	_choice("making it", {"fast": "fast", "careful": "careful, slower"}, "film_way")
+	_choice("picture", {"nice": "nice", "simple": "simpler, for tired phones"}, "picture")
 	_choice("story", {"short": "short", "normal": "normal"}, "length")
 	_choice("told by", {"boy": "a boy", "girl": "a girl", "any": "sometimes this, sometimes that"}, "narrator")
 	_slider("music", "music", 0.0, 1.0)
 	_title("the voice")
+	_choice("voice", {"yes": "reads the story", "no": "off, only words on the page"}, "read_aloud")
 	_slider("speed", "voice_rate", 0.6, 1.5)
 	_slider("pitch", "voice_pitch", 0.5, 1.5)
 	_list.add_child(Look.note("the voice itself comes from android: settings, text to speech.", 28))
@@ -55,6 +58,8 @@ func _fill() -> void:
 	_title("thanks")
 	_list.add_child(Look.note("people, places and things: KayKit by Kay Lousberg (kaylousberg.com), cc0.\nletters: IM Fell English by Igino Marini, Underdog by Jovanny Lemonad, Kurale by Eduardo Tunni, all sil open font license.\nmusic, noises and ink drawings: made for this app.\nengine: godot, mit license.", 28))
 	_list.add_child(Look.button("read the licenses", _licenses, 34))
+	if Diary.report():
+		_list.add_child(Look.button("the last crash", func() -> void: book.open(CrashPage.new()), 34))
 
 
 func _title(text: String) -> void:

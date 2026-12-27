@@ -39,6 +39,7 @@ func closing() -> void:
 	if _scene.narration.strip_edges().is_empty():
 		_scene.narration = "..."
 	book.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	Diary.doing("")
 
 
 func _replay() -> void:

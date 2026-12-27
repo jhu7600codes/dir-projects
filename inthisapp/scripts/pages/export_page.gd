@@ -91,6 +91,7 @@ func _start() -> void:
 		var done: Array = await Phone.export_done
 		_uri = done[1]
 		problem = "" if done[0] else done[2]
+		Diary.doing("")
 	_busy = false
 	DisplayServer.screen_set_keep_on(false)
 	if not is_inside_tree():

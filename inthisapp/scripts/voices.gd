@@ -13,7 +13,11 @@ func read_out(story: Dictionary) -> Array:
 	var out: Array = []
 	for s: Dictionary in story.scenes:
 		out.append({"path": "", "seconds": 0.0})
+	if Store.settings.read_aloud == "no":
+		return out
+	Diary.doing("voice", "waking up")
 	if not await Phone.voice_ready():
+		Diary.doing("")
 		return out
 	Phone.voice_done.connect(_on_done)
 	var rate: float = Store.settings.voice_rate
@@ -31,6 +35,7 @@ func read_out(story: Dictionary) -> Array:
 		var ms := _length("user://voice/" + file)
 		if ms == 0:
 			_answers.erase(file)
+			Diary.doing("voice", "scene %d of %d" % [i + 1, story.scenes.size()])
 			Phone.press.speak(file, text, path, rate, pitch)
 			var start := Time.get_ticks_msec()
 			while not _answers.has(file) and not cancelled and Time.get_ticks_msec() - start < 25000:
@@ -40,6 +45,7 @@ func read_out(story: Dictionary) -> Array:
 			out[i] = {"path": path, "seconds": ms / 1000.0}
 	Phone.voice_done.disconnect(_on_done)
 	_tidy(keep)
+	Diary.doing("")
 	return out
 
 

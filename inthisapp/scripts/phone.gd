@@ -34,6 +34,10 @@ func set_secret(key: String, value: String) -> void:
 		_desk_secrets[key] = value
 
 
+func last_crash() -> String:
+	return press.lastCrash() if press else ""
+
+
 func network() -> String:
 	return press.networkKey() if press else "desk"
 

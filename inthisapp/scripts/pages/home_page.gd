@@ -17,7 +17,9 @@ func _init() -> void:
 	])
 	body.add_child(top)
 	body.add_child(_stretch(0.5))
-	body.add_child(Look.picture("moon", 330))
+	# the note about a crash needs the room of the moon and the snail
+	if Diary.notice.is_empty():
+		body.add_child(Look.picture("moon", 330))
 	var name_label := Look.label("in this app", 104, true)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.add_child(name_label)
@@ -45,8 +47,14 @@ func _init() -> void:
 	words.pivot_offset = Vector2(230, 230)
 	_seal.add_child(words)
 	body.add_child(_stretch(0.4))
+	if Diary.notice:
+		var fell := Look.note(Diary.notice, 30)
+		fell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		body.add_child(fell)
+		body.add_child(Look.button("show what happened", func() -> void: book.open(CrashPage.new()), 32))
 	body.add_child(Look.button("i have my own idea", func() -> void: book.open(IdeaPage.new()), 46))
-	body.add_child(Look.picture("snail", 120))
+	if Diary.notice.is_empty():
+		body.add_child(Look.picture("snail", 120))
 
 
 func _stretch(part: float) -> Control:

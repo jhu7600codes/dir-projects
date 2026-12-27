@@ -27,6 +27,12 @@ class StoryPress(godot: Godot) : GodotPlugin(godot) {
         SignalInfo("export_done", Boolean::class.javaObjectType, String::class.java, String::class.java),
     )
 
+    // --- when the app fell over ---
+
+    /** what android wrote down about the last time this app stopped. slow, ask only after a crash */
+    @UsedByGodot
+    fun lastCrash(): String = LastCrash.read(context!!)
+
     // --- narration ---
 
     @UsedByGodot

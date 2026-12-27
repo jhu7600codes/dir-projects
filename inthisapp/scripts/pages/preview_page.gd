@@ -77,6 +77,7 @@ func closing() -> void:
 	_voice.stop()
 	book.stage.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	book.stage.scaling_3d_scale = 1.0
+	Diary.doing("")
 
 
 func _another() -> void:

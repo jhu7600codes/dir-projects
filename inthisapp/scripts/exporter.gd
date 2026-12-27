@@ -29,9 +29,12 @@ func run(stage: Stage, voices: Array) -> String:
 	var old_size := stage.size
 	stage.size = Vector2i(wide, tall)
 	stage.scaling_3d_scale = 1.0
+	stage.filming = true
 	stage.go_to(0)
 	var problem := await _film(stage, voices, wide, tall)
 	stage.size = old_size
+	stage.filming = false
+	Diary.doing("video" if problem.is_empty() else "", "sewing the file together")
 	return problem
 
 
@@ -42,7 +45,7 @@ func _film(stage: Stage, voices: Array, wide: int, tall: int) -> String:
 	var problem: String = press.exportBegin(wide, tall, FPS, int(frames * 1000.0 / FPS), sound)
 	if not problem.is_empty():
 		return problem
-	var shares: bool = press.exportTakesTextures()
+	var shares: bool = press.exportTakesTextures() and Store.settings.film_way != "careful"
 	var picture := RenderingServer.viewport_get_texture(stage.get_viewport_rid())
 	# the first picture after a size change is thrown away, it can still be the old one
 	for warm in 2:

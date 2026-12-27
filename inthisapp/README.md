@@ -34,6 +34,10 @@ tools/              make the art, the sounds and the small character files again
 tests/              godot --headless -s tests/run.gd -- check_stories.gd
 ```
 
+## when it crashes
+
+`scripts/diary.gd` keeps a note of what the app is doing. if it died in the middle of something, the first page says so next time, and "show what happened" has the phone's own crash log with a copy button. a crash in the voice turns the voice off, a crash in the 3d picture switches to a simpler one (no shadows, no smooth edges), a crash in the video sends the pictures as pixels. all of it can be turned back on in settings.
+
 ## build
 
 godot 4.5.1 with export templates, jdk 17+, android sdk 35 (set both paths in godot's editor settings, and `ANDROID_HOME`), then `./build.sh`. the apk is signed with `inthisapp.keystore` from this folder so updates install over each other.

@@ -20,6 +20,9 @@ var total := 0.0
 var now := 0.0
 var part := -1
 
+## true while it is being made into a video
+var filming := false
+
 var _voices: Array = []  # per scene {"path", "seconds"}
 var _world: Node3D
 var _set: Node3D
@@ -90,6 +93,7 @@ func _build_page() -> void:
 func setup(new_story: Dictionary, voices: Array) -> void:
 	story = new_story
 	_voices = voices
+	msaa_3d = Viewport.MSAA_DISABLED if Store.settings.picture == "simple" else Viewport.MSAA_2X
 	parts = []
 	var at := 0.0
 	for i in story.scenes.size():
@@ -151,8 +155,11 @@ func _update(dt: float) -> void:
 
 
 func _open(p: Dictionary) -> void:
+	var s: Dictionary = story.scenes[p.scene]
+	Diary.doing("video" if filming else "3d", "scene %d, %s, %s, %s, %s" % [p.scene + 1, s.location, s.time,
+		s.weather, ", ".join(s.characters.map(func(c: Dictionary) -> String: return "%s/%s/%s" % [c.model, c.action, c.prop]))])
 	_clear()
-	_build_scene(story.scenes[p.scene])
+	_build_scene(s)
 	_lines = _split(story.scenes[p.scene].narration)
 	_shown = ""
 
