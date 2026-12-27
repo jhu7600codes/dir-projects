@@ -5,6 +5,13 @@ extends Node
 ## with the list of mistakes. whoever calls this falls back to OfflineTeller on "".
 
 const TRIES := 3
+const FEWEST := 8
+const REASONS := {
+	"price": "a price: something normal costs something strange", "gift": "a gift: it helps, until it gets complicated",
+	"law": "a silly law that people take very seriously", "joke": "a joke that got out of hand",
+	"sad": "there because of something sad, and it turns out kind", "secret": "hiding a secret about the narrator or someone close",
+	"danger": "a real danger, and the people are smarter than the rule", "mistake": "about mistakes, second chances and who pays for them",
+}
 const GEMINI := "https://generativelanguage.googleapis.com/v1beta/openai"
 ## krala's supabase project. this key is the publishable one that also ships inside krala: it only
 ## lets the app log in as a guest. your gemini key is never stored there, only passed through.
@@ -48,8 +55,8 @@ func tell(idea: String, kind: String, genre: String, mood: String) -> Dictionary
 		else:
 			var story: Variant = json.data
 			bad = Story.check(story)
-			if bad.is_empty() and story.scenes.size() < 4:
-				bad.append("story.scenes needs at least 4 scenes")
+			if bad.is_empty() and story.scenes.size() < FEWEST:
+				bad.append("story.scenes needs at least %d scenes" % FEWEST)
 			if bad.is_empty():
 				story.kind = kind
 				if not idea.is_empty():
@@ -63,14 +70,24 @@ func tell(idea: String, kind: String, genre: String, mood: String) -> Dictionary
 
 
 func _instructions() -> String:
-	return """you write very short, strange, warm storybook videos. deadpan, concrete, a little eerie, never gory, fine for teenagers. no morals, no explaining.
+	var why: String = Store.fresh_pick("whys", REASONS.keys(), 3)
+	return """you write "in this world..." / "in this town..." shorts: one impossible rule, told by a teenager it happened to, as fast 3d shots.
 answer with one json object and nothing else. no markdown.
-shape:
+shape (a real story has many more scenes):
 %s
-rules:
-- 6 to 9 scenes. the first narration starts with "in this world," or "in this town," and says the rule. then: how people live with it, one person, why they break it, breaking it, what happens, a twist, an ending line that stays in the head.
-- narration: 1 or 2 short sentences for each scene, under 160 letters, lowercase, made to be read out loud. no emojis.
-- 0 to 3 characters in a scene, each at a different position. the same person keeps the same model and name in every scene.
+how these stories work:
+- the first narration is "in this world, <rule>." or "in this town, <rule>.": short, strange, easy to picture. never explain where the rule comes from.
+- then 2 to 4 quick examples of daily life with it, each bigger or funnier than the last. one of them quietly sets up the ending.
+- then it gets personal: the narrator says "i" and tells about real people: a crush, a best friend, parents, a sister, a teacher. they want something, and the rule is in the way.
+- then a turn that follows from the rule itself. every detail of the rule counts, the viewer should think "oh no, of course".
+- the last line is short and flat: it flips the rule or brings back an earlier detail. never explain the joke, never write a moral.
+- the reason behind the rule and what it does to people must be different from story to story. rules do not always hurt or kill. this time the rule is %s.
+- past tense, deadpan, simple spoken words. warm underneath.
+- fine for teenagers: no gore, no sex. when somebody dies it is told in a few quiet words and never shown, and never how.
+format:
+- %s scenes. one scene is one shot with one sentence, two if they are tiny. mostly 4 to 16 words, never over 160 letters. lowercase, names with a capital, no emojis.
+- 0 to 4 characters in a scene, each at a different position. the narrator is in most scenes. the same person keeps the same model and name everywhere. good models for this: boy, girl, friend, mom, dad, aunt, uncle, teacher, child.
+- stay 2 to 5 shots in one location, change the camera every shot.
 - use only these ids, exactly as written:
 location: %s
 time: %s
@@ -85,7 +102,8 @@ kind: world, town
 genre: %s
 mood: %s
 - do not add or leave out any key.""" % [
-		JSON.stringify(Story.example()), ", ".join(Catalog.LOCATIONS.keys()), ", ".join(Catalog.TIMES.keys()),
+		JSON.stringify(Story.example()), REASONS[why], "10 to 13" if Store.settings.length == "short" else "15 to 22",
+		", ".join(Catalog.LOCATIONS.keys()), ", ".join(Catalog.TIMES.keys()),
 		", ".join(Catalog.WEATHERS.keys()), ", ".join(Catalog.CAMERAS.keys()), ", ".join(Catalog.CHARACTERS.keys()),
 		", ".join(Catalog.POSITIONS.keys()), ", ".join(Catalog.ACTIONS.keys()), ", ".join(Catalog.EMOTIONS.keys()),
 		", ".join(Catalog.PROPS.keys()), ", ".join(Catalog.GENRES), ", ".join(Catalog.MOODS),
@@ -93,7 +111,7 @@ mood: %s
 
 
 func _wish(idea: String, kind: String, genre: String, mood: String) -> String:
-	var text := "kind: %s\ngenre: %s\nmood: %s\n" % [kind, genre, mood]
+	var text := "kind: %s\ngenre: %s\nmood: %s\nthe narrator is the model \"%s\"\n" % [kind, genre, mood, Director.narrator()]
 	if idea.is_empty():
 		text += "invent a rule nobody has heard before. start somewhere near: %s.\n" % Catalog.LOCATIONS.values().pick_random()
 		var told: Array = Store.history.invented.slice(-25)

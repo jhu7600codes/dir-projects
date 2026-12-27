@@ -5,9 +5,14 @@ uniform sampler2D skin : source_color, filter_linear_mipmap;
 uniform float hue = 0.0;
 uniform float sat = 1.0;
 uniform float val = 1.0;
+// for heads: paints the brown parts, which is only the hair. skin is much lighter
+uniform vec3 hair : source_color = vec3(0.3, 0.1, 0.05);
+uniform float dyed = 0.0;
 
 void fragment() {
 	vec3 c = texture(skin, UV).rgb;
+	float is_hair = dyed * step(0.06, c.r - c.b) * (1.0 - smoothstep(0.6, 0.68, c.r));
+	c = mix(c, hair * (0.35 + c.r * 1.3), is_hair);
 	float a = hue * 6.2831853;
 	vec3 k = vec3(0.57735);
 	c = c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));

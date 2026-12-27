@@ -2,14 +2,15 @@ extends Node
 ## settings, what was already told, and the shelf of finished stories
 
 const DEFAULTS := {
-	"size": "720", "voice_rate": 0.95, "voice_pitch": 0.9, "music": 0.4, "length": "normal",
+	"size": "720", "voice_rate": 1.05, "voice_pitch": 1.0, "music": 0.4, "length": "normal",
+	"narrator": "boy",  # boy, girl, any
 	"brain": "offline",  # offline, gemini, server
 	"gemini_model": "gemini-flash-latest", "gemini_proxy": "auto", "krala_site": "",
 	"server_url": "", "server_model": "",
 }
 
 var settings := DEFAULTS.duplicate()
-var history := {"rules": [], "invented": [], "names": [], "genres": [], "moods": [], "places": []}
+var history := {"rules": [], "invented": [], "names": [], "genres": [], "moods": [], "places": [], "whys": [], "ideas": []}
 var _players := {}
 
 

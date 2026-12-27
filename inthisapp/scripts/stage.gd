@@ -7,12 +7,14 @@ signal scene_changed(index: int)
 signal finished
 
 const FULL := Vector2i(720, 1280)
-const TITLE_TIME := 1.9
-const END_TIME := 2.3
-const WIPE := 0.42
+## silence before and after the voice of a shot, and how long the last picture stays
+const LEAD := 0.12
+const REST := 0.16
+const LAST := 1.3
+const WIPE := 0.3
 
 var story := {}
-## [{type: title|scene|end, start, length, scene}]
+## one per shot: {start, length, scene, cut}. cut means: same place as before, no page turn
 var parts: Array = []
 var total := 0.0
 var now := 0.0
@@ -27,9 +29,6 @@ var _camera := Camera3D.new()
 var _shot := "wide"
 var _focus := Vector3.ZERO
 var _subject := Vector3.ZERO
-var _card: Control
-var _card_title: Label
-var _card_small: Label
 var _strip: TextureRect
 var _words: RichTextLabel
 var _wipe: ColorRect
@@ -71,33 +70,10 @@ func _build_page() -> void:
 	_words.position = Vector2(34, 26)
 	_words.size = Vector2(592, 178)
 	_words.add_theme_font_override("normal_font", Look.body_font())
-	_words.add_theme_font_size_override("normal_font_size", 50)
+	_words.add_theme_font_size_override("normal_font_size", 74)
 	_words.add_theme_color_override("default_color", Look.INK)
-	_words.add_theme_constant_override("line_separation", -4)
+	_words.add_theme_constant_override("line_separation", -14)
 	_strip.add_child(_words)
-	_card = TextureRect.new()
-	_card.texture = load("res://assets/art/card.png")
-	page.add_child(_card)
-	var moon := TextureRect.new()
-	moon.texture = load("res://assets/art/moon.png")
-	moon.position = Vector2(150, 190)
-	_card.add_child(moon)
-	_card_small = Look.label("", 40, false)
-	_card_small.position = Vector2(80, 520)
-	_card_small.size = Vector2(560, 60)
-	_card_small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_card.add_child(_card_small)
-	_card_title = Look.label("", 88, true)
-	_card_title.position = Vector2(60, 590)
-	_card_title.size = Vector2(600, 380)
-	_card_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_card_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_card_title.add_theme_constant_override("line_spacing", -12)
-	_card.add_child(_card_title)
-	var flourish := TextureRect.new()
-	flourish.texture = load("res://assets/art/flourish.png")
-	flourish.position = Vector2(150, 1010)
-	_card.add_child(flourish)
 	var frame := TextureRect.new()
 	frame.texture = load("res://assets/art/frame.png")
 	page.add_child(frame)
@@ -114,15 +90,18 @@ func _build_page() -> void:
 func setup(new_story: Dictionary, voices: Array) -> void:
 	story = new_story
 	_voices = voices
-	parts = [{"type": "title", "start": 0.0, "length": TITLE_TIME, "scene": -1}]
-	var at := TITLE_TIME
+	parts = []
+	var at := 0.0
 	for i in story.scenes.size():
 		var spoken := voice_seconds(i)
-		var length := maxf(2.8, 0.35 + spoken + 0.6)
-		parts.append({"type": "scene", "start": at, "length": length, "scene": i})
+		var length := maxf(1.5, LEAD + spoken + REST)
+		if i == story.scenes.size() - 1:
+			length += LAST
+		var before: Dictionary = story.scenes[i - 1] if i > 0 else {}
+		var cut: bool = i > 0 and before.location == story.scenes[i].location and before.time == story.scenes[i].time
+		parts.append({"start": at, "length": length, "scene": i, "cut": cut})
 		at += length
-	parts.append({"type": "end", "start": at, "length": END_TIME, "scene": -1})
-	total = at + END_TIME
+	total = at
 	go_to(0)
 
 
@@ -161,10 +140,9 @@ func _update(dt: float) -> void:
 		_open(parts[i])
 	var p: Dictionary = parts[part]
 	var t := now - float(p.start)
-	if p.type == "scene":
-		_act(t, 0.0 if fresh else dt, p.length)
-	var cover := 1.0 - clampf(t / WIPE, 0.0, 1.0) if part > 0 else 0.0
-	if part < parts.size() - 1:
+	_act(t, 0.0 if fresh else dt, p.length)
+	var cover := 1.0 - clampf(t / WIPE, 0.0, 1.0) if part > 0 and not p.cut else 0.0
+	if part < parts.size() - 1 and not parts[part + 1].cut:
 		cover = maxf(cover, 1.0 - clampf((p.length - t) / (WIPE * 0.6), 0.0, 1.0))
 	(_wipe.material as ShaderMaterial).set_shader_parameter("amount", cover)
 	_wipe.visible = cover > 0.001
@@ -173,28 +151,10 @@ func _update(dt: float) -> void:
 
 
 func _open(p: Dictionary) -> void:
-	_card.visible = p.type != "scene"
-	_strip.visible = p.type == "scene"
 	_clear()
-	if p.type == "title":
-		_card_small.text = "%s..." % Story.opening(story.kind)
-		_card_title.text = story.title
-		_fit_title()
-	elif p.type == "end":
-		_card_small.text = ""
-		_card_title.text = "the end"
-		_fit_title()
-	else:
-		_build_scene(story.scenes[p.scene])
-		_lines = _split(story.scenes[p.scene].narration)
-		_shown = ""
-
-
-func _fit_title() -> void:
-	var longest := 0
-	for w in _card_title.text.split(" "):
-		longest = maxi(longest, w.length())
-	_card_title.add_theme_font_size_override("font_size", 88 if longest < 10 and _card_title.text.length() < 32 else 62)
+	_build_scene(story.scenes[p.scene])
+	_lines = _split(story.scenes[p.scene].narration)
+	_shown = ""
 
 
 func _clear() -> void:
@@ -216,6 +176,7 @@ func _build_scene(scene: Dictionary) -> void:
 	for c: Dictionary in scene.characters:
 		var a := Actor.new()
 		_set.add_child(a)
+		a.indoors = scene.location in Catalog.INDOORS
 		a.setup(c, scene.characters.size() > 1)
 		_actors.append(a)
 		_focus += a.face()
@@ -300,7 +261,7 @@ static func _split(text: String) -> Array:
 		line.to = at / sum
 		var stop := words[i].right(1) in [".", "?", "!", ":"]
 		var next := words[i + 1].length() if i + 1 < words.size() else 0
-		if i == words.size() - 1 or (letters + next > 40 and left > 14) or (stop and letters > 12):
+		if i == words.size() - 1 or (letters + next > 17 and left > 4) or (stop and letters > 6):
 			lines.append(line)
 			line = {"words": [], "from": line.to, "to": line.to}
 			letters = 0
@@ -308,7 +269,7 @@ static func _split(text: String) -> Array:
 
 
 func _subtitle(t: float) -> void:
-	var p := clampf((t - 0.35) / maxf(0.1, voice_seconds(parts[part].scene)), 0.0, 1.0)
+	var p := clampf((t - LEAD) / maxf(0.1, voice_seconds(parts[part].scene)), 0.0, 1.0)
 	var line: Dictionary = _lines[-1]
 	for l: Dictionary in _lines:
 		if p < l.to:
@@ -319,7 +280,7 @@ func _subtitle(t: float) -> void:
 		var w: Dictionary = line.words[i]
 		var next: float = line.words[i + 1].at if i + 1 < line.words.size() else line.to
 		var plain: String = w.text.replace("[", "[lb]")
-		if t > 0.35 and p >= w.at and p < next:
+		if t > LEAD and p >= w.at and p < next:
 			text += "[color=#a3261d]%s[/color] " % plain
 		else:
 			text += plain + " "

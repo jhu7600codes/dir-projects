@@ -1,7 +1,7 @@
 class_name Story
 ## the one json shape every story source has to produce, and the strict check for it.
 
-const MAX_SCENES := 14
+const MAX_SCENES := 60
 const MAX_CHARACTERS := 4
 const MAX_NARRATION := 320
 
@@ -108,17 +108,17 @@ static func blank_character(position: String) -> Dictionary:
 	}
 
 
-## the first thing that was ever filmed here. handy to test the export without any generator.
+## one shot, to show what the json looks like
 static func example() -> Dictionary:
 	return {
-		"title": "The Second Verse", "kind": "town", "genre": "horror", "mood": "eerie",
-		"rule": "nobody is allowed to whistle after dark",
+		"title": "there are no pairs", "kind": "world", "genre": "tragedy", "mood": "tense",
+		"rule": "there are no pairs",
 		"scenes": [{
-			"location": "main_street", "time": "night", "weather": "fog", "camera": "push_in",
-			"narration": "in this town, nobody is allowed to whistle after dark.",
+			"location": "classroom", "time": "day", "weather": "none", "camera": "push_in",
+			"narration": "in this world, there are no pairs.",
 			"characters": [
-				{"model": "traveller", "name": "Pim", "position": "left", "action": "walk_in", "emotion": "neutral", "prop": "lantern"},
-				{"model": "stranger", "name": "", "position": "far", "action": "idle", "emotion": "suspicious", "prop": "none"},
+				{"model": "boy", "name": "me", "position": "left", "action": "talk", "emotion": "neutral", "prop": "none"},
+				{"model": "girl", "name": "Maya", "position": "right", "action": "idle", "emotion": "happy", "prop": "book"},
 			],
 		}],
 	}

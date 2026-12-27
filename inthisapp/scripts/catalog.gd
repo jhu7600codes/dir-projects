@@ -3,6 +3,15 @@ class_name Catalog
 ## read these lists, so adding something here adds it everywhere.
 
 const CHARACTERS := {
+	"boy": {"label": "boy", "model": "mage", "hue": 0.62, "hide": ["Hat", "Cape"], "scale": 0.86},
+	"girl": {"label": "girl", "model": "rogue", "hue": 0.55, "hide": ["Cape"], "scale": 0.86, "hair": Color("4a2c22")},
+	"girl_b": {"label": "other girl", "model": "rogue", "hue": 0.1, "hide": ["Cape"], "scale": 0.86, "hair": Color("d9a857")},
+	"friend": {"label": "friend", "model": "knight", "hue": 0.5, "hide": ["Helmet", "Cape"], "scale": 0.84},
+	"mom": {"label": "mom", "model": "rogue", "hue": 0.72, "hide": ["Cape"], "scale": 1.02, "hair": Color("2b2426")},
+	"dad": {"label": "dad", "model": "mage", "hue": 0.12, "hide": ["Hat", "Cape"], "scale": 1.06},
+	"aunt": {"label": "somebody's mom", "model": "rogue", "hue": 0.3, "hide": ["Cape"], "scale": 1.0, "hair": Color("6b3a2a")},
+	"uncle": {"label": "somebody's dad", "model": "barbarian", "hue": 0.2, "hide": ["Hat", "Cape"], "scale": 1.04},
+	"teacher": {"label": "teacher", "model": "rogue", "hue": 0.85, "hide": ["Cape"], "scale": 1.04, "hair": Color("8d8a88")},
 	"wizard": {"label": "old wizard", "model": "mage"},
 	"witch": {"label": "green witch", "model": "mage", "hue": 0.55, "scale": 0.95},
 	"professor": {"label": "professor", "model": "mage", "hue": 0.3, "hide": ["Hat", "Cape"], "scale": 0.97},
@@ -27,9 +36,9 @@ const LOCATIONS := {
 	"graveyard": "graveyard", "old_crypt": "old crypt", "pine_forest": "pine forest",
 	"pumpkin_field": "pumpkin field", "hilltop": "hilltop", "lake_shore": "lake shore",
 	"living_room": "living room", "bedroom": "bedroom", "kitchen": "kitchen", "diner": "diner",
-	"rooftop": "rooftop",
+	"rooftop": "rooftop", "classroom": "classroom",
 }
-const INDOORS := ["living_room", "bedroom", "kitchen", "diner"]
+const INDOORS := ["living_room", "bedroom", "kitchen", "diner", "classroom"]
 
 const TIMES := {"dawn": "dawn", "day": "day", "dusk": "dusk", "night": "night"}
 const WEATHERS := {
@@ -42,8 +51,8 @@ const POSITIONS := {
 	"back_left": "back left", "back_right": "back right", "far": "far away",
 }
 const PLACES := {
-	"left": Vector3(-1.35, 0, 0.0), "center": Vector3(0, 0, 0.5), "right": Vector3(1.35, 0, 0.0),
-	"back_left": Vector3(-1.75, 0, -1.9), "back_right": Vector3(1.75, 0, -1.9), "far": Vector3(0, 0, -2.6),
+	"left": Vector3(-1.1, 0, 0.0), "center": Vector3(0, 0, 0.5), "right": Vector3(1.1, 0, 0.0),
+	"back_left": Vector3(-0.75, 0, -2.0), "back_right": Vector3(0.75, 0, -2.0), "far": Vector3(0, 0, -2.6),
 }
 
 const ACTIONS := {
@@ -66,8 +75,9 @@ const PROPS := {
 	"none": "empty hands", "lantern": "lantern", "book": "book", "open_book": "open book",
 	"staff": "staff", "wand": "wand", "sword": "sword", "axe": "axe", "mug": "mug",
 	"candle": "candle", "skull": "skull", "bone": "bone", "pumpkin": "pumpkin",
-	"carrot": "carrot", "cheese": "cheese", "burger": "burger", "picture": "picture",
+	"carrot": "carrot", "cheese": "cheese", "burger": "burger", "picture": "picture", "phone": "phone",
 }
+## "phone" is not a file, actor.gd builds it
 ## file, offset in the hand, rotation in degrees, scale
 const PROP_FILES := {
 	"lantern": ["lantern_hanging", Vector3(0, -0.9, 0), Vector3.ZERO, 0.65],

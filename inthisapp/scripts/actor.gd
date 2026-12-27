@@ -11,6 +11,8 @@ static var _libraries := {}
 static var _materials := {}
 
 var data: Dictionary
+## outside people can run far away, inside there is a wall
+var indoors := false
 var height := 2.4
 var _anim: AnimationPlayer
 var _skeleton: Skeleton3D
@@ -53,6 +55,9 @@ static func _material(id: String, look: Dictionary, costume: bool) -> ShaderMate
 			m.set_shader_parameter("hue", look.get("hue", 0.0))
 			m.set_shader_parameter("sat", look.get("sat", 1.0))
 			m.set_shader_parameter("val", look.get("val", 1.0))
+		elif look.has("hair"):
+			m.set_shader_parameter("hair", look.hair)
+			m.set_shader_parameter("dyed", 1.0)
 		_materials[key] = m
 	return _materials[key]
 
@@ -94,15 +99,39 @@ func setup(character: Dictionary, has_company: bool) -> void:
 func _hold(prop: String) -> void:
 	if prop == "none":
 		return
-	var p: Array = Catalog.PROP_FILES[prop]
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "handslot.r"
 	_skeleton.add_child(hand)
+	if prop == "phone":
+		hand.add_child(_phone())
+		return
+	var p: Array = Catalog.PROP_FILES[prop]
 	var thing: Node3D = load("res://assets/props/%s.gltf" % p[0]).instantiate()
 	hand.add_child(thing)
 	thing.position = p[1]
 	thing.rotation_degrees = p[2]
 	thing.scale = Vector3.ONE * p[3]
+
+
+static func _phone() -> Node3D:
+	var phone := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.24, 0.42, 0.05)
+	phone.mesh = box
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("22222a")
+	phone.material_override = dark
+	phone.position = Vector3(0, 0.12, 0)
+	var glass := MeshInstance3D.new()
+	var screen := BoxMesh.new()
+	screen.size = Vector3(0.2, 0.36, 0.06)
+	glass.mesh = screen
+	var light := StandardMaterial3D.new()
+	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light.albedo_color = Color("bfe3ea")
+	glass.material_override = light
+	phone.add_child(glass)
+	return phone
 
 
 func _feel(emotion: String) -> void:
@@ -131,7 +160,7 @@ func _script(action: String, is_bones: bool) -> Array:
 		"walk_away":
 			return [{"a": "Idle", "s": 0.9}, {"a": "Walking_A", "s": 3.4, "from": _home, "to": _home + Vector3(side * 0.6, 0, -6.0)}, {"a": "Idle", "gone": true}]
 		"run_away":
-			return [{"a": "Idle", "s": 0.7}, {"a": "Running_A", "s": 1.5, "from": _home, "to": off + Vector3(side, 0, 0)}, {"a": "Idle", "gone": true}]
+			return [{"a": "Idle", "s": 0.7}, {"a": "Running_A", "s": 1.5, "from": _home, "to": off + Vector3(side, 0, 0)} if indoors else {"a": "Running_A", "s": 4.5, "from": _home, "to": _home + Vector3(side * 2.6, 0, -15.0)}, {"a": "Idle", "gone": true}]
 		"sneak":
 			return [{"a": "Walking_C", "s": 4.5, "speed": 0.6, "from": _home + Vector3(side * 2.2, 0, 0), "to": _home}, rest]
 		"step_back":

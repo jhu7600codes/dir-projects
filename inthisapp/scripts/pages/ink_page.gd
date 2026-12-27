@@ -68,7 +68,8 @@ func opened() -> void:
 
 func _write() -> Dictionary:
 	var teller := book.online
-	if teller.is_on():
+	# a finished story is acted out word for word, there is nothing to ask a model
+	if teller.is_on() and not OfflineTeller.is_story(idea):
 		_small.text = "asking the machine far away"
 		var k := kind if kind else ["town", "town", "world"].pick_random() as String
 		var g: String = genre if genre else Store.fresh_pick("genres", Catalog.GENRES, 4)

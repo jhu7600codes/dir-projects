@@ -47,7 +47,7 @@ func _replay() -> void:
 	if one.scenes[0].narration.strip_edges().is_empty():
 		one.scenes[0].narration = "..."
 	book.stage.setup(one, [])
-	book.stage.go_to(1)
+	book.stage.go_to(0)
 
 
 func _process(dt: float) -> void:
@@ -58,8 +58,8 @@ func _process(dt: float) -> void:
 		if _dirty <= 0.0:
 			_replay()
 	book.stage.advance(minf(dt, 0.1))
-	if book.stage.part != 1:
-		book.stage.go_to(1)
+	if book.stage.now >= book.stage.total:
+		book.stage.go_to(0)
 
 
 func _change(key: String, value: String) -> void:

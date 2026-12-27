@@ -27,6 +27,7 @@ func _fill() -> void:
 	_title("the video")
 	_choice("size", {"720": "720 x 1280", "1080": "1080 x 1920, slower"}, "size")
 	_choice("story", {"short": "short", "normal": "normal"}, "length")
+	_choice("told by", {"boy": "a boy", "girl": "a girl", "any": "sometimes this, sometimes that"}, "narrator")
 	_slider("music", "music", 0.0, 1.0)
 	_title("the voice")
 	_slider("speed", "voice_rate", 0.6, 1.5)

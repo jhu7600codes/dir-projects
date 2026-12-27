@@ -7,14 +7,14 @@ apk: `dist/inthisapp.apk` (arm64, android 10 or newer)
 ## what it does
 
 - **surprise me**: one wax seal. it invents a rule, people, places, a twist and an ending, reads it out and shows it
-- **my idea**: type a rule, pick world or town, change the pages in the editor, watch it
+- **my idea**: type a rule or paste a whole story (4 sentences or more, every word stays as you wrote it, `scripts/director.gd` works out places, people and cameras), pick world or town, change the pages in the editor, watch it
 - **editor**: words, place, time, weather, camera, and up to 4 people per page (who, where, what they do, feel and hold), with a small live picture
 - **video**: vertical mp4 with voice, music and subtitles, 720x1280 or 1080x1920, saved in movies / inthisapp
 - **old tales**: every story is kept and can be opened again
 
 ## where stories come from
 
-- **offline** (default): `scripts/offline_teller.gd` mixes the hand written lines in `data/rules.json` and `data/parts.json`. told rules are remembered, so they don't come back until the others had their turn. add your own lines there, no code needed
+- **offline** (default): `scripts/offline_teller.gd` tells the stories in `data/tales.txt`: one narrator who says "i", one shot per sentence, a rule with its own reason (price, gift, law, joke, sad, secret, danger, mistake) and a last line that turns it around. told ones are remembered, so they don't come back until the others had their turn, and the same kind of reason never comes twice in a row. add your own at the bottom of that file, the top of it explains how
 - **gemini**: paste a key from ai studio in settings. in russia the requests go through krala's proxy (same rules as krala: the country of your connection decides, or google saying "location not supported"; the krala site is the backup). the app logs in to krala's supabase as a guest for that
 - **your own server**: anything openai compatible, with address, model and key
 
@@ -27,7 +27,7 @@ every source has to deliver the same json, and `scripts/story.gd` checks it: unk
 ```
 scripts/            the app. catalog.gd holds every id a story may use
 scripts/pages/      the ui
-data/               rules and lines of the offline teller
+data/               tales.txt, the stories of the offline teller
 android_plugin/     kotlin: tts to wav, mediacodec export, key storage
 addons/storypress/  the built plugin
 tools/              make the art, the sounds and the small character files again

@@ -102,14 +102,14 @@ func _on_scene(scene: int) -> void:
 	if not _here:
 		return
 	var i := book.stage.part
-	_where.text = "%d / %d" % [scene + 1, book.story.scenes.size()] if scene >= 0 else ("title" if i == 0 else "the end")
+	_where.text = "%d / %d" % [scene + 1, book.story.scenes.size()]
 	_voice.stop()
 	_voice_due = -1.0
-	if i > 0 and _playing:
-		Store.noise("page", 0.3)
+	if i > 0 and _playing and not book.stage.parts[i].cut:
+		Store.noise("page", 0.2)
 	if scene >= 0 and scene < book.voices.size() and book.voices[scene].seconds > 0.0:
 		_voice.stream = AudioStreamWAV.load_from_file(book.voices[scene].path)
-		_voice_due = book.stage.now + 0.35
+		_voice_due = book.stage.now + Stage.LEAD
 
 
 func _on_end() -> void:

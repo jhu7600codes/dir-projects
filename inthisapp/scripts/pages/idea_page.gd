@@ -1,6 +1,8 @@
 class_name IdeaPage
 extends Page
 
+const HINT := "write one rule and the rest finds itself. or paste your whole story, then every word stays yours."
+
 var _kind := "town"
 var _genre := ""
 var _mood := ""
@@ -17,9 +19,10 @@ func _init() -> void:
 	_town = Look.button("in this town...", func() -> void: _choose("town"), 38)
 	_world = Look.button("in this world...", func() -> void: _choose("world"), 38)
 	v.add_child(Look.row([Look.grow(_town), Look.grow(_world)]))
-	_text = Look.area("", "nobody is allowed to...", 300)
+	_text = Look.area("", "nobody is allowed to...", 420)
+	_text.text_changed.connect(_look_at)
 	v.add_child(_text)
-	_hint = Look.note("write the rule. the rest finds itself.")
+	_hint = Look.note(HINT)
 	v.add_child(_hint)
 	v.add_child(Look.picture("flourish", 380))
 	var any := {"": "whatever fits"}
@@ -33,6 +36,18 @@ func _init() -> void:
 	v.add_child(Look.row([_side("mood"), Look.grow(chooser("mood", moods, "", func(id: String) -> void: _mood = id))]))
 	body.add_child(Look.button("write it down", _go, 50, true))
 	_choose("town")
+
+
+func _look_at() -> void:
+	_hint.add_theme_color_override("font_color", Look.FADED)
+	if not OfflineTeller.is_story(_text.text):
+		_hint.text = HINT
+		return
+	var shots := Director.lines_of(_text.text).size()
+	_hint.text = "a whole story, %d shots. i won't change a word." % shots
+	if shots > Story.MAX_SCENES or _text.text.length() > OfflineTeller.MOST_LETTERS:
+		_hint.text = "this is very long. only the first %d shots or %d letters fit." % [Story.MAX_SCENES, OfflineTeller.MOST_LETTERS]
+		_hint.add_theme_color_override("font_color", Look.RED)
 
 
 func _side(text: String) -> Label:
@@ -52,7 +67,8 @@ func _choose(kind: String) -> void:
 
 
 func _go() -> void:
-	var rule := OfflineTeller.clean_rule(_text.text)
+	var whole := OfflineTeller.is_story(_text.text)
+	var rule := _text.text.strip_edges() if whole else OfflineTeller.clean_rule(_text.text)
 	if rule.length() < 4:
 		_hint.text = "the page is still empty. what is not allowed there?"
 		_hint.add_theme_color_override("font_color", Look.RED)

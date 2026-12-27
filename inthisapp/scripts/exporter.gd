@@ -15,12 +15,10 @@ static func clips(stage: Stage, voices: Array, music: float) -> Array:
 		out.append({"path": Store.sound_file("music_" + stage.story.mood), "start_ms": 0, "gain": music * 0.75, "loop": true, "fade_ms": 1800})
 	for p: Dictionary in stage.parts:
 		var start := int(p.start * 1000.0)
-		if p.start > 0.0:
-			out.append({"path": Store.sound_file("page"), "start_ms": maxi(0, start - 130), "gain": 0.5})
-		if p.type == "scene" and voices[p.scene].seconds > 0.0:
-			out.append({"path": voices[p.scene].path, "start_ms": start + 350, "gain": 1.0})
-		elif p.type == "end":
-			out.append({"path": Store.sound_file("ding"), "start_ms": start + 250, "gain": 0.6})
+		if p.start > 0.0 and not p.cut:
+			out.append({"path": Store.sound_file("page"), "start_ms": maxi(0, start - 130), "gain": 0.3})
+		if voices[p.scene].seconds > 0.0:
+			out.append({"path": voices[p.scene].path, "start_ms": start + int(Stage.LEAD * 1000.0), "gain": 1.0})
 	return out
 
 

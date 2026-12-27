@@ -1,0 +1,1146 @@
+# the stories "surprise me" can tell. add your own at the bottom, no code needed.
+#
+# == name          starts a story
+# why ...          the reason behind the rule: price, gift, law, joke, sad, secret, danger, mistake
+# genre / mood     ids from scripts/catalog.gd. kind (town or world) is optional
+# set a=x; b=y     optional. every set is its own version of the story, {a} and {b} get filled in
+# @ place time weather    where the next lines happen. time and weather are optional
+# every other line is one shot. a line that starts with ~ is left out of short stories
+# > who action emotion, who action emotion    optional: who does what in the shot above.
+#                  without it scripts/director.gd reads the line and decides
+#
+# {girl} {friend} {old} get a random name. people: me girl friend mom dad her_mom her_dad kid old
+# old_woman teacher mayor stranger crowd
+# stories called idea_... are used around a rule that somebody typed, {rule} is that rule
+
+== pairs
+why danger
+genre tragedy
+mood tense
+kind world
+@ town_square day
+in this world, there are no pairs.
+everything needs a third. scissors come in threes. so do shoes.
+~between day and night there is something else, and nobody has a good name for it.
+anything that is only two disappears.
+> crowd vanish surprised
+@ classroom day
+people take longer. first they imagine a third person. then they forget what is real.
+at school there was a girl i liked. {girl}. best in the class.
+i asked her out, and she said yes.
+> me jump in_love, girl cheer happy
+@ diner day
+we always took {friend} with us. three is safe.
+> girl talk happy, me sit happy, friend sit happy
+then {friend} got sick for a week. and {girl} started talking to an empty chair.
+> girl talk happy, me step_back scared
+@ living_room dusk
+i ran home and asked my parents if she could join our family. they said no.
+> me argue scared, mom idle sad, dad idle neutral
+@ living_room night rain
+then she got a text from her mom. come home.
+> girl use_item scared
+her dad was gone. we had been out all week. at home it had only been two of them.
+> girl sit sad, her_mom sit sad, me idle sad
+~nobody said the word pair. we all thought it.
+> girl sit sad, her_mom sit sad, me idle sad
+her mom looked at me and asked, will you be our third?
+> her_mom talk sad, me idle surprised
+@ main_street night rain
+and then i remembered who was at home. my mom. and my dad. two of them.
+> me run_away scared
+i have never run like that. i put them both in the car.
+> me argue scared, mom idle confused, dad idle confused
+@ living_room night
+they talked until the thing between night and day.
+> mom talk neutral, her_mom talk sad, dad sit neutral, me sit sleepy
+now we are one family. five people, one rule. nobody goes out with only one other person.
+> me idle happy, girl idle happy, mom idle happy, her_mom idle neutral
+@ hilltop dusk
+so yes, {friend} comes on all our dates. he brings his own popcorn.
+> friend sit proud, me sit in_love, girl sit in_love
+
+== laugh_bill
+why price
+genre tragedy
+mood sad
+set coin=one coin; coins=coins; bill=the bill
+set coin=one tooth; coins=teeth; bill=the dentist
+@ town_square day
+in this town, every laugh costs {coin}.
+> crowd cheer happy
+rich people laugh at everything. at doors. at soup.
+> mayor cheer proud
+poor people learn to look at walls.
+> crowd idle neutral
+~there is a machine at every corner. you can't cheat it. i tried laughing into a sock.
+> me use_item suspicious
+@ kitchen night
+my dad is the funniest man in town. that is a terrible thing to be when you have kids.
+> dad dance happy, me sit happy
+every night at dinner he did the voice. and every night i laughed until i cried.
+> me cheer happy, dad dance happy
+i asked him who pays for that. he said, kids are free.
+> me talk confused, dad talk happy
+@ classroom day
+then i told that to my teacher. and she stopped smiling.
+> teacher idle sad, me idle confused
+kids are not free, she said. kids were never free.
+> teacher talk sad, me idle surprised
+@ bedroom night
+i found {bill} under his bed. nine years of it.
+> me pick_up sad
+~he had sold the car. he had sold his coat. he told us he just liked walking in the cold.
+> dad walk_in neutral
+@ kitchen night
+so the next evening he did the voice, and i kept my face completely still.
+> dad dance confused, me sit sad
+he looked at me for a long time. then he said, that bad?
+> dad idle sad, me sit sad
+and i thought about it. and i put my own {coins} on the table.
+> me use_item proud, dad idle surprised
+do it again, i said.
+> me cheer happy, dad dance happy
+
+== eight_years
+why law
+genre fairy tale
+mood hopeful
+set age=eight; years=sixty
+set age=nine; years=forty
+@ town_square day
+in this town, you only get older if somebody remembers your birthday.
+> crowd idle neutral
+popular people get old really fast.
+> mayor sit sleepy
+~actors are dead by thirty. from the cards, basically.
+> crowd fall surprised
+@ classroom day
+{girl} sits next to me. she is {age}.
+> kid sit happy, me idle neutral
+she has been {age} for {years} years.
+> kid idle neutral
+she knows every answer in school, because she has heard every question.
+> kid talk proud, teacher idle confused
+~she still draws horses. she told me they are getting pretty good.
+> kid use_item happy
+@ lake_shore dusk
+i asked her when it is. she said she stopped telling people. it hurts less.
+> me talk neutral, kid sit sad
+so i didn't ask again. i went to the town hall at night and read the big book.
+> me sneak suspicious
+@ classroom day
+on the fourth of march i put a cake on her table. it was a bad cake.
+> me use_item proud, kid idle surprised
+she looked at it. and then she grew two centimetres.
+> kid grow surprised
+@ hilltop dusk
+i do it every year now. she is as tall as me.
+> girl idle happy, me idle happy
+last week she asked, and when is yours?
+> girl talk confused, me idle neutral
+and i laughed, because i have been fifteen for so long that i forgot.
+> me idle sad
+she didn't laugh. she had already bought the candles.
+> girl use_item in_love, me idle surprised
+
+== mood_mayor
+why joke
+genre comedy
+mood silly
+kind town
+@ town_square day
+in this town, the weather copies the mayor's mood.
+> mayor idle proud
+when he found ten coins in his coat, we had four days of summer.
+> mayor cheer happy
+@ town_square dusk rain
+then his girlfriend left him.
+> mayor sit sad
+forty days of rain. the fish started taking the bus.
+> mayor sit sad
+~somebody told him a joke. it hailed.
+> crowd talk happy, mayor sit angry
+@ diner night rain
+so the whole town made a plan. operation sunshine.
+> me talk proud, friend idle suspicious, crowd idle neutral
+we baked him a cake. drizzle.
+> friend use_item happy, mayor sit sad
+we let him win at chess. fog.
+> me sit neutral, mayor idle confused
+@ town_square day fog
+then {friend} got him a puppy. and the sky opened.
+> mayor cheer in_love, friend idle proud
+@ town_square day
+it was beautiful. for a week.
+> crowd dance happy, mayor dance in_love
+then it was fifty degrees and the lake was gone.
+> crowd fall sleepy, mayor dance in_love
+@ back_alley dusk
+he was too happy. so the town needed somebody to make him a little sad. every day. forever.
+> crowd idle suspicious, me idle scared
+@ main_street dusk leaves
+that's my job now. on mondays i hide one of his socks.
+> me sneak proud
+light clouds. eighteen degrees. you're welcome.
+> me idle proud
+
+== three_words
+why price
+genre fairy tale
+mood sad
+set n=three; m=two
+@ town_square dawn
+in this world, you are born with all your words already counted.
+> crowd idle neutral
+the number is on your wrist. when it hits zero, that's it. silence.
+> crowd use_item surprised
+~so nobody says good morning. they just nod, like it costs money.
+> crowd idle neutral
+@ classroom day
+i have eleven million left. i talk to pigeons.
+> me talk happy
+the girl by the window has {n}. {girl}. {n} words, and she is fifteen.
+> girl sit sad
+people say she used them all on her little brother, the winter he was in hospital. every night, a story.
+> girl talk sad, kid sleep sleepy
+@ diner day
+i sat down next to her and talked. i figured i had enough for both of us.
+> me talk happy, girl sit neutral
+~i talked for a year. she wrote back on napkins. she is much funnier than me.
+> girl use_item happy, me sit happy
+one napkin said, don't you want to know what i'm saving them for?
+> girl idle in_love, me idle confused
+@ main_street dusk
+i was walking backwards, telling her about pigeons. i didn't see the truck.
+> me talk happy, girl idle scared
+she did. look out, she said.
+> girl run_in scared
+@ main_street night rain
+{m} words. gone. on me.
+> me sit scared, girl idle neutral
+i cried and said sorry about four hundred times.
+> me shake sad, girl idle neutral
+@ hilltop dawn
+she took my hand and looked at the last number on her wrist. and she smiled.
+> girl idle in_love, me idle surprised
+she still has it. she said, no, she wrote, i'm keeping one. for when you ask me the big question.
+> girl use_item happy, me jump in_love
+
+== last_call
+why sad
+genre tragedy
+mood sad
+@ graveyard dusk
+in this world, everyone who dies gets to make one phone call.
+> stranger idle neutral
+just one. three minutes. so people keep their phones on for weeks.
+> crowd use_item sad
+~the baker's wife called to say where the spare key was. he still laughs about it.
+> crowd sit happy
+@ bedroom night
+when grandpa died, i slept with the phone in my hand.
+> me sleep sad
+one week. nothing. one month. nothing.
+> me sit sad
+@ kitchen day
+mom said maybe he was shy. grandpa was not shy.
+> mom talk sad, me sit confused
+~dad said maybe he called somebody else. nobody would look at me after that.
+> dad idle sad, me sit sad
+@ classroom day
+i got angry. i told {friend} i didn't even care.
+> me argue angry, friend idle sad
+{friend} asked, what number did he have?
+> friend talk confused, me idle neutral
+@ main_street dusk rain
+and i stopped. because i got a new phone last summer. and he never figured out how to change it.
+> me idle surprised
+i ran home and dug out the old one. it took an hour to charge.
+> me run_away scared
+@ bedroom night
+one missed call. one message.
+> me use_item surprised
+three minutes of him breathing, and pressing buttons, and saying, is it on? is this thing on?
+> old use_item confused
+and then, right at the end. ah well. he knows.
+> me sit happy
+
+== right_doors
+why gift
+genre fairy tale
+mood hopeful
+@ main_street dawn
+in this town, doors don't take you where you want. they take you where you're needed.
+> crowd walk_in confused
+you leave for work and end up holding somebody's ladder.
+> crowd use_item surprised
+~the doctor hasn't seen her own kitchen since april.
+> old_woman walk_in sleepy
+@ kitchen day
+i just want to get to school. i open the door, and i'm in an old man's kitchen.
+> me walk_in confused, old sit happy
+again. he can't open his jars.
+> old use_item confused, me idle sleepy
+~every morning. pickles. then jam. then pickles.
+> me use_item sleepy, old idle happy
+@ classroom day
+i've been late two hundred times. my teacher has a special drawer for it.
+> teacher argue angry, me walk_in sleepy
+@ kitchen dawn
+then one morning all the jars were already open. every one.
+> me walk_in surprised, old sit sad
+he had been closing them again at night. so that i'd come back.
+> old talk sad, me idle surprised
+i didn't say anything. i sat down and opened one more.
+> me sit happy, old sit happy
+@ classroom day
+the next day my door went straight to school. i was so on time it was scary.
+> me walk_in confused, teacher idle surprised
+i missed the pickles.
+> me sit sad
+@ bedroom dawn
+and this morning my own door opened by itself. and he walked in.
+> old walk_in surprised, me wake_up surprised
+he looked around and said, huh. what do you need?
+> old talk confused, me sit in_love
+
+== honest_shadows
+why secret
+genre mystery
+mood hopeful
+@ main_street day
+in this town, your shadow can't lie.
+> crowd idle suspicious
+your boss says well done. his shadow yawns.
+> mayor talk happy
+~weddings are done indoors. with the lights off.
+> crowd idle in_love
+@ classroom day
+my shadow follows {girl} around. i pretend it's the sun.
+> me idle in_love, girl idle neutral
+and {friend} is the happiest person i know. he sings in the hallway.
+> friend dance happy
+@ town_square dusk
+but one evening i looked down. everybody's shadow was standing.
+> crowd idle neutral, me idle confused
+his was lying on the ground, with its hands over its face.
+> friend cheer happy, me step_back surprised
+~i asked if he was fine. sure, he said. and his shadow shook its head.
+> me talk confused, friend talk happy
+@ rooftop dusk
+so i didn't say anything smart. i sat down next to him.
+> me sit neutral, friend sit sad
+he talked until the street lamps went on. it was about a lot of things. mostly his brother.
+> friend talk sad, me sit neutral
+~the next day we told a grown up. he was mad at me for about an hour.
+> friend argue angry, teacher talk neutral, me idle sad
+@ town_square day
+it didn't get fixed. it got lighter. one day his shadow sat up.
+> friend sit neutral, me sit happy
+yesterday he told me he's feeling terrible.
+> friend talk sad, me idle confused
+and i looked down, and his shadow was laughing.
+> friend dance happy, me cheer happy
+
+== the_queue
+why law
+genre absurd
+mood silly
+kind town
+@ main_street day
+in this town, if two people stand behind each other, it's a queue. and nobody is allowed to leave a queue.
+> crowd idle neutral
+that's the law. it's a very old law. it was made by a man selling soup.
+> mayor talk proud
+@ main_street day leaves
+on monday i stopped to tie my shoe. behind a guy.
+> stranger idle neutral, me sit neutral
+when i stood up, somebody was behind me.
+> me idle surprised, old_woman walk_in happy
+by lunch we were forty. by dinner there was a man selling soup.
+> crowd idle happy, me idle scared
+~nobody knew what it was for. everybody said it was going to be worth it.
+> crowd talk proud, me idle confused
+@ main_street night rain
+day three. a baby was born at number ninety. it is legally number ninety one.
+> crowd cheer happy
+the police came to help. they are at the back now.
+> crowd idle sad
+@ main_street dawn
+day eleven. i finally asked the guy in front what we're waiting for.
+> me talk angry, stranger idle neutral
+he turned around. he said, i was looking at a bird.
+> stranger talk confused, me idle surprised
+~it wasn't even there anymore.
+> stranger idle sad, me fall sad
+@ town_square day
+so he stepped away. and that made me first.
+> stranger walk_away happy, me idle scared
+four hundred people looked at me.
+> crowd idle happy, me shake scared
+so i opened my hands and said the only thing i could think of. next, please.
+> me talk proud
+i have a soup shop now.
+> me idle proud, crowd cheer happy
+
+== statues
+why danger
+genre adventure
+mood eerie
+set time=one minute; secs=fifty nine
+set time=three minutes; secs=a hundred and seventy nine
+@ town_square day
+in this world, if you stand still for {time}, you turn to stone.
+> crowd dance scared
+so everybody moves. always. we sleep in swings.
+> crowd dance sleepy
+~the bus never really stops. you jump.
+> crowd jump scared
+@ hilltop dusk
+the statues on the hill used to be people who were tired.
+> crowd idle sad
+my mom is up there. third from the left. i bring her a new scarf every winter.
+> me idle sad, her_mom idle neutral
+@ classroom day
+{girl} is new in class. she asked a question that nobody ever asked.
+> girl talk confused, teacher dance neutral
+has anybody tried to hug them?
+> girl talk happy, teacher idle surprised
+~everyone laughed. to hug a statue, you have to stand still.
+> crowd cheer happy, girl idle sad
+@ hilltop night
+that night i climbed the hill and put my arms around my mom, and counted.
+> me walk_in scared, her_mom idle neutral
+ten. thirty. my feet were already grey.
+> me idle scared, her_mom idle neutral
+~somebody down in the street was screaming my name.
+> girl run_in scared
+{secs}.
+> me idle sad, her_mom idle neutral
+@ hilltop dawn
+and then something hugged me back.
+> her_mom idle in_love, me idle surprised
+@ hilltop day
+the next day the whole town walked up the hill. and for the first time in my life, i saw everybody stand still.
+> crowd idle in_love, me sit happy
+
+== who_would_miss_you
+why secret
+genre mystery
+mood hopeful
+@ main_street day
+in this world, everybody has a number over their head. it's how many people would miss you.
+> crowd idle proud
+the singer on tv has two million. my bus driver has nine.
+> crowd cheer proud
+mine is one.
+> me idle sad
+~at school they call me one. it's not even a good nickname.
+> crowd cheer happy, me sit sad
+@ kitchen dusk
+i always thought it was my mom. then i saw hers disappear behind a newspaper every time i asked.
+> me talk sad, mom idle confused
+of course it's me, she said. but that's how i found out moms don't count. they're automatic.
+> mom talk in_love, me idle confused
+@ classroom day
+so somewhere out there was one person. i started looking.
+> me idle suspicious
+i was nice to everybody, just in case. i held a lot of doors.
+> me use_item happy, crowd walk_in confused
+~the number didn't move.
+> me sit sleepy
+@ rooftop dusk
+then i saw {girl} on the school roof, feeding the birds. hers was zero.
+> girl throw neutral, me walk_in surprised
+i didn't know what to say. so i said, those birds are really fat.
+> me talk confused, girl idle surprised
+she laughed. i went back the next day. and the next.
+> girl cheer happy, me sit happy
+@ rooftop dusk fireflies
+one evening i looked up, and hers said one.
+> girl idle happy, me idle in_love
+she said, wow, who is that? i said, no idea.
+> girl talk surprised, me idle in_love
+@ main_street night
+on the way home i saw myself in a window. mine still said one.
+> me idle sad
+and then my little brother opened the door and yelled, where were you? it's been a whole hour!
+> kid argue angry, me idle surprised
+~it had been him the whole time. he is four. he can't even spell my name.
+> kid cheer happy, me sit in_love
+two, said the window. it had just needed a minute.
+> me jump happy, kid dance happy
+
+== best_liar
+why law
+genre comedy
+mood silly
+kind town
+@ town_square day
+in this town, the best liar becomes mayor.
+> mayor talk proud
+at least it's official here.
+> crowd idle neutral
+~the last one won by saying he didn't want to win.
+> mayor idle proud
+@ classroom day
+we practise at school. two plus two is a horse. very good, says the teacher.
+> teacher talk proud, me idle confused
+i'm the worst in the class. my ears go red. i once apologised to a chair.
+> me idle sad
+@ town_square day leaves
+at the big contest, {friend} pushed me on the stage. for fun.
+> friend cheer happy, me walk_in scared
+first the baker said he can fly. the crowd liked it.
+> crowd talk proud
+then a woman said she had never met her own husband. he was standing next to her. huge applause.
+> old_woman talk proud, crowd cheer happy
+~he looked worried.
+> crowd idle confused
+then it was my turn. my ears were already red.
+> me shake scared
+so i just told the truth. i'm the worst liar in this town.
+> me talk sad
+it got very quiet.
+> crowd idle confused, me idle scared
+if that's true, said the judge, you lose. but if it's a lie...
+> teacher talk confused, me idle confused
+it was the best one they had ever heard.
+> crowd cheer surprised, me idle surprised
+@ town_square dusk
+so i'm the mayor now. i'm very good at it.
+> me idle proud
+don't look at my ears.
+> me idle scared
+
+== one_dream
+why secret
+genre horror
+mood eerie
+@ bedroom night
+in this town, everybody has the same dream. every night.
+> crowd sleep sleepy
+~at breakfast nobody asks what you dreamed. they ask where you were standing.
+> crowd talk sleepy
+@ classroom day
+there is a field, they say, and a house, and everyone is looking for somebody.
+> friend talk neutral, girl idle neutral, me idle confused
+i've never had it. i just close my eyes, and it's morning.
+> me idle sad
+@ diner day
+{friend} said it's no big deal. but he stopped telling me about it.
+> friend talk suspicious, me sit confused
+then {girl} stopped too. they all get quiet when i walk in.
+> girl idle scared, crowd idle suspicious, me walk_in neutral
+@ main_street dusk fog
+last week i heard them. they said, we're close. we found the right room.
+> crowd talk happy, me hide scared
+yesterday they were so happy. my teacher was crying. we found the bed, she said.
+> teacher cheer happy, me step_back confused
+@ living_room night
+so i asked my mom, who is it? who is everybody looking for?
+> me talk scared, mom idle sad
+she touched my face like it was made of paper.
+> mom talk in_love, me idle scared
+it's you, she said. you've been asleep for three years.
+> mom idle sad, me idle surprised
+@ pine_forest night fireflies
+there is a light behind the houses now. somebody is calling me from there. it sounds exactly like her.
+> me idle confused, stranger appear neutral
+and the mom next to me is holding my hand and saying, please. don't wake up.
+> mom shake sad, me idle scared
+
+== lost_things
+why gift
+genre fairy tale
+mood cozy
+@ main_street day
+in this world, everything that gets lost turns up at one house.
+> crowd idle confused
+it's our house. hi.
+> me idle proud
+@ living_room dawn
+we wake up, and there are eleven keys and a trumpet.
+> me wake_up sleepy, dad idle confused
+~we haven't bought socks since i was born. they don't match, but they're free.
+> mom use_item proud
+people ring all day. did you find my glasses? they're on your head, sir.
+> old talk confused, dad idle sleepy
+@ living_room dawn snow
+then one winter morning there was a girl on the couch. maybe five years old.
+> kid sit neutral, me walk_in surprised
+i said, what did you lose? she said, no. i'm the thing.
+> me talk confused, kid talk sad
+@ main_street day snow
+we put up posters on every wall. found. one girl. likes toast.
+> me use_item neutral, dad walk_in neutral
+~every time the bell rang, she put her shoes on.
+> kid jump happy
+it was always just someone about an umbrella.
+> old_woman idle confused, kid idle sad
+@ kitchen night
+after a year she stopped putting her shoes on.
+> kid sit neutral, mom idle sad
+after two, dad took the posters down. he said the wind did it.
+> dad sneak suspicious, me idle happy
+@ living_room day
+yesterday a man rang. he said he was looking for something small, about this tall.
+> stranger talk neutral, me idle scared
+my sister stood behind me and held my sleeve.
+> kid hide scared, me idle scared
+it was an umbrella stand. we have never been so nice to anybody in our lives.
+> stranger cheer happy, me cheer happy, kid dance happy
+
+== half_colours
+why gift
+genre fairy tale
+mood hopeful
+kind world
+set one=blue; two=yellow; both=green; thing=the grass; far=the sea
+set one=red; two=yellow; both=orange; thing=the evening sky; far=the desert
+set one=red; two=blue; both=purple; thing=the mountains at night; far=the city
+@ hilltop day
+in this world, you can only see one colour. the rest is grey.
+> crowd idle neutral
+you get it when you're born. mine is {one}.
+> me idle proud
+~my dad has brown. he says it's fine. he likes bread.
+> dad idle happy
+@ classroom day
+{girl} has {two}. we argued about it for a whole year.
+> girl argue angry, me argue angry
+~mine is better. no, mine is. the teacher sees only pink and is very tired.
+> teacher idle sleepy
+@ hilltop dusk leaves
+then one day she slipped on the hill and i caught her hand.
+> girl fall surprised, me run_in scared
+and we both looked at {thing}.
+> girl idle surprised, me idle surprised
+what is that? she said. nobody had a word for it.
+> girl talk surprised, me idle confused
+{both}.
+> girl idle in_love, me idle in_love
+@ town_square day
+after that the whole town was holding hands. strangers. for the colours.
+> crowd idle happy, old_woman idle happy, old idle surprised
+@ living_room dusk rain
+then her family moved away. to {far}. and {thing} went grey again.
+> girl walk_away sad, me idle sad
+i got a letter. it said, i thought it would be the colour i'd miss.
+> me use_item sad
+@ hilltop dawn
+so i'm on this train. i can already see a tiny bit of {two}.
+> me idle in_love
+
+== one_sorry
+why price
+genre comedy
+mood cozy
+@ town_square day
+in this world, you can say sorry only once in your life.
+> crowd idle suspicious
+after that the word just doesn't come out. people open their mouths, and it's air.
+> crowd shake confused
+~so everybody saves it. people hit your car and give you a look. that's all you get.
+> crowd idle neutral, me idle confused
+@ living_room day
+last week my dad drove over my bike.
+> dad idle surprised, me idle sad
+i waited. he looked at the bike. he looked at me. he said, well.
+> me idle angry, dad idle scared
+@ bedroom night
+i didn't talk to him for three days. mom, i said, what is he saving it for?
+> me sit angry, mom idle neutral
+she sat down on my bed. he's not saving it, she said.
+> mom sit sad, me sit confused
+he used it the day you were born. he got stuck in traffic. he missed you by four minutes.
+> dad run_in scared
+he said it to you. you were asleep.
+> dad idle in_love, kid sleep sleepy
+@ kitchen dawn
+in the morning there were pancakes. again. he always makes them when something goes wrong.
+> dad use_item sad, me walk_in sleepy
+and i thought about all the pancakes in my life. that is a lot of pancakes.
+> me idle surprised
+so i sat down and ate nine of them.
+> me sit happy, dad idle surprised
+i know, dad, i said. me too.
+> me talk happy, dad cheer happy
+
+== cat_police
+why joke
+genre absurd
+mood silly
+set animal=cats; one=a cat; the=the cat
+@ main_street day
+in this town, the police are {animal}.
+> crowd idle neutral
+real ones. small hats. nobody remembers voting for it.
+> crowd idle confused
+~crime is down ninety percent. nobody has touched a fish in years.
+> crowd hide scared
+@ back_alley night
+on friday night i got arrested. i was carrying a sandwich.
+> me shake scared
+tuna, they wrote down. suspicious.
+> me idle scared
+@ town_square day
+in court, the judge was asleep. we waited four hours. you don't wake the judge.
+> me sit sleepy, crowd idle neutral
+~my lawyer was a dog. he was very excited to be there. that didn't help.
+> crowd jump happy, me idle sad
+then the judge pushed my file off the table. slowly. looking at me.
+> me idle scared
+guilty.
+> me fall sad
+@ living_room night
+the punishment is one year of opening the door.
+> me use_item sad
+{the} wants out. i open the door. {the} looks outside. {the} doesn't want out.
+> me use_item sleepy
+~this is hour nine.
+> me shake sleepy
+@ living_room dawn
+today my year was over. i could finally sit down.
+> me sit happy
+and something heavy and warm sat down on my legs.
+> me sit surprised
+so i can't move now. that's a different law.
+> me sit in_love
+
+== good_night
+why sad
+genre fairy tale
+mood cozy
+set n=three
+set n=five
+@ town_square dusk
+in this town, the day doesn't end until everybody has said good night to somebody.
+> crowd talk sleepy
+usually it takes until nine. then the sun goes, plop.
+> crowd idle sleepy
+@ town_square day
+but on tuesday it got to be midnight, and it was still bright.
+> crowd idle confused
+~chickens were falling over. my mom put sunglasses on the baby.
+> crowd fall sleepy
+after {n} days with no night, people started shouting at the sun.
+> crowd argue angry
+@ main_street day
+so {friend} and i went to every door. did you say it? did you say it?
+> me talk sleepy, friend talk sleepy, old_woman idle confused
+everybody had. we counted twice.
+> friend idle confused, me idle confused
+@ hilltop day
+then i saw the little house at the top of the hill. nobody even knew it was on the map.
+> me walk_in surprised
+an old man opened. he looked so tired.
+> old idle sleepy, me idle neutral
+did you say good night to somebody? i asked.
+> me talk neutral, old idle sad
+he said, i always said it to my wife.
+> old talk sad, me idle sad
+@ hilltop dusk
+we stood there for a bit. then i said, well. good night, sir.
+> me talk happy, old idle surprised
+he smiled. good night, he said. and behind him the sky went dark, all at once.
+> old talk happy, me idle surprised
+@ hilltop night fireflies
+now the whole town walks up there every evening. one by one. it takes two hours.
+> crowd walk_in happy, old idle in_love
+nobody has ever complained.
+> crowd idle happy, old cheer happy
+
+== dont_count
+why secret
+genre horror
+mood eerie
+@ living_room dusk
+in this town, you must never count the people in your own house.
+> mom idle suspicious, dad idle suspicious
+you can count plates. you can count shoes. just not people.
+> crowd idle neutral
+~the man from the statistics came once. he left very fast. he left his pen.
+> stranger run_away scared
+@ classroom day
+{friend} says it's a stupid old rule. there are four of us, i said. me, mom, dad, my sister.
+> friend cheer happy, me talk neutral
+count them, he said. tonight. i dare you.
+> friend talk suspicious, me idle scared
+@ kitchen night
+so at dinner i did it. quietly. with my fingers under the table.
+> me sit suspicious
+mom. dad. my sister.
+> mom idle happy, dad idle happy, kid sit happy
+three. and me. four. see? fine.
+> me sit proud
+~but there were only three plates.
+> me idle confused
+i said, mom, you forgot one.
+> me talk confused, mom idle surprised
+and she put down the spoon. and she started to cry.
+> mom shake sad, dad idle sad
+@ kitchen night fog
+dad held her hand. he said, sometimes i feel like he's still sitting there too.
+> dad talk sad, mom sit sad
+only my sister looked at me. she's four. nobody told her the rule yet.
+> kid idle happy, me idle surprised
+she counted out loud. one. two. three. four.
+> kid talk happy, me idle in_love
+
+== swap_day
+why gift
+genre comedy
+mood hopeful
+set who=the coolest boy in school; he=he; him=him; his=his; role=friend
+set who=the prettiest girl in school; he=she; him=her; his=her; role=girl
+@ town_square day
+in this world, you get one day in your life to be somebody else.
+> crowd appear surprised
+most people pick a king. or a bird. birds are booked out until spring.
+> crowd float happy
+@ classroom day
+i picked {who}.
+> {role} dance proud, me idle in_love
+~friends, money, perfect teeth. i had been planning it since i was nine.
+> me use_item proud
+@ bedroom dawn
+i woke up in {his} bed. the room was huge. and really quiet.
+> {role} wake_up surprised
+@ kitchen dawn
+there was nobody at breakfast. just money on the table, and a note. back on sunday.
+> {role} idle sad
+@ classroom day
+at school everybody laughed at everything i said. i said, my dog died. they laughed.
+> crowd cheer happy, {role} idle confused
+~i checked. {he} really had a dog.
+> {role} sit sad
+at lunch i looked for the one person who looked normal. and there i was. alone, with a sandwich.
+> {role} idle surprised, me sit neutral
+so {he} was in there. in my body. looking at my mom's little note in the lunchbox.
+> me use_item sad
+{he} had read it so many times that the paper was soft.
+> me sit in_love, {role} idle surprised
+@ kitchen dusk
+at midnight we swapped back. nobody says anything about that day. that's the rule.
+> me idle neutral
+the next evening the bell rang. it was {him}.
+> {role} walk_in scared, me idle surprised
+mom had already put out one more plate. she said, i thought you'd come. you were so polite yesterday.
+> mom talk happy, me idle surprised, {role} sit in_love
+
+== last_one_in
+why law
+genre comedy
+mood cozy
+kind town
+@ classroom day
+in this town, the last person to arrive somewhere has to stay there until morning.
+> crowd run_in scared
+so everybody runs. grandmas run. funerals start really early.
+> old_woman run_in scared, crowd run_in scared
+~one guy has lived in the bank since january. he's always one second late.
+> stranger run_in sad
+@ classroom day rain
+on monday my bus broke down. i ran like crazy. and i was last.
+> me run_in scared, teacher idle neutral
+second last, said a voice. {girl} came in behind me. completely calm.
+> girl walk_in neutral, me idle surprised
+she shrugged and waved at the teacher. see you tomorrow.
+> girl cheer happy, teacher walk_away sleepy
+@ main_street dusk
+i felt bad. so on tuesday i walked slowly. on purpose.
+> me sneak proud
+she was even slower. she was behind a tree.
+> girl hide suspicious, me idle confused
+~on wednesday we both stood outside for an hour, holding the door for each other.
+> me talk happy, girl talk happy
+@ classroom day
+so i asked her, do you like it here at night?
+> me talk confused, girl idle neutral
+@ classroom night
+she said, no. it's cold, and the clock is loud. but on monday you looked so scared.
+> girl talk in_love, me idle surprised
+~i thought about that for a while. the clock really is loud.
+> me sit in_love
+on thursday i took her hand, and we stepped in at exactly the same time.
+> me idle in_love, girl idle in_love
+@ classroom night fireflies
+turns out the law has a hole in it. if two people are last, they both have to stay.
+> me sit happy, girl sit happy
+we bring blankets.
+> girl sit in_love, me sit in_love
+
+== one_undo
+why mistake
+genre adventure
+mood tense
+@ town_square day
+in this world, everybody gets one undo.
+> crowd use_item neutral
+one. for your whole life. say it out loud, and the last minute didn't happen.
+> crowd spin surprised
+~the smart people save it. the rich people try to buy more. you can't.
+> mayor argue angry
+@ main_street day
+i used mine when i was five. i dropped my ice cream.
+> kid sit sad
+{friend} was there. he laughed about it for ten years. a whole undo. for strawberry.
+> friend cheer happy, me idle angry
+~he still had his. he was so annoying about it.
+> friend idle proud
+@ main_street dusk
+yesterday we walked home. the ice cream truck came around the corner. the little song played.
+> me walk_in happy, friend walk_in happy
+@ main_street dusk leaves
+and then the ice cream truck came around the corner. the little song played.
+> me idle confused, friend idle scared
+and {friend} grabbed my jacket so hard that it ripped.
+> friend run_in scared, me step_back surprised
+a red car went past, right where i would have been. really fast.
+> me fall scared, friend shake scared
+@ rooftop night
+he was shaking. i said, relax, it didn't even touch me.
+> me talk happy, friend shake sad
+he said, yeah. not this time.
+> friend talk sad, me idle surprised
+~i thought about the song. i had heard it twice.
+> me idle surprised
+@ main_street day
+today i bought him an ice cream. strawberry. the biggest one.
+> me use_item happy, friend idle surprised
+he dropped it. and he looked at me. and we laughed until we couldn't stand.
+> friend fall surprised, me cheer happy
+
+== idea_ban_love
+mood hopeful cozy sad
+genre fairy tale adventure
+@ auto
+in this {kind}, {rule}.
+> crowd idle suspicious
+nobody knows who made the rule. the paper is older than the paper it's written on.
+> old talk neutral
+people just get used to it. they get used to anything.
+> crowd idle neutral
+~there's a shop that sells things to help you with it. it's the biggest shop here.
+> crowd use_item happy
+@ classroom day
+i was always good at it. then {girl} came to our school.
+> girl walk_in happy, me idle in_love
+she came from outside. nobody had told her.
+> girl dance happy, crowd idle scared
+@ auto
+and on the first day she just did it. in front of everybody.
+> girl cheer happy, crowd step_back surprised
+it got so quiet that i could hear my own shoes.
+> crowd idle surprised, girl idle confused
+~somebody ran for the mayor. somebody just ran.
+> crowd run_away scared
+@ town_square day
+the mayor came with the old paper. he said, there is a punishment.
+> mayor talk angry, girl idle scared
+and before i could think, i stood next to her and did it too.
+> me run_in scared, girl idle surprised
+then {friend}. then my teacher. then an old man who had waited seventy years for this.
+> friend cheer proud, teacher cheer happy, old dance happy
+@ town_square dusk
+the mayor turned the paper around, to read us the punishment.
+> mayor use_item confused
+the back was empty. it had always been empty.
+> mayor idle surprised, crowd idle surprised
+@ auto
+people still keep the rule here. but only on bad days. and never alone.
+> me idle happy, girl idle happy, friend idle happy
+
+== idea_ban_dark
+mood eerie tense
+genre horror mystery tragedy
+@ auto night fog
+in this {kind}, {rule}.
+> crowd idle scared
+parents don't explain it. they just check the windows.
+> mom idle suspicious, kid idle confused
+~the last person who asked about it moved away. that's what we say. moved away.
+> crowd idle suspicious
+@ classroom day
+{friend} said it's only a story, to keep kids quiet.
+> friend talk happy, me idle suspicious
+i'll do it tonight, he said. and tomorrow i'll tell you how nothing happened.
+> friend idle proud, me idle scared
+@ bedroom night
+i couldn't sleep. at three o'clock my phone lit up. it said, i did it.
+> me use_item scared
+and then it said, it's not what they told us.
+> me shake scared
+@ classroom day
+in the morning his chair was empty. i asked where he was.
+> me talk scared, teacher idle neutral
+and my teacher said, who?
+> teacher talk confused, me step_back scared
+~his name was gone from the list. his jacket was still on the hook.
+> me pick_up scared
+@ auto night
+so i went there, and i broke the rule too.
+> me sneak scared
+and there he was. and behind him, all the people who had moved away.
+> friend appear happy, crowd idle happy, me idle surprised
+they weren't trapped. they were having dinner.
+> friend sit happy, crowd cheer happy
+@ auto night fireflies
+the rule was never there to protect us. it's there so nobody finds out how nice it is.
+> friend talk happy, me idle confused
+i sat down. somewhere far away, my teacher took my name off the list.
+> me sit happy, friend sit happy
+
+== idea_ban_silly
+mood silly cozy
+genre comedy absurd
+@ auto
+in this {kind}, {rule}.
+> crowd idle proud
+there's a whole police unit for it. they have a van, and a song.
+> crowd dance proud
+~the fine is one potato. it was a lot of money back then.
+> mayor talk proud
+@ kitchen day
+in my family, nobody has ever broken it. there's a plate on the wall about it.
+> mom idle proud, dad idle proud, me idle sleepy
+@ auto
+i broke it on a wednesday. by accident. i sneezed, and it sort of happened.
+> me jump surprised
+i looked around. nobody saw it. just one goose.
+> me idle suspicious
+@ main_street dusk
+the next morning the goose was waiting at my door.
+> me step_back scared
+~it didn't say anything. it's a goose. but it looked at my sandwich, and then at the police station.
+> me shake scared
+so i gave it the sandwich. that was my mistake.
+> me use_item sad
+@ living_room night
+now it lives with us. it has my room. it chooses what we watch.
+> me sit sad, dad idle confused
+@ town_square day
+after a month i couldn't take it anymore. i went to the police and told them everything.
+> me argue scared, mayor idle confused
+the officer sighed, and closed the door. how long, he said, have you had the goose?
+> mayor talk sad, me idle surprised
+and behind him, on his chair, sat another one.
+> mayor shake scared, me step_back surprised
+
+== idea_state_missing
+mood sad hopeful cozy
+genre fairy tale tragedy adventure
+@ auto
+in this {kind}, {rule}.
+> crowd idle neutral
+it's normal here. there's a holiday for it, and a really bad song.
+> crowd dance happy
+~babies do it before they can walk.
+> kid cheer happy
+@ classroom day
+for everybody except me. it never worked for me.
+> me idle sad, crowd idle happy
+my teacher wrote home about it. my mom kept the letter in a drawer, under the spoons.
+> teacher idle sad, mom use_item sad
+~so i learned to pretend. i got really good at it.
+> me cheer sad
+@ rooftop dusk
+then i saw {girl}, on the roof, practising. she was pretending too.
+> girl use_item sad, me walk_in surprised
+i know that face, i said. i have the same one.
+> me talk happy, girl idle surprised
+we met there every evening. it was the only place where nobody had to be normal.
+> girl sit happy, me sit happy
+@ town_square day
+then came the big holiday, and everybody had to do it on the stage. one by one.
+> crowd cheer happy, girl idle scared
+when it was her turn, nothing happened. people started whispering.
+> girl shake scared, crowd talk suspicious
+so i yelled, me neither!
+> me jump scared, girl idle surprised
+@ town_square dusk
+it was quiet. and then from the back somebody said, me neither. and another one.
+> crowd idle surprised, old talk happy
+my mom put up her hand. she was the last one.
+> mom idle in_love, me idle surprised
+@ auto
+it turned out to be about half of us.
+> crowd idle happy, me idle happy, girl idle in_love
+
+== idea_state_gone
+mood eerie tense
+genre horror mystery
+@ auto dusk
+in this {kind}, {rule}.
+> crowd idle neutral
+nobody thinks about it. it's like the sky.
+> crowd idle neutral
+~i asked my dad when it started. he said, what do you mean, started?
+> me talk confused, dad idle confused
+@ classroom day
+then one monday {friend} said, isn't it weird?
+> friend talk confused, me idle confused
+and everybody turned around. at the same time.
+> crowd idle suspicious, friend idle scared
+@ main_street dusk fog
+on tuesday he showed me his notebook. he had written down where it doesn't happen.
+> friend use_item scared, me idle confused
+it was a circle. and we were in the middle.
+> friend talk scared, me step_back surprised
+~on wednesday he didn't come to school. on thursday they painted his locker.
+> teacher idle neutral, me idle scared
+@ pine_forest night
+so i took the notebook and walked to the edge of the circle.
+> me sneak scared
+there was a fence. and a window in it. and a woman with a coffee.
+> stranger idle surprised, me idle surprised
+she dropped the coffee. she said, one of them can see us.
+> stranger step_back scared, me idle scared
+@ pine_forest night fog
+behind her, on the wall, there were a hundred small pictures of our {kind}.
+> me idle confused, stranger idle scared
+and next to her, in a white coat, with my notebook page in his hand, was {friend}.
+> friend idle neutral, stranger idle neutral, me fall surprised
+he looked at me for a long time. and then he said, reset.
+> friend talk sad, me vanish surprised
+@ auto dusk
+in this {kind}, {rule}.
+> crowd idle happy, me idle happy
+
+== idea_state_silly
+mood silly
+genre comedy absurd
+@ auto
+in this {kind}, {rule}.
+> crowd dance happy
+tourists love it. they take a photo and then they leave really fast.
+> crowd use_item surprised
+~it's on our flag. it was very hard to draw.
+> mayor idle proud
+@ classroom day
+one day a man in a suit came and asked, but why?
+> stranger talk neutral, teacher idle confused
+and nobody knew. the mayor went completely white.
+> mayor idle scared, crowd idle confused
+@ town_square day
+so they made a meeting. it took nine days. there were snacks.
+> mayor talk angry, crowd argue angry
+the baker said it's because of the moon. the moon people said it's because of the bakers.
+> crowd argue angry, old_woman argue angry
+~two people got married. three got divorced. mostly the same people.
+> crowd idle in_love, old_woman idle angry
+@ living_room night
+then my grandpa woke up on our couch and said, oh. that. that was a bet.
+> old wake_up sleepy, me idle surprised
+he had lost against a man called {friend}, in the summer of sixty two.
+> old talk proud, me idle confused
+@ town_square day
+the whole town looked at him. so we can stop? said the mayor.
+> mayor talk surprised, old idle neutral
+and grandpa said, sure. if somebody pays the five coins.
+> old talk proud, mayor idle surprised
+@ auto
+it's still going on.
+> crowd dance happy, me dance happy

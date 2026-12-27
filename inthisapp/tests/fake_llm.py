@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 person = {"model": "witch", "name": "Fig", "position": "left", "action": "talk", "emotion": "happy", "prop": "none"}
 scene = {"location": "diner", "time": "day", "weather": "none", "camera": "wide", "narration": "in this town, it works.", "characters": [person]}
-good = {"title": "Good", "kind": "town", "rule": "x", "genre": "comedy", "mood": "silly", "scenes": [scene] * 5}
+good = {"title": "Good", "kind": "town", "rule": "x", "genre": "comedy", "mood": "silly", "scenes": [scene] * 9}
 bad = {**good, "scenes": [{**scene, "location": "moon_base"}] * 5}
 
 

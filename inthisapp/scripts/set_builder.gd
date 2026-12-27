@@ -79,7 +79,7 @@ func _glow(location: String, time: String) -> void:
 		"graveyard": Vector3(-2.6, 2.4, -1.8), "old_crypt": Vector3(0, 2.2, -2.4), "pine_forest": Vector3(2.6, 2.2, -1.6),
 		"pumpkin_field": Vector3(2.0, 1.2, -1.4), "hilltop": Vector3(1.6, 3.2, -2.0), "lake_shore": Vector3(-2.4, 2.4, -1.2),
 		"living_room": Vector3(2.9, 2.9, -2.4), "bedroom": Vector3(-2.7, 2.4, -2.6), "kitchen": Vector3(0, 3.6, -1.6),
-		"diner": Vector3(0, 3.6, -1.6), "rooftop": Vector3(2.4, 2.4, -1.5),
+		"diner": Vector3(0, 3.6, -1.6), "rooftop": Vector3(2.4, 2.4, -1.5), "classroom": Vector3(0, 4.0, -1.8),
 	}[location]
 	var lamp := OmniLight3D.new()
 	lamp.position = at
@@ -152,15 +152,15 @@ func _town_square() -> void:
 func _main_street() -> void:
 	_ground(Color("6b6a60"))
 	for i in 7:
-		_put("road_straight_crossing" if i == 3 else "road_straight", Vector3((i - 3) * 10.0, 0.0, 1.2), 90, CITY)
+		_put("road_straight_crossing" if i == 3 else "road_straight", Vector3((i - 3) * 10.0, -0.330, 1.2), 90, CITY)
 	_houses(-8.5, "BGCAE")
 	_houses(-18.0, "HFHDH", 10.0)
 	_put("streetlight", Vector3(3.2, 0, -4.2), 0, CITY)
 	_put("streetlight", Vector3(-6.2, 0, -4.2), 0, CITY)
 	_put("firehydrant", Vector3(-2.7, 0, -4.4), 0, CITY)
 	_put("trash_A", Vector3(1.9, 0, -4.6), 40, CITY)
-	_put("car_taxi", Vector3(-4.8, 0.3, -1.9), 90, CITY)
-	_put("car_hatchback", Vector3(6.4, 0.3, -1.9), 90, CITY)
+	_put("car_taxi", Vector3(-4.8, 0.02, -1.9), 90, CITY)
+	_put("car_hatchback", Vector3(6.4, 0.02, -1.9), 90, CITY)
 	_put("trafficlight_A", Vector3(4.6, 0, -4.2), 0, CITY)
 
 
@@ -347,7 +347,7 @@ func _kitchen() -> void:
 	_room(Color("b89a66"), Color("3f7a66"), Color("9a8468"))
 	for x in 3:
 		for z in 3:
-			_put("floor_kitchen", Vector3((x - 1) * 4.0, -0.24, (z - 1) * 4.0 + 0.4), 0, 1.0)
+			_put("floor_kitchen", Vector3((x - 1) * 4.0, -0.48, (z - 1) * 4.0 + 0.4), 0, 1.0)
 	_put("fridge_A_decorated", Vector3(-3.4, 0, -3.3))
 	_put("kitchencounter_sink", Vector3(-1.2, 0, -3.4))
 	_put("stove_multi_decorated", Vector3(1.0, 0, -3.4))
@@ -363,7 +363,7 @@ func _diner() -> void:
 	_room(Color("b0503c"), Color("e0c896"), Color("6d5a50"))
 	for x in 3:
 		for z in 3:
-			_put("floor_kitchen", Vector3((x - 1) * 4.0, -0.24, (z - 1) * 4.0 + 0.4), 0, 1.0)
+			_put("floor_kitchen", Vector3((x - 1) * 4.0, -0.48, (z - 1) * 4.0 + 0.4), 0, 1.0)
 	_put("wall_orderwindow_decorated", Vector3(0, 0, -4.4))
 	_put("table_round_A_decorated", Vector3(-3.0, 0, -2.5), 0, 0.85)
 	_put("table_round_A_decorated", Vector3(3.0, 0, -2.5), 70, 0.85)
@@ -372,6 +372,22 @@ func _diner() -> void:
 	_put("menu", Vector3(-1.5, 0, -3.7), 0, 1.0)
 	_put("pictureframe_medium", Vector3(3.2, 3.9, -4.4), 0, 1.4)
 	_put("pictureframe_large_A", Vector3(-3.2, 3.8, -4.4), 0, 1.3)
+
+
+func _classroom() -> void:
+	_room(Color("a8a77c"), Color("5f6f5c"), Color("8a6a4a"))
+	_slab(Vector3(0, 3.2, -4.45), Vector3(4.6, 2.3, 0.12), Color("6d4630"))
+	_slab(Vector3(0, 3.2, -4.4), Vector3(4.3, 2.0, 0.12), Color("2f4a40"))
+	for i in 3:
+		_slab(Vector3(-1.2 + i * 0.25, 3.7 - i * 0.42, -4.33), Vector3(1.4 + i * 0.5, 0.05, 0.02), Color("d8dccb"))
+	_slab(Vector3(0, 2.1, -4.3), Vector3(4.6, 0.1, 0.25), Color("6d4630"))
+	for s in [-1, 1]:
+		_put("table_medium", Vector3(s * 2.9, 0, -2.5), 0, 0.7)
+		_put("chair_A", Vector3(s * 2.9, 0, -3.5), 0, 1.0)
+		_put("book_set", Vector3(s * 3.0, 0.72, -2.5), 20 * s, 0.7)
+	_window(Vector3(3.6, 3.4, -4.45))
+	_put("cabinet_small_decorated", Vector3(-3.7, 0, -4.0))
+	_put("cactus_medium_A", Vector3(3.9, 0, -3.9))
 
 
 func _rooftop() -> void:
