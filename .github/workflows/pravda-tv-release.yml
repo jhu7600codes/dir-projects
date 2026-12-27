@@ -1,0 +1,73 @@
+name: pravda tv release
+
+# builds the signed release apk and puts it on a github release named after the app's versionName
+# (pravda-tv-v1.9.1). runs when pravda-tv changes; a version that already has a release is skipped,
+# so bumping versionName (and adding it to CHANGELOG.md) is what makes a new release.
+# needs the repo secrets PRAVDA_KEYSTORE_B64 and PRAVDA_KEYSTORE_PASSWORD (the signing key).
+on:
+  push:
+    paths:
+      - "pravda-tv/**"
+      - ".github/workflows/pravda-tv-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pravda-tv
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: version
+        run: |
+          v=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          if gh release view "pravda-tv-v$v" >/dev/null 2>&1; then echo "NEW=no" >> "$GITHUB_ENV"; else echo "NEW=yes" >> "$GITHUB_ENV"; fi
+
+      - name: signing key
+        if: env.NEW == 'yes'
+        env:
+          KEY_B64: ${{ secrets.PRAVDA_KEYSTORE_B64 }}
+          KEY_PW: ${{ secrets.PRAVDA_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEY_B64" ] || [ -z "$KEY_PW" ]; then
+            echo "::error::add the repo secrets PRAVDA_KEYSTORE_B64 and PRAVDA_KEYSTORE_PASSWORD first"; exit 1
+          fi
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "PRAVDA_KEYSTORE=$RUNNER_TEMP/release.jks"
+            echo "PRAVDA_KEYSTORE_PASSWORD=$KEY_PW"
+            echo "PRAVDA_KEY_PASSWORD=$KEY_PW"
+            echo "PRAVDA_KEY_ALIAS=pravda"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        if: env.NEW == 'yes'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: env.NEW == 'yes'
+
+      - name: build
+        if: env.NEW == 'yes'
+        run: |
+          ./gradlew --no-daemon :core:test :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "pravda-tv-$VERSION.apk"
+
+      - name: release
+        if: env.NEW == 'yes'
+        run: |
+          # this version's part of the changelog as the notes
+          awk -v v="## $VERSION " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          printf '\nустановка: скачай apk ниже и открой на устройстве (arm64 / armeabi-v7a).\n' >> notes.md
+          gh release create "pravda-tv-v$VERSION" "pravda-tv-$VERSION.apk" \
+            --target "$GITHUB_SHA" --title "ПРАВДА ТВ $VERSION" --notes-file notes.md

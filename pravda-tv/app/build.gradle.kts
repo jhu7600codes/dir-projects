@@ -24,8 +24,22 @@ android {
         ndk { abiFilters += (findProperty("abis") as String?)?.split(",")?.toSet() ?: setOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // the release key comes from the environment (the release workflow fills it from repo secrets);
+    // without it a local release build is signed with the debug key so it still installs
+    val releaseKey = System.getenv("PRAVDA_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKey != null) create("release") {
+            storeFile = releaseKey
+            storePassword = System.getenv("PRAVDA_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("PRAVDA_KEY_ALIAS")
+            keyPassword = System.getenv("PRAVDA_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // no shrinking: the voice's jni and newpipe read classes by name
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
