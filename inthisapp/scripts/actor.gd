@@ -50,7 +50,7 @@ static func _material(id: String, look: Dictionary, costume: bool) -> ShaderMate
 	if not _materials.has(key):
 		var m := ShaderMaterial.new()
 		m.shader = PUPPET
-		m.set_shader_parameter("skin", _texture(look.model))
+		m.set_shader_parameter("skin", _texture(look.model if costume else look.get("head", look.model)))
 		if costume:
 			m.set_shader_parameter("hue", look.get("hue", 0.0))
 			m.set_shader_parameter("sat", look.get("sat", 1.0))
@@ -58,6 +58,8 @@ static func _material(id: String, look: Dictionary, costume: bool) -> ShaderMate
 		elif look.has("hair"):
 			m.set_shader_parameter("hair", look.hair)
 			m.set_shader_parameter("dyed", 1.0)
+			if look.get("head", "") == "knight":
+				m.set_shader_parameter("hair_column", Vector2(0.125, 0.25))
 		_materials[key] = m
 	return _materials[key]
 
@@ -72,11 +74,16 @@ func setup(character: Dictionary, has_company: bool) -> void:
 	_head = _skeleton.find_bone("head")
 	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		var part := String(mesh.name)
+		if look.has("head") and part.ends_with("_Head"):
+			mesh.visible = false
+			continue
 		for hidden: String in look.get("hide", []):
 			if part.ends_with(hidden):
 				mesh.visible = false
 		var costume := not (part.ends_with("_Head") or part.ends_with("Eyes") or part.ends_with("Jaw") or part.ends_with("Skull"))
 		mesh.material_override = _material(data.model, look, costume)
+	if look.has("head"):
+		_swap_head(look)
 	_anim = AnimationPlayer.new()
 	body.add_child(_anim)
 	_anim.root_node = _anim.get_path_to(body)
@@ -94,6 +101,18 @@ func setup(character: Dictionary, has_company: bool) -> void:
 	_steps = _script(data.action, is_bones)
 	_enter(0)
 	_anim.advance(0)
+
+
+## all human models have the same skeleton, so a head fits on every body
+func _swap_head(look: Dictionary) -> void:
+	var other: Node = load("res://assets/characters/%s.glb" % look.head).instantiate()
+	var head: MeshInstance3D = other.find_children("*_Head", "MeshInstance3D", true, false)[0]
+	head.owner = null
+	head.get_parent().remove_child(head)
+	_skeleton.add_child(head)
+	head.skeleton = NodePath("..")
+	head.material_override = _material(data.model, look, false)
+	other.free()
 
 
 func _hold(prop: String) -> void:

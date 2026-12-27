@@ -2,19 +2,21 @@ class_name Catalog
 ## every id a story may use. the validator, the editor, the offline teller and the llm prompt all
 ## read these lists, so adding something here adds it everywhere.
 
+## "head" puts the head of another model on the body: the mage has long hair in a ponytail, the knight
+## has short hair. "hair" dyes it
 const CHARACTERS := {
-	"boy": {"label": "boy", "model": "mage", "hue": 0.62, "hide": ["Hat", "Cape"], "scale": 0.86},
+	"boy": {"label": "boy", "model": "mage", "head": "knight", "hue": 0.62, "hide": ["Hat", "Cape"], "scale": 0.86, "hair": Color("3a2a22")},
 	"girl": {"label": "girl", "model": "rogue", "hue": 0.55, "hide": ["Cape"], "scale": 0.86, "hair": Color("4a2c22")},
 	"girl_b": {"label": "other girl", "model": "rogue", "hue": 0.1, "hide": ["Cape"], "scale": 0.86, "hair": Color("d9a857")},
-	"friend": {"label": "friend", "model": "knight", "hue": 0.5, "hide": ["Helmet", "Cape"], "scale": 0.84},
+	"friend": {"label": "friend", "model": "rogue", "head": "knight", "hue": 0.3, "hide": ["Cape"], "scale": 0.84},
 	"mom": {"label": "mom", "model": "rogue", "hue": 0.72, "hide": ["Cape"], "scale": 1.02, "hair": Color("2b2426")},
-	"dad": {"label": "dad", "model": "mage", "hue": 0.12, "hide": ["Hat", "Cape"], "scale": 1.06},
+	"dad": {"label": "dad", "model": "mage", "head": "knight", "hue": 0.12, "hide": ["Hat", "Cape"], "scale": 1.08, "hair": Color("2a2220")},
 	"aunt": {"label": "somebody's mom", "model": "rogue", "hue": 0.3, "hide": ["Cape"], "scale": 1.0, "hair": Color("6b3a2a")},
 	"uncle": {"label": "somebody's dad", "model": "barbarian", "hue": 0.2, "hide": ["Hat", "Cape"], "scale": 1.04},
 	"teacher": {"label": "teacher", "model": "rogue", "hue": 0.85, "hide": ["Cape"], "scale": 1.04, "hair": Color("8d8a88")},
 	"wizard": {"label": "old wizard", "model": "mage"},
 	"witch": {"label": "green witch", "model": "mage", "hue": 0.55, "scale": 0.95},
-	"professor": {"label": "professor", "model": "mage", "hue": 0.3, "hide": ["Hat", "Cape"], "scale": 0.97},
+	"professor": {"label": "professor", "model": "mage", "head": "knight", "hair": Color("9a9894"), "hue": 0.3, "hide": ["Hat", "Cape"], "scale": 0.97},
 	"knight": {"label": "tin knight", "model": "knight"},
 	"captain": {"label": "captain", "model": "knight", "hue": 0.45, "hide": ["Helmet"]},
 	"mayor": {"label": "the mayor", "model": "knight", "hue": 0.78, "hide": ["Helmet"], "scale": 1.05},
