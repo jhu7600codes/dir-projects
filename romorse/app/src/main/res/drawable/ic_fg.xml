@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- placeholder icon: just the three symbols, dot dash slash -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFC24B" android:strokeWidth="8" android:strokeLineCap="round"
+        android:pathData="M32,54 L32.01,54 M45,54 L58,54 M70,66 L78,42" />
+</vector>
