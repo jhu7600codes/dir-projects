@@ -1,6 +1,7 @@
 // the model: what a nation is, how its flag turns into svg, and how untrusted input gets cleaned.
 // no dom in here, so node can test it.
 import { SYMS } from "./icons.js";
+import { DEANARA } from "./deanara.js";
 
 export const H = 600; // flags are always drawn 600 units tall
 let uidN = 0;
@@ -56,7 +57,8 @@ const shapes = [
 export const SYMBOLS = new Map();
 for (const [name, d, eo] of shapes) SYMBOLS.set(name, { id: name, cat: "shapes", d, box: 100, eo: !!eo });
 for (const s of SYMS) SYMBOLS.set(s.id, { ...s, box: 512 });
-export const CATS = ["shapes", "animals", "nature", "things"];
+for (const s of DEANARA) SYMBOLS.set(s.id, s);
+export const CATS = ["shapes", "animals", "nature", "things", "deanara"];
 export const symPath = (id) => {
   const s = SYMBOLS.get(id) ?? SYMBOLS.get("star");
   return `<path d="${s.d}"${s.eo ? ' fill-rule="evenodd"' : ""} transform="scale(${1 / s.box}) translate(${-s.box / 2} ${-s.box / 2})"/>`;

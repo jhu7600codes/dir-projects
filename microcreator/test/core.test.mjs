@@ -37,3 +37,10 @@ test("recolor and used colors", () => {
   c.recolor(fl, { "#ff0000": "#0000ff", "#0000ff": "#ff0000" });
   assert.deepEqual(c.usedColors(fl), ["#0000ff", "#ff0000"]);
 });
+test("deanara symbols are in, unique and survive a share code", async () => {
+  const ids = [...c.SYMBOLS.values()].filter((s) => s.cat === "deanara").map((s) => s.id);
+  assert.equal(ids.length, 29);
+  assert.equal(c.SYMBOLS.size, 143);
+  const n = c.nation("x", { layers: ids.map((id) => c.symbol(id, 0.5, 0.5, 0.3, "#112233")) }); ok(n);
+  assert.deepEqual((await c.decode(await c.encode(n))).flag.layers.map((l) => l.sym), ids);
+});
