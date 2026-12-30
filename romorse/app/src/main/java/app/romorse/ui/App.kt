@@ -93,7 +93,7 @@ private fun Home(store: Store, go: (Screen) -> Unit) {
         Gap(12.dp)
         Path("-", "tap", "send it yourself with one button") { go(Screen.TAP) }
         Gap(12.dp)
-        Path("/", "trainer", "learn it a few letters at a time") { go(Screen.TRAINER) }
+        Path("/", "trainer", "tap your way through the code tree") { go(Screen.TRAINER) }
         Gap(16.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = { go(Screen.TABLE) }) { Text("code table") }

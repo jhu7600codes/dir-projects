@@ -1,6 +1,5 @@
 package app.romorse
 
-import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,11 +19,10 @@ class CodeTest {
         assertEquals("///-.", r.codes['0'])
     }
 
-    @Test fun `every code is unique and every character is taught once`() {
+    @Test fun `every code is unique`() {
         CodeBook.entries.forEach { b ->
             assertEquals(36, b.codes.size)
             assertEquals(36, b.codes.values.toSet().size)
-            assertEquals(b.codes.keys.sorted(), b.lessons.joinToString("").toList().sorted())
         }
     }
 
@@ -48,17 +46,20 @@ class CodeTest {
         assertEquals('-', CodeBook.MORSE.symbolFor(2000, 120))
     }
 
-    @Test fun `rounds are full, cover the lesson and always hold the answer`() {
+    @Test fun `the tree reaches every letter one step at a time`() {
         CodeBook.entries.forEach { b ->
-            b.lessons.indices.forEach { l ->
-                repeat(50) { seed ->
-                    val round = makeRound(b, l, Random(seed))
-                    assertEquals(ROUND, round.size)
-                    assertTrue(round.map { it.answer }.containsAll(b.lessons[l].toList()))
-                    assertTrue(round.zipWithNext().none { (a, c) -> a.answer == c.answer })
-                    round.forEach { assertTrue(it.answer in it.choices && it.choices.toSet().size == 4) }
-                }
-            }
+            val t = treeOf(b)
+            assertTrue(t.spots.keys.containsAll(b.codes.values))
+            assertTrue(t.spots.keys.all { it.isEmpty() || it.dropLast(1) in t.spots })
+            assertEquals("two letters share a place", t.spots.size, t.spots.values.map { it.x to it.y }.toSet().size)
+            // blanks are only there to get to a number
+            assertTrue(t.spots.keys.filter { it.isNotEmpty() && b.decode(it) == null }
+                .all { blank -> b.codes.values.any { it.startsWith(blank) } })
         }
+    }
+
+    @Test fun `falling off the tree stops at the last real place`() {
+        assertEquals(".-", treeOf(r).reach(".-."))
+        assertEquals("", treeOf(CodeBook.MORSE).reach("/"))
     }
 }

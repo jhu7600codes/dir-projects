@@ -140,7 +140,7 @@ fun rememberTapKey(
 
 /** press and hold. shows which symbol you're on, and works with the spacebar too. */
 @Composable
-fun TapPad(key: TapKey, book: CodeBook, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun TapPad(key: TapKey, book: CodeBook, modifier: Modifier = Modifier, height: Dp = 200.dp) {
     val focus = remember { FocusRequester() }
     var spaceDown by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -148,17 +148,17 @@ fun TapPad(key: TapKey, book: CodeBook, modifier: Modifier = Modifier, enabled: 
     Column(
         modifier
             .fillMaxWidth()
-            .height(if (LocalConfiguration.current.screenHeightDp < 480) 110.dp else 200.dp)
+            .height(if (LocalConfiguration.current.screenHeightDp < 480) 110.dp else height)
             .testTag("pad")
             .clip(RoundedCornerShape(28.dp))
-            .background(if (down) Lamp else if (enabled) Raised else Panel)
+            .background(if (down) Lamp else Raised)
             .semantics { contentDescription = "tap pad, press and hold" }
             .focusRequester(focus)
             .onKeyEvent {
                 if (it.key != Key.Spacebar) return@onKeyEvent false
                 val at = it.nativeKeyEvent.eventTime
                 if (it.type == KeyEventType.KeyDown) {
-                    if (enabled && it.nativeKeyEvent.repeatCount == 0) {
+                    if (it.nativeKeyEvent.repeatCount == 0) {
                         spaceDown = at
                         key.down()
                     }
@@ -166,8 +166,7 @@ fun TapPad(key: TapKey, book: CodeBook, modifier: Modifier = Modifier, enabled: 
                 true
             }
             .focusable()
-            .pointerInput(key, enabled) {
-                if (!enabled) return@pointerInput
+            .pointerInput(key) {
                 awaitEachGesture {
                     val first = awaitFirstDown()
                     first.consume()
@@ -197,7 +196,7 @@ fun TapPad(key: TapKey, book: CodeBook, modifier: Modifier = Modifier, enabled: 
                     s.toString(),
                     height = 34.dp,
                     color = when {
-                        !down -> if (enabled) Soft else Edge
+                        !down -> Soft
                         key.held == s -> OnLamp
                         else -> OnLamp.copy(alpha = 0.25f)
                     },

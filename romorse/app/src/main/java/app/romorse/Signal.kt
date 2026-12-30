@@ -17,6 +17,10 @@ class Signal(private val beeper: Beeper, private val store: Store) {
     /** which letter of the message is playing, spaces not counted. -1 when nothing is. */
     var at by mutableIntStateOf(-1)
         private set
+
+    /** the part of that letter that has sounded so far */
+    var sent by mutableStateOf("")
+        private set
     private var job: Job? = null
 
     fun key(down: Boolean) {
@@ -35,8 +39,10 @@ class Signal(private val beeper: Beeper, private val store: Store) {
                     if (w > 0) delay(unit * (WORD_GAP - LETTER_GAP))
                     word.forEach { c ->
                         at = index++
+                        sent = ""
                         book.codes.getValue(c).forEachIndexed { i, symbol ->
                             if (i > 0) delay(unit)
+                            sent += symbol
                             key(true)
                             delay(unit * units(symbol))
                             key(false)
@@ -60,6 +66,7 @@ class Signal(private val beeper: Beeper, private val store: Store) {
     private fun quiet() {
         key(false)
         at = -1
+        sent = ""
     }
 }
 

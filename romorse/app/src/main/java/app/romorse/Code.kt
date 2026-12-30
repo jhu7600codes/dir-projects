@@ -31,13 +31,11 @@ enum class CodeBook(
     /** what separates words when a message is written down */
     val wordMark: Char,
     val codes: Map<Char, String>,
-    val lessons: List<String>,
 ) {
     ROMORSE(
         "romorse", '|',
         ("abcdefghijklmnopqrstuvwxyz" + "1234567890").withIndex()
             .associate { (i, c) -> c to numeral(i + 1) },
-        listOf("abcde", "fghij", "klmno", "pqrst", "uvwxyz", "12345", "67890"),
     ),
     MORSE(
         "normal morse", '/',
@@ -50,7 +48,6 @@ enum class CodeBook(
             '1' to ".----", '2' to "..---", '3' to "...--", '4' to "....-", '5' to ".....",
             '6' to "-....", '7' to "--...", '8' to "---..", '9' to "----.", '0' to "-----",
         ),
-        listOf("etianm", "surwdk", "gohvfl", "pjbxcyzq", "12345", "67890"),
     );
 
     private val chars = codes.entries.associate { (c, code) -> code to c }

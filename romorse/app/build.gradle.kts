@@ -12,8 +12,8 @@ android {
         applicationId = "app.romorse"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     // a plain debug key, committed on purpose so every build updates over the last one

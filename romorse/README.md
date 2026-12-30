@@ -26,7 +26,9 @@ for sound, a dot is 1 long, a dash 3 and a slash 6. symbols are 1 apart, letters
 
 - **translate**: text to code and back. plays it with a tone and a lamp, and lights up the letter it's on.
 - **tap**: hold the pad (or the spacebar on a keyboard). it shows which symbol you're on and ticks when it changes. a short stop ends the letter, a longer one adds a space.
-- **trainer**: 7 lessons (6 for normal morse), each with a read, a listen and a tap drill. 10 questions, 8 to pass, best scores are saved on the phone.
+- **trainer**: the code tree. you start in the middle and every symbol moves you one step along a branch, so where you stop is the letter. it lights up as you tap, and shows where you'd land before you let go. tap a letter on the tree to hear it and see the way there.
+
+in romorse the slashes go down the trunk, dots branch off left and dashes branch off right. the normal morse tree is laid out after dave nathanson's (KG6ZJO) copyleft chart, with the numbers added.
 
 the speed and the tone can be changed from the home screen. it works offline and asks for no permissions.
 

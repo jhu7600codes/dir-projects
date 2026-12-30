@@ -2,12 +2,14 @@ package app.romorse
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,7 +18,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import app.romorse.ui.spoken
 import java.io.File
 import org.junit.Rule
 import org.junit.Test
@@ -84,43 +85,51 @@ class AppTest {
         ui.onNodeWithTag("pad").performTouchInput { up() }
     }
 
-    @Test fun `a read round can be finished and is remembered`() {
+    private fun assertOnTree(where: String) = ui.onNodeWithTag("tree")
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, where))
+
+    @Test fun `tapping walks the tree`() {
         ui.onNodeWithText("trainer").performClick()
-        shot("lessons")
-        ui.onNodeWithText("a b c d e").performClick()
-        shot("lesson")
-        ui.onNodeWithText("read").performScrollTo().performClick()
-        repeat(ROUND) { i ->
-            val said = ui.onNodeWithTag("question").fetchSemanticsNode()
-                .config.getOrNull(SemanticsProperties.ContentDescription)!!.first()
-            val answer = CodeBook.ROMORSE.codes.entries.first { spoken(it.value) == said }.key
-            if (i == 0) {
-                val wrong = "abcde".first { c ->
-                    c != answer && ui.onAllNodes(hasTestTag("choice $c"))
-                        .fetchSemanticsNodes().isNotEmpty()
-                }
-                ui.onNodeWithTag("choice $wrong").performClick()
-                shot("read-wrong")
-                ui.onNodeWithText("next").performClick()
-            } else {
-                ui.onNodeWithTag("choice $answer").performClick()
-                ui.mainClock.advanceTimeBy(1000)
-            }
-        }
-        ui.onNodeWithText("9 out of 10").assertIsDisplayed()
-        shot("result")
-        ui.onNodeWithText("lesson 1").performClick()
-        ui.onNodeWithText("best 9").performScrollTo().assertIsDisplayed()
+        assertOnTree("start")
+        shot("tree")
+        ui.mainClock.autoAdvance = false
+        send("/"); assertOnTree("j")
+        send("/"); assertOnTree("t")
+        send("."); assertOnTree("u")
+        ui.onNodeWithTag("pad").performTouchInput { down(center) }
+        ui.mainClock.advanceTimeBy(60)
+        shot("tree-walk")
+        ui.onNodeWithTag("pad").performTouchInput { up() }
+        ui.mainClock.advanceTimeBy(700)
+        assertOnTree("v")
+        ui.onNodeWithTag("message").assertTextEquals("v")
+        // a new letter starts from the middle again
+        send("-"); assertOnTree("e")
+        send("/")
+        ui.onNodeWithText("off the tree, start again").assertIsDisplayed()
     }
 
-    @Test fun `tap drill checks the code`() {
+    @Test fun `touching the tree plays the way there`() {
+        ui.onNodeWithText("normal morse").performClick()
         ui.onNodeWithText("trainer").performClick()
-        ui.onNodeWithText("u v w x y z").performClick()
-        ui.onNodeWithText("tap").performScrollTo().performClick()
-        send(".")
-        ui.mainClock.advanceTimeBy(700)
-        ui.onNodeWithText("you tapped").assertIsDisplayed()
-        shot("tap-drill")
+        shot("tree-morse")
+        ui.mainClock.autoAdvance = false
+        // e sits right next to the start: column 5 of 11, first row
+        val rows = treeOf(CodeBook.MORSE).rows
+        ui.onNodeWithTag("tree").performTouchInput {
+            val cellW = width / 11f
+            val cellH = minOf(height / rows.toFloat(), cellW * 1.5f)
+            click(Offset(cellW * 4.5f, (height - cellH * rows) / 2 + cellH / 2))
+        }
+        ui.mainClock.advanceTimeBy(2000)
+        assertOnTree("e")
+    }
+
+    @Test @Config(qualifiers = "w786dp-h360dp-land-xhdpi")
+    fun `the tree fits sideways`() {
+        ui.onNodeWithText("trainer").performScrollTo().performClick()
+        shot("tree-land")
+        ui.onNodeWithTag("pad").assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w786dp-h360dp-land-xhdpi")
@@ -133,9 +142,6 @@ class AppTest {
 
     @Test fun `normal morse and the table`() {
         ui.onNodeWithText("normal morse").performClick()
-        ui.onNodeWithText("trainer").performClick()
-        ui.onNodeWithText("e t i a n m").assertIsDisplayed()
-        ui.onNodeWithText("back").performClick()
         ui.onNodeWithText("code table").performScrollTo().performClick()
         shot("table")
         ui.onNodeWithText("tap one to hear it.").assertIsDisplayed()
