@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- no permissions on purpose: everything runs offline -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- for the world map and online citizenship. no location permission on purpose: you search or tap instead -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:hardwareAccelerated="true"

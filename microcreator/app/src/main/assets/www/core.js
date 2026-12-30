@@ -377,8 +377,13 @@ export const THEMES = ["night", "paper", "flag"];
 export const nation = (name = "", flag) => ({
   id: newId(), v: 1, at: Date.now(), name, info: {}, lore: "", images: {},
   flag: { ratio: [2, 3], cut: "rect", layers: [S("#ffffff")], ...flag }, arms: null,
-  map: { seed: rnd(1e6), terrain: "island", x: 0.5, y: 0.5 }, card: { kind: "poster", theme: "night" },
+  map: { seed: rnd(1e6), terrain: "island", x: 0.5, y: 0.5 }, card: { kind: "poster", theme: "night" }, ...blankExtras(),
 });
+// place is the real spot on earth, map.shape is only its outline without coordinates
+const blankExtras = () => ({ people: [], laws: [], news: [], place: null, site: { style: "ministry", intro: "", off: ["people"] } });
+export const upgrade = (n) => { for (const [k, v] of Object.entries(blankExtras())) n[k] ??= v; return n; }; // nations saved before 1.3
+// what leaves the phone: no citizens, no server link, and the real place only if you said so
+export const forShare = (n) => { const { online, people, place, ...rest } = n; return { ...rest, place: place?.share ? place : null }; };
 const shuffled = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const randomFlag = () => {
   const lay = pick(LAYOUTS), pal = shuffled(pick(PALETTES)), layers = lay.make(...pal), s = lay.spot;
@@ -470,8 +475,65 @@ export const clean = (raw) => {
   n.map = { seed: Math.round(num(m.seed, 0, 1e9, 1)), terrain: TERRAINS.includes(m.terrain) ? m.terrain : "island", x: num(m.x, 0, 1, 0.5), y: num(m.y, 0, 1, 0.5) };
   n.card = { kind: CARDS.includes(c.kind) ? c.kind : "poster", theme: THEMES.includes(c.theme) ? c.theme : "night" };
   n.at = num(r.at, 0, 1e14, Date.now());
+  const arr = (v, max) => (Array.isArray(v) ? v.slice(0, max).map(obj) : []), st = obj(r.site);
+  n.laws = arr(r.laws, 100).map((l) => ({ t: str(l.t, 120), b: str(l.b, 2000) }));
+  n.news = arr(r.news, 100).map((l) => ({ t: str(l.t, 120), b: str(l.b, 2000), d: dateOk(l.d) }));
+  n.people = arr(r.people, 500).map(cleanPerson);
+  n.site = { style: SITES.includes(st.style) ? st.style : "ministry", intro: str(st.intro, 1000), off: Array.isArray(st.off) ? SITE_PAGES.filter((k) => st.off.includes(k)) : ["people"] };
+  if (r.place) {
+    const pl = obj(r.place); let left = 12000;
+    const ring = (g) => (Array.isArray(g) ? g : []).slice(0, Math.max(0, left)).filter((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).map(([a, b]) => { left--; return [num(a, -540, 540, 0), num(b, -85, 85, 0)]; });
+    n.place = { share: pl.share ? 1 : 0, areas: arr(pl.areas, 60).map((a) => ({ name: str(a.name, 80), polys: (Array.isArray(a.polys) ? a.polys : []).slice(0, 400).map((g) => (Array.isArray(g) ? g : []).slice(0, 100).map(ring).filter((q) => q.length > 2)).filter((g) => g.length) })).filter((a) => a.polys.length), pins: arr(pl.pins, 60).map((q) => ({ name: str(q.name, 60), lon: num(q.lon, -540, 540, 0), lat: num(q.lat, -85, 85, 0) })) };
+  }
+  if (m.shape) {
+    const sh = obj(m.shape); let left = 8000; const v01 = (v) => num(v, 0, 1, 0);
+    const rings = (Array.isArray(sh.rings) ? sh.rings : []).slice(0, 400).map((g) => { const o = (Array.isArray(g) ? g : []).slice(0, Math.max(0, left)).map(v01); left -= o.length; if (o.length % 2) o.pop(); return o; }).filter((g) => g.length > 5);
+    if (rings.length) { n.map.shape = { w: num(sh.w, 0.001, 1, 1), h: num(sh.h, 0.001, 1, 1), rings, pins: arr(sh.pins, 60).map((q) => ({ name: str(q.name, 60), x: v01(q.x), y: v01(q.y), ...(q.cap ? { cap: 1 } : {}) })) }; if (m.terrain === "real") n.map.terrain = "real"; }
+  }
   return n;
 };
+export const SITES = ["ministry", "gazette", "night", "1999"], SITE_PAGES = ["history", "government", "laws", "news", "map", "people", "citizenship"];
+const dateOk = (d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? d : new Date().toISOString().slice(0, 10));
+export const cleanPerson = (p) => { p = obj(p); return { id: newId(), name: str(p.name, 40) || "someone", role: str(p.role, 40) || "citizen", no: Math.round(num(p.no, 1, 999999, 1)), since: dateOk(String(p.since ?? "").slice(0, 10)), ...(p.net ? { net: 1 } : {}), ...(imgOk(p.photo) ? { photo: p.photo } : {}) }; };
+
+// ---------- real land ----------
+const R = 6371008.8, rad = Math.PI / 180;
+const ringArea = (g) => { let s = 0; for (let i = 0; i < g.length; i++) { const [a, b] = g[i], [c, d] = g[(i + 1) % g.length]; s += (c - a) * rad * (2 + Math.sin(b * rad) + Math.sin(d * rad)); } return Math.abs((s * R * R) / 2); };
+/** square metres. each polygon is [outside, ...holes] */
+export const areaOf = (polys) => polys.reduce((t, [o, ...holes]) => t + ringArea(o) - holes.reduce((a, g) => a + ringArea(g), 0), 0);
+export const circleRing = (lon, lat, m, n = 72) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI, d = m / R, la = lat * rad, y = Math.asin(Math.sin(la) * Math.cos(d) + Math.cos(la) * Math.sin(d) * Math.cos(a)); return [+(lon + Math.atan2(Math.sin(a) * Math.sin(d) * Math.cos(la), Math.cos(d) - Math.sin(la) * Math.sin(y)) / rad).toFixed(7), +(y / rad).toFixed(7)]; });
+export const areaText = (m2) => { const f = (v) => (v >= 100 ? Math.round(v).toLocaleString("en") : +v.toPrecision(3)); return m2 < 1e5 ? `${f(m2)} m²` : `${f(m2 / 1e6)} km²`; };
+const SIZES = [["a parking space", "parking spaces", 12], ["a tennis court", "tennis courts", 261], ["a football pitch", "football pitches", 7140], ["vatican city", "vatican cities", 490000], ["monaco", "monacos", 2.08e6], ["san marino", "san marinos", 61e6], ["luxembourg", "luxembourgs", 2586e6], ["iceland", "icelands", 103000e6], ["france", "frances", 551500e6]];
+export const areaLike = (m2) => { const s = SIZES.findLast((x) => x[2] <= m2 * 1.1) ?? SIZES[0], k = m2 / s[2]; return k < 0.9 ? `smaller than ${s[0]}` : k < 1.15 ? `about the size of ${s[0]}` : `about ${k < 10 ? +k.toFixed(1) : Math.round(k).toLocaleString("en")} ${s[1]}`; };
+/** outline scaled into a 0..1 box, coordinates thrown away */
+export const shapeOf = (place) => {
+  const all = place.areas.flatMap((a) => a.polys.flat()); if (!all.length) return null;
+  const xs = all.flat().map((q) => q[0]), wrap = xs.reduce((a, b) => Math.max(a, b), -999) - xs.reduce((a, b) => Math.min(a, b), 999) > 180;
+  const px = ([lon, lat]) => [(wrap && lon < 0 ? lon + 360 : lon) * rad, -Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * rad) / 2))];
+  // far away pieces would shrink everything to dots, so the outline is the biggest piece and what's near it
+  const P = all.map((g) => { const q = g.map(px), X = q.map((p) => p[0]), Y = q.map((p) => p[1]), lim = (v, f) => v.reduce((a, b) => f(a, b)); return { q, b: [lim(X, Math.min), lim(Y, Math.min), lim(X, Math.max), lim(Y, Math.max)] }; });
+  const big = (b) => Math.max(b[2] - b[0], b[3] - b[1]), near = []; P.sort((a, b) => big(b.b) - big(a.b)); let [x0, y0, x1, y1] = P[0].b; const most = big(P[0].b) * 5;
+  for (const g of P) { const u = [Math.min(x0, g.b[0]), Math.min(y0, g.b[1]), Math.max(x1, g.b[2]), Math.max(y1, g.b[3])]; if (big(u) <= most) { [x0, y0, x1, y1] = u; near.push(g.q); } }
+  const k = 1 / Math.max(x1 - x0, y1 - y0, 1e-12), q = (v) => +Math.min(1, Math.max(0, v)).toFixed(4); let left = 7800; const rings = [];
+  for (const g of near.sort((a, b) => b.length - a.length)) {
+    const o = []; let lx = 9, ly = 9;
+    for (const [x, y] of g) { const X = (x - x0) * k, Y = (y - y0) * k; if (Math.hypot(X - lx, Y - ly) < 0.0025) continue; o.push(q(X), q(Y)); lx = X; ly = Y; }
+    if (o.length > 5 && left > o.length && rings.length < 400) { rings.push(o); left -= o.length; }
+  }
+  return rings.length ? { w: q((x1 - x0) * k) || 0.001, h: q((y1 - y0) * k) || 0.001, rings, pins: place.pins.flatMap((p, i) => { const [a, b] = px([p.lon, p.lat]), x = (a - x0) * k, y = (b - y0) * k; return x < -0.1 || y < -0.1 || x > 1.1 || y > 1.1 ? [] : [{ name: p.name, x: q(x), y: q(y), ...(i ? {} : { cap: 1 }) }]; }) } : null;
+};
+
+// ---------- citizenship codes, for when there's no server ----------
+// mca1.<json> asks to join, mcp1.<json person>.<deflated nation> is the answer. the website reads both too.
+const b64u = (u8) => b64(u8).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const jsonOf = (s) => { if (s.length > 8000) throw new Error("too big"); return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)))); };
+const toJson = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
+export const askCode = (name, why, to) => "mca1." + toJson({ n: name, w: why, c: to });
+export const readAsk = (code) => { const m = String(code).replace(/\s+/g, "").match(/mca1\.([\w-]+)/); if (!m) throw new Error("no code"); const j = obj(jsonOf(m[1])), name = str(j.n, 40).trim(); if (!name) throw new Error("no name"); return { name, why: str(j.w, 400), to: str(j.c, 60) }; };
+/** just enough of a nation to draw its cards */
+export const mini = (n) => { const o = { name: n.name, info: { official: n.info.official, motto: n.info.motto }, flag: n.flag, arms: n.arms, images: n.images, card: n.card }; return JSON.stringify(n.images).length > 30000 ? { ...o, images: {} } : o; };
+export const passCode = async (n, p) => "mcp1." + toJson({ n: p.name, r: p.role, no: p.no, s: p.since, c: n.name }) + "." + (await encode(mini(n))).slice(4);
+export const readPass = async (code) => { const m = String(code).replace(/\s+/g, "").match(/mcp1\.([\w-]+)\.([\w-]+)/); if (!m) throw new Error("no code"); const j = obj(jsonOf(m[1])); return { nation: await decode("mc1." + m[2]), person: cleanPerson({ name: j.n, role: j.r, no: j.no, since: j.s }) }; };
 
 // share codes: "mc1." + deflated json in url-safe base64
 const pipe = async (bytes, s) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(s)).arrayBuffer());

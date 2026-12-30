@@ -40,7 +40,7 @@ const blob = (r, cx0, cy0, rx, ry, rough = 1) => {
 const path = (p) => "M" + p.map(([x, y]) => `${f(x)} ${f(y)}`).join("L") + "Z";
 let mapN = 0;
 export const mapInner = (n, w, h, c = theme(n)) => {
-  const r = rng(n.map.seed * 7919 + 13), id = "m" + ++mapN; let out = "";
+  const r = rng(n.map.seed * 7919 + 13), id = "m" + ++mapN; let out = "", spot = [w * n.map.x, h * n.map.y]; // spot is the capital
   const ink = c.coast, landInk = lum(c.land.slice(0, 7)) > 0.3 ? "#1d1a14" : "#ffffff";
   if (n.map.terrain === "bedroom") {
     const m = h * 0.09, W = w - 2 * m, V = h - 2 * m, box = (x, y, bw, bh, rr = 4) => `<rect x="${f(m + W * x)}" y="${f(m + V * y)}" width="${f(W * bw)}" height="${f(V * bh)}" rx="${rr}" fill="${c.land}" stroke="${landInk}" stroke-opacity=".55" stroke-width="3"/>`;
@@ -51,6 +51,13 @@ export const mapInner = (n, w, h, c = theme(n)) => {
     out += box(ox, 0.04, 0.29, 0.2) + box(ox + 0.09, 0.26, 0.11, 0.13, 20) + `<ellipse cx="${f(m + W * (0.45 + r() * 0.1))}" cy="${f(m + V * 0.74)}" rx="${f(W * 0.18)}" ry="${f(V * 0.13)}" fill="none" stroke="${landInk}" stroke-opacity=".45" stroke-width="3" stroke-dasharray="7 6"/>`;
     const dx = m + W * (0.12 + r() * 0.5), dw = W * 0.18;
     out += `<path d="M${f(dx)} ${f(h - m)}h${f(dw)}" stroke="${c.land}" stroke-width="12"/><path d="M${f(dx)} ${f(h - m)}v${f(-dw)}a${f(dw)} ${f(dw)} 0 0 1 ${f(dw)} ${f(dw)}" fill="none" stroke="${landInk}" stroke-opacity=".55" stroke-width="3"/>`;
+  } else if (n.map.terrain === "real" && n.map.shape) {
+    const s = n.map.shape, k = Math.min((w * 0.82) / s.w, (h * 0.76) / s.h), X = (v) => (w - s.w * k) / 2 + v * k, Y = (v) => (h * 1.04 - s.h * k) / 2 + v * k;
+    const d = s.rings.map((g) => { let o = ""; for (let i = 0; i < g.length; i += 2) o += `${i ? "L" : "M"}${f(X(g[i]))} ${f(Y(g[i + 1]))}`; return o + "Z"; }).join("");
+    out += `<rect width="${w}" height="${h}" fill="${c.sea}"/><rect width="${w}" height="${h}" fill="${c.land}" opacity=".16"/><path d="${d}" fill="none" stroke="${c.land}" stroke-opacity=".25" stroke-width="22" stroke-linejoin="round"/><path d="${d}" fill="${c.land}" fill-rule="evenodd" stroke="${ink}" stroke-width="3" stroke-linejoin="round"/>`;
+    const z = 21 * (h / 480);
+    out += s.pins.filter((q) => !q.cap).map((q) => `<circle cx="${f(X(q.x))}" cy="${f(Y(q.y))}" r="${f(z * 0.33)}" fill="#1d1a14" stroke="#fffdf4" stroke-width="3"/>` + line(q.name, X(q.x), Y(q.y) - z * 0.7, w * 0.4, z, z * 0.7, "#1d1a14", { w: 600, a: "middle", extra: 'stroke="#fffdf4" stroke-width="5" stroke-linejoin="round" paint-order="stroke"' })).join("");
+    const cp = s.pins.find((q) => q.cap); spot = cp ? [X(cp.x), Y(cp.y)] : null;
   } else {
     const inland = n.map.terrain === "inland";
     out += `<rect width="${w}" height="${h}" fill="${c.sea}"/>`;
@@ -79,8 +86,8 @@ export const mapInner = (n, w, h, c = theme(n)) => {
     for (let i = 0; i < 2; i++) { let x = w * (0.35 + r() * 0.3), y = h * (0.35 + r() * 0.3), t = `M${f(x)} ${f(y)}`; const a = r() * 6.28; for (let k = 0; k < 16; k++) { x += Math.cos(a + (r() - 0.5) * 2) * w * 0.04; y += Math.sin(a + (r() - 0.5) * 2) * w * 0.04; t += `L${f(x)} ${f(y)}`; } out += `<path d="${t}"/>`; }
     out += "</g>";
   }
-  const px = w * n.map.x, py = h * n.map.y, k = h / 480, cap = n.info.capital;
-  out += `<g transform="translate(${f(px)} ${f(py)}) scale(${f(k * 10) / 10})"><path d="M0 0C-5 -14 -17 -20 -17 -34A17 17 0 1 1 17 -34C17 -20 5 -14 0 0Z" fill="#d3262f" stroke="#fff" stroke-width="3"/><circle cy="-34" r="6" fill="#fff"/></g>`;
+  const [px, py] = spot ?? [0, 0], k = h / 480, cap = spot && (n.info.capital || n.map.shape?.pins[0]?.name || "");
+  if (spot) out += `<g transform="translate(${f(px)} ${f(py)}) scale(${f(k * 10) / 10})"><path d="M0 0C-5 -14 -17 -20 -17 -34A17 17 0 1 1 17 -34C17 -20 5 -14 0 0Z" fill="#d3262f" stroke="#fff" stroke-width="3"/><circle cy="-34" r="6" fill="#fff"/></g>`;
   if (cap) {
     const z = 27 * k, tw = Math.min(width(cap, z, SANS, 700), w * 0.8), x = Math.min(w - tw / 2 - 12, Math.max(tw / 2 + 12, px)), y = py + 32 * k > h - 6 ? py - 62 * k : py + 32 * k;
     out += line(cap, x, y, w * 0.8, z, z * 0.6, "#1d1a14", { w: 700, a: "middle", extra: 'stroke="#fffdf4" stroke-width="6" stroke-linejoin="round" paint-order="stroke"' });
@@ -130,4 +137,36 @@ const stamp = (n, t) => {
 export const cardSvg = (n) => {
   const [w, h, body] = { poster, passport, stamp }[n.card.kind](n, theme(n));
   return { w, h, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>` };
+};
+
+// ---------- citizens ----------
+export const PAPERS = [["id", "id card"], ["passport", "passport page"], ["certificate", "certificate"]];
+export const personNo = (p) => (p.net ? "e" : "") + String(p.no).padStart(4, "0");
+let clipN = 0;
+const photo = (p, x, y, w, h, t) => {
+  const id = "ph" + ++clipN, box = `<clipPath id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10"/></clipPath>`;
+  return box + `<g clip-path="url(#${id})"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${t.sea}"/>` + (p.photo ? `<image href="${p.photo}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`
+    : `<g fill="${t.dim}" opacity=".55"><circle cx="${x + w / 2}" cy="${y + h * 0.4}" r="${w * 0.2}"/><path d="M${x + w * 0.12} ${y + h}a${w * 0.38} ${w * 0.38} 0 0 1 ${w * 0.76} 0z"/></g>`) + "</g>";
+};
+const coat = (n, x, y, k, mono) => (n.arms ? `<g transform="translate(${x} ${y}) scale(${k})">${armsInner(n.arms, "", mono)}</g>` : `<g transform="translate(${x + 100 * k} ${y + 100 * k}) scale(${130 * k})" fill="${mono?.ink ?? "currentColor"}">${emblem(n)}</g>`);
+const nice = (d) => new Date(d + "T12:00:00").toLocaleDateString("en", { day: "numeric", month: "long", year: "numeric" });
+export const paperSvg = (n, p, kind) => {
+  const t = theme(n), name = n.name || "unnamed nation", full = n.info.official || name, no = personNo(p); let W, V, o;
+  const small = (lab, val, x, y, max) => line(lab, x, y, max, 22, 16, t.dim) + line(val, x, y + 38, max, 34, 20, t.ink, { w: 600 });
+  if (kind === "id") {
+    [W, V] = [1080, 680]; const F = flagAt(n, 48, 40, 150, 86);
+    o = `<rect width="${W}" height="${V}" rx="40" fill="${t.bg}"/><g opacity=".09">${coat(n, 560, 150, 2.5, { ink: t.ink, bg: t.bg })}</g>${F.svg}` + line(full, 48 + F.w + 28, 80, 930 - F.w, 40, 24, t.ink, { w: 700 }) + line("identity card", 48 + F.w + 28, 116, 700, 25, 18, t.dim) + `<path d="M48 154H1032" stroke="${t.foil}" stroke-width="5"/>` +
+      photo(p, 48, 190, 300, 400, t) + line(p.name, 392, 262, 640, 66, 32, t.ink, { w: 700 }) + small("role", p.role, 392, 330, 640) + small("number", no, 392, 430, 280) + small("citizen since", nice(p.since), 700, 430, 332) + (n.info.motto ? line(`“${n.info.motto}”`, 392, 572, 640, 28, 18, t.dim, { fam: SERIF, extra: 'font-style="italic"' }) : "") + line("micronation card, not a government id", 1032, 642, 600, 18, 14, t.dim, { a: "end" });
+  } else if (kind === "passport") {
+    [W, V] = [1200, 840]; const strip = (s) => s.normalize("NFD").replace(/[^A-Za-z0-9]+/g, "<").toUpperCase(), row = (s) => (s + "<".repeat(40)).slice(0, 40), mrz = (s, y) => `<text x="60" y="${y}" font-family="monospace" font-size="42" textLength="1080" fill="${t.ink}">${esc(s)}</text>`;
+    o = `<rect width="${W}" height="${V}" rx="28" fill="${t.bg}"/><g opacity=".1">${coat(n, 640, 90, 2.9, { ink: t.ink, bg: t.bg })}</g>` + line("passport", 60, 92, 400, 44, 30, t.foil, { w: 700 }) + line(full, 1140, 92, 720, 36, 22, t.ink, { w: 600, a: "end" }) + `<path d="M60 122H1140" stroke="${t.rule}" stroke-width="3"/>` +
+      photo(p, 60, 156, 345, 460, t) + small("name", p.name, 450, 190, 690) + small("role", p.role, 450, 296, 690) + small("nationality", n.info.demonym || name, 450, 402, 330) + small("passport number", no, 810, 402, 330) + small("citizen since", nice(p.since), 450, 508, 330) + small("place of issue", n.info.capital || name, 810, 508, 330) +
+      line("micronation document, not valid for travel", 1140, 640, 600, 18, 14, t.dim, { a: "end" }) + `<rect y="668" width="${W}" height="144" fill="${t.ink}" opacity=".07"/>` + mrz(row(`P<MIC<${strip(name)}<<${strip(p.name)}`), 732) + mrz(row(`${strip(no)}<<${p.since.replace(/-/g, "")}<<${strip(p.role)}`), 788);
+  } else {
+    [W, V] = [1080, 1400]; const m = { a: "middle", fam: SERIF };
+    o = `<rect width="${W}" height="${V}" fill="${t.bg}"/><rect x="40" y="40" width="${W - 80}" height="${V - 80}" fill="none" stroke="${t.foil}" stroke-width="6"/><rect x="56" y="56" width="${W - 112}" height="${V - 112}" fill="none" stroke="${t.foil}" stroke-width="2"/>` + coat(n, 400, 106, 1.4) + line(full, 540, 470, 860, 50, 28, t.ink, { ...m, w: 700 }) + line("certificate of citizenship", 540, 540, 860, 38, 26, t.foil, m) +
+      line("this says that", 540, 650, 800, 30, 24, t.dim, m) + line(p.name, 540, 744, 860, 84, 40, t.ink, { ...m, w: 700 }) + line(p.role.toLowerCase() === "citizen" ? `is a citizen of ${name}` : `is ${p.role} and citizen of ${name}`, 540, 812, 860, 34, 22, t.ink, m) + line(`since ${nice(p.since)}, number ${no}`, 540, 868, 860, 28, 20, t.dim, m) + flagAt(n, 390, 940, 300, 170, 1).svg +
+      `<path d="M160 1240H470M610 1240H920" stroke="${t.dim}" stroke-width="2"/>` + line(n.info.leader || "the founder", 315, 1276, 310, 24, 16, t.dim, m) + line(n.info.capital || name, 765, 1276, 310, 24, 16, t.dim, m) + line("micronation document", 540, 1322, 500, 18, 14, t.dim, m);
+  }
+  return { w: W, h: V, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${V}">${o}</svg>` };
 };

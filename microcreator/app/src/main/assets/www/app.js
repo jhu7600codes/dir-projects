@@ -2,6 +2,9 @@ import * as C from "./core.js";
 import { UI } from "./icons.js";
 import { cardSvg, mapSvg } from "./cards.js";
 import * as A from "./arms.js";
+import * as Land from "./land.js";
+import * as People from "./people.js";
+import * as Site from "./site.js";
 
 const $ = (s, el = document) => el.querySelector(s), { esc, H } = C;
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${UI[n]}</svg>`;
@@ -19,7 +22,7 @@ addEventListener("pagehide", saveNow);
 const put = async (n) => { await tx("readwrite", (s) => s.put(n)); list = list.filter((x) => x.id !== n.id); list.push(n); };
 
 // ---------- state + tiny ui helpers ----------
-const S = { n: null, tab: "flag", panel: "layout", sel: null, wave: false, hist: [], hi: 0, stack: false, cat: "shapes", over: "bars", snap: true, ap: "shield", pen: null };
+const S = { n: null, tab: "flag", panel: "layout", sel: null, wave: false, hist: [], hi: 0, stack: false, cat: "shapes", over: "bars", snap: true, ap: "shield", pen: null, np: "about", world: false };
 const sel = () => S.n?.flag.layers.find((l) => l.id === S.sel);
 // each region owns its handlers, so re-rendering one never leaks or breaks another
 const reg = {}; let scope = "";
@@ -82,9 +85,9 @@ const picker = (cur, fn, none) => {
 
 // ---------- home ----------
 const home = () => {
-  saveNow(); S.n = null; S.sel = null; stopWave();
+  saveNow(); Land.stop(); S.n = null; S.sel = null; S.world = false; stopWave();
   const items = [...list].sort((a, b) => b.at - a.at), v = $("#view");
-  render(v, () => `<div class="home scroll"><header><h1>MicroCreator</h1>${ib("ellipsis-vertical", "menu", menu)}</header>
+  render(v, () => `<div class="home scroll"><header><h1>MicroCreator</h1><div class="hdl">${ib("globe", "world", () => People.world())}${ib("ellipsis-vertical", "menu", menu)}</div></header>
     ${items.length ? "" : `<p class="empty">every nation starts with a flag. grab one of these or make your own.</p>`}
     <div class="grid">${items.length ? items.map((n) => `<div class="nat"><button class="open" ${on(() => open(n))}><span class="pic">${C.flagSvg(n, 300)}</span><span class="nm">${esc(n.name || "unnamed")}</span><span class="sub">${esc(n.info.motto || n.info.capital || "no motto yet")}</span></button>${ib("ellipsis-vertical", "options for " + esc(n.name || "unnamed"), () => natMenu(n))}</div>`).join("")
       : Array.from({ length: 6 }, () => { const n = randomNation(); return `<div class="nat"><button class="open" ${on(() => create(n))}><span class="pic">${C.flagSvg(n, 300)}</span><span class="nm">${esc(n.name)}</span><span class="sub">${esc(n.info.motto)}</span></button></div>`; }).join("")}</div>
@@ -95,8 +98,8 @@ const create = async (n) => { close(); try { await put(n); } catch { return toas
 const newSheet = () => sheet(() => head("new nation") + item("plus", "blank flag", () => create(C.nation())) + item("dices", "random nation", () => create(randomNation()), "flag, name, motto, the lot") + item("star", "remix a real flag", templates) + item("download", "paste a share code", pasteSheet) + item("upload", "open a backup file", importFile));
 const templates = () => sheet(() => head("remix a real flag") + `<div class="tiles">${C.TEMPLATES.map((t) => { const n = C.nation("", { ratio: t.ratio, layers: t.layers() }); return `<button class="tile" ${on(() => create(n))}>${C.flagSvg(n)}${t.name}</button>`; }).join("")}</div>`);
 const pasteSheet = () => sheet(() => head("paste a share code") + `<textarea class="txt" id="code" placeholder="mc1.…" aria-label="share code" autocapitalize="off" spellcheck="false" ${on(() => {})}></textarea><div class="btns" style="margin-top:12px">${btn("open it", "check", async () => { let n; try { n = await C.decode($("#code").value); } catch { return toast("that code doesn't work. copy the whole thing and try again"); } create(n); }, "main")}</div>`);
-const natMenu = (n) => sheet(() => head(esc(n.name || "unnamed")) + item("copy", "duplicate", async () => { const c = C.clean(n); c.name = (n.name || "unnamed") + " copy"; c.at = Date.now(); await put(c); close(); home(); }) + item("share-2", "share code", () => shareCode(n)) + item("trash", "delete", () => ask(`delete ${esc(n.name || "this nation")}?`, "delete", async () => { await tx("readwrite", (s) => s.delete(n.id)); list = list.filter((x) => x !== n); home(); }), "", "bad"));
-const menu = () => sheet(() => head("MicroCreator") + item("download", "back up everything", () => { if (!list.length) return toast("nothing to back up yet"); deliver("save", "microcreator-backup.json", "application/json", new Blob([JSON.stringify({ microcreator: 1, nations: list })])); }, "one file with all your nations") + item("upload", "open a backup file", importFile) + item("info", "about", () => sheet(() => head("about") + `<p class="note">MicroCreator works fully offline. it has no internet permission, so your nations only leave the phone when you share them.<br><br>symbols are from game-icons.net by lorc, delapouite and contributors, cc by 3.0. buttons use lucide icons, isc license.</p>`)));
+const natMenu = (n) => sheet(() => head(esc(n.name || "unnamed")) + item("copy", "duplicate", async () => { const c = C.clean(n); if (n.place) c.place = structuredClone(n.place); c.name = (n.name || "unnamed") + " copy"; c.at = Date.now(); await put(c); close(); home(); }) + item("share-2", "share code", () => shareCode(n)) + item("trash", "delete", () => ask(`delete ${esc(n.name || "this nation")}?`, "delete", async () => { await tx("readwrite", (s) => s.delete(n.id)); list = list.filter((x) => x !== n); home(); }), "", "bad"));
+const menu = () => sheet(() => head("MicroCreator") + item("download", "back up everything", () => { if (!list.length) return toast("nothing to back up yet"); deliver("save", "microcreator-backup.json", "application/json", new Blob([JSON.stringify({ microcreator: 1, nations: list })])); }, "one file with all your nations") + item("upload", "open a backup file", importFile) + item("info", "about", () => sheet(() => head("about") + `<p class="note">your nations live on this phone. the internet is only used for the world map and for things you put online yourself.<br><br>maps: openfreemap, © openmaptiles, data © openstreetmap contributors. place search: nominatim. map engine: maplibre, bsd license.<br><br>symbols are from game-icons.net by lorc, delapouite and contributors, cc by 3.0. buttons use lucide icons, isc license.</p>`)));
 const pickFile = (accept, fn) => { const i = Object.assign(document.createElement("input"), { type: "file", accept }); i.onchange = () => i.files[0] && fn(i.files[0]); i.click(); };
 const importFile = () => pickFile("application/json,.json", async (file) => {
   let done = 0, all = [];
@@ -107,10 +110,10 @@ const importFile = () => pickFile("application/json,.json", async (file) => {
 
 // ---------- editor shell ----------
 const PANELS = [["layout", "layout-template"], ["symbols", "shapes"], ["colors", "palette"], ["layers", "layers"], ["size", "scaling"]];
-const open = (n) => { Object.assign(S, { n, tab: "flag", panel: "layout", sel: null, pen: null, hi: 0 }); S.hist = [snap()]; shell(); };
+const open = (n) => { C.upgrade(n); Object.assign(S, { n, tab: "flag", np: "about", panel: "layout", sel: null, pen: null, hi: 0 }); S.hist = [snap()]; S.real = null; shell(); };
 const snap = () => JSON.stringify({ flag: S.n.flag, arms: S.n.arms ?? null }); // one undo step
 const shell = () => {
-  stopWave(); const solo = S.tab !== "flag";
+  stopWave(); Land.stop(); const solo = S.tab !== "flag";
   render($("#view"), () => `<div class="ed ${solo ? "solo" : ""}"><div class="top">${ib("arrow-left", "back", home)}<div class="seg">${["flag", "arms", "nation", "card"].map((t) => `<button class="${S.tab === t ? "on" : ""}" aria-pressed="${S.tab === t}" ${on(() => { saveNow(); S.tab = t; S.sel = S.pen = null; shell(); })}>${t}</button>`).join("")}</div>${ib("share-2", "save or share", exportSheet)}</div>
     ${solo ? `<div class="body scroll" id="body"></div>` : `<div class="stage" id="stage"><div class="fit" id="fit"><svg id="flag"></svg><svg id="over"></svg></div><canvas id="wave" hidden></canvas><div class="tools" id="tools"></div></div><div class="panel scroll" id="side"></div><div class="panel scroll" id="panel"></div><div class="tabs" id="tabs"></div>`}</div>`);
   if (S.tab === "flag") { stageEvents(); new ResizeObserver(() => { fit(); draw(); }).observe($("#stage")); fit(); refresh(); }
@@ -336,15 +339,61 @@ const armsTab = () => {
 };
 
 // ---------- nation ----------
+const NP = [["about", "about"], ["map", "map"], ["citizens", "citizens"], ["website", "website"]];
 const nationTab = () => {
-  const n = S.n, inp = (get, set, cls = "", max = 120) => `<input class="txt ${cls}" maxlength="${max}" value="${esc(get)}" ${on((el) => { set(el.value); save(); })}>`;
-  render($("#body"), () => `<div class="form"><label class="fld"><span>name</span>${inp(n.name, (v) => { n.name = v.trimStart(); }, "big", 60)}</label>
-    <div class="btns" style="margin-top:12px">${btn("random name", "dices", () => { n.name = C.randomName(); save(); nationTab(); })}${btn("fill the blanks", "plus", () => { if (!n.name) n.name = C.randomName(); n.info = { ...C.randomInfo(n.name), ...Object.fromEntries(Object.entries(n.info).filter(([, v]) => v)) }; save(); nationTab(); })}</div>
-    <div class="two">${C.FACTS.map(([k, l]) => `<label class="fld ${k === "official" || k === "motto" ? "wide" : ""}"><span>${l}</span>${inp(n.info[k] ?? "", (v) => { if (v) n.info[k] = v; else delete n.info[k]; if (k === "capital") $("#map").innerHTML = mapSvg(n); })}</label>`).join("")}</div>
-    <h2 style="margin-top:26px">territory</h2>${chips(C.TERRAINS, n.map.terrain, (t) => { n.map.terrain = t; save(); nationTab(); })}<div class="map" id="map">${mapSvg(n)}</div>
-    <div class="line"><span>tap the map to move the capital</span>${btn("new shape", "dices", () => { n.map.seed = C.rnd(1e6); save(); $("#map").innerHTML = mapSvg(n); })}</div>
-    <label class="fld"><span>history</span><textarea class="txt" maxlength="2000" rows="6" placeholder="how did it all begin?" ${on((el) => { n.lore = el.value; save(); })}>${esc(n.lore)}</textarea></label></div>`);
+  Land.stop();
+  render($("#body"), () => `<div class="np"><div class="subnav">${chips(NP, S.np, (v) => { S.np = v; nationTab(); }, "fit")}</div><div class="npb scroll" id="npb"></div></div>`);
+  ({ about: aboutPage, map: mapPage, citizens: () => People.citizens(S.n), website: sitePage })[S.np]();
+};
+const inp = (get, set, cls = "", max = 120, extra = "") => `<input class="txt ${cls}" maxlength="${max}" value="${esc(get)}" ${extra} ${on((el) => { set(el.value); save(); })}>`;
+const area = (label, get, set, max, hint = "") => `<label class="fld"><span>${label}</span><textarea class="txt" maxlength="${max}" rows="6" placeholder="${hint}" ${on((el) => { set(el.value); save(); })}>${esc(get)}</textarea></label>`;
+const aboutPage = () => {
+  const n = S.n;
+  render($("#npb"), () => `<div class="form"><label class="fld"><span>name</span>${inp(n.name, (v) => { n.name = v.trimStart(); }, "big", 60)}</label>
+    <div class="btns" style="margin-top:12px">${btn("random name", "dices", () => { n.name = C.randomName(); save(); aboutPage(); })}${btn("fill the blanks", "plus", () => { if (!n.name) n.name = C.randomName(); n.info = { ...C.randomInfo(n.name), ...Object.fromEntries(Object.entries(n.info).filter(([, v]) => v)) }; save(); aboutPage(); })}</div>
+    <div class="two">${C.FACTS.map(([k, l]) => `<label class="fld ${k === "official" || k === "motto" ? "wide" : ""}"><span>${l}</span>${inp(n.info[k] ?? "", (v) => { if (v) n.info[k] = v; else delete n.info[k]; })}</label>`).join("")}</div>
+    ${area("history", n.lore, (v) => { n.lore = v; }, 2000, "how did it all begin?")}</div>`);
+};
+const mapPage = () => {
+  const n = S.n, el = $("#npb"), real = S.real ?? (n.map.terrain === "real" || !!n.place?.areas.length), kind = () => chips([[false, "made up"], [true, "real place"]], real, (v) => { S.real = v; if (v && n.map.shape) n.map.terrain = "real"; if (!v && n.map.terrain === "real") n.map.terrain = "island"; save(); nationTab(); });
+  render(el, () => `<div class="mp"><div class="subnav">${kind()}</div><div id="mpb" class="scroll"></div></div>`);
+  if (real) return Land.show($("#mpb"), ui);
+  render($("#mpb"), () => `<div class="form" style="padding-top:0">${chips(C.TERRAINS, n.map.terrain, (t) => { n.map.terrain = t; save(); mapPage(); })}<div class="map" id="map">${mapSvg(n)}</div>
+    <div class="line"><span>tap the map to move the capital</span>${btn("new shape", "dices", () => { n.map.seed = C.rnd(1e6); save(); $("#map").innerHTML = mapSvg(n); })}</div></div>`);
   $("#map").addEventListener("click", (e) => { const r = $("#map").getBoundingClientRect(); n.map.x = Math.min(0.97, Math.max(0.03, (e.clientX - r.left) / r.width)); n.map.y = Math.min(0.97, Math.max(0.12, (e.clientY - r.top) / r.height)); save(); $("#map").innerHTML = mapSvg(n); });
+};
+
+// ---------- website ----------
+let sitePg = "index.html";
+const siteFiles = () => Site.buildSite(S.n, S.n.online);
+const sitePage = () => {
+  const n = S.n, st = n.site, entry = (key, one, icon) => `<h2>${key}</h2>${n[key].map((x) => `<button class="item" ${on(() => entrySheet(key, one, x))}>${ic(icon)}<span>${esc(x.t || "untitled")}<small class="cut">${esc(x.b || "empty")}</small></span></button>`).join("")}<div class="btns" style="margin-top:6px">${btn("add " + one, "plus", () => { if (n[key].length >= 100) return toast("100 is the limit"); entrySheet(key, one, null); })}</div>`;
+  render($("#npb"), () => `<div class="form"><div class="frame" id="frame"></div>
+    ${chips(C.SITES.map((k) => [k, k]), st.style, (v) => { st.style = v; save(); sitePage(); }, "fit")}
+    <div class="btns">${btn("save zip", "download", () => outSite("save"))}${btn("share zip", "share-2", () => outSite("share"), "main")}</div><div style="height:6px"></div>${item("info", "how to put it on the internet", siteHelp)}
+    ${area("welcome text", st.intro, (v) => { st.intro = v; livePreview(); }, 1000, "say hi to your visitors")}
+    ${entry("laws", "a law", "scroll-text")}${entry("news", "news", "newspaper")}
+    <h2>pages</h2>${C.SITE_PAGES.map((k) => toggle(k === "people" ? "citizens, with names" : k, !st.off.includes(k), (v) => { st.off = v ? st.off.filter((x) => x !== k) : [...st.off, k]; save(); sitePage(); })).join("")}
+    <p class="note">empty pages are left out. facts, history and map come from the other tabs. photos are never on the website.${n.place?.share ? " <b>the map page shows the real place</b>, you turned that on in the map." : ""}</p></div>`);
+  preview();
+};
+let liveT = 0; const livePreview = () => { clearTimeout(liveT); liveT = setTimeout(() => { if ($("#frame")) preview(); }, 500); };
+const preview = () => {
+  const files = siteFiles(); if (!files.some(([f]) => f === sitePg)) sitePg = "index.html";
+  // no scripts in there: it's only for looking
+  const f = Object.assign(document.createElement("iframe"), { title: "website preview" }); f.setAttribute("sandbox", "allow-same-origin");
+  f.onload = () => { f.contentDocument.addEventListener("click", (e) => { const a = e.target.closest("a"); if (a || e.target.closest("button")) e.preventDefault(); const h = a?.getAttribute("href"); if (h && /^[a-z]+\.html$/.test(h)) { sitePg = h; preview(); } }); f.contentDocument.addEventListener("submit", (e) => e.preventDefault()); };
+  f.srcdoc = Site.previewPage(files, sitePg); $("#frame").replaceChildren(f);
+};
+const entrySheet = (key, one, x) => {
+  const n = S.n, v = x ? { ...x } : { t: "", b: "", ...(key === "news" ? { d: new Date().toISOString().slice(0, 10) } : {}) }, inS = (label, k, tag) => `<label class="fld"><span>${label}</span>${tag === "area" ? `<textarea class="txt" maxlength="2000" rows="6" ${on((el) => { v[k] = el.value; })}>${esc(v[k])}</textarea>` : `<input class="txt" type="${tag}" maxlength="120" value="${esc(v[k])}" ${on((el) => { v[k] = el.value; })}>`}</label>`;
+  const done = () => { save(); close(); sitePage(); };
+  sheet(() => head(x ? "change " + one.replace(/^a /, "") : "add " + one) + inS("title", "t", "text") + (key === "news" ? inS("date", "d", "date") : "") + inS("text", "b", "area") + `<div class="btns" style="margin-top:14px">${x ? btn("delete", "trash", () => { n[key].splice(n[key].indexOf(x), 1); done(); }, "bad") : ""}${btn("save", "check", () => { if (!v.t.trim()) return toast("it needs a title"); if (key === "news" && !v.d) v.d = new Date().toISOString().slice(0, 10); if (x) Object.assign(x, v); else n[key].push(v); done(); }, "main")}</div>`);
+};
+const siteHelp = () => sheet(() => head("put it on the internet") + `<ol class="steps"><li>save the zip and unpack it.</li><li>make a new public repo on github and upload all the files.</li><li>in the repo, open settings, then pages. pick the main branch and save.</li><li>after a minute your site is at yourname.github.io/reponame.</li></ol><p class="note" style="margin-top:12px">it's plain html, so netlify, neocities or any other host works too. ${S.n.online ? "the citizenship form sends applications straight to your citizens tab." : "the nation isn't online yet, so the citizenship form gives people a code to send you. put the nation online first and applications arrive by themselves."}</p>`);
+const outSite = async (how) => {
+  const n = S.n, W = C.flagW(n.flag); if (!n.name) return toast("give your nation a name first");
+  try { const png = new Uint8Array(await (await toPng(C.flagSvg(n), 1200, (1200 * H) / W)).arrayBuffer()); await deliver(how, slug(n) + "-website.zip", "application/zip", Site.zip([...siteFiles(), ["preview.png", png]])); } catch { toast("couldn't make the website"); }
 };
 
 // ---------- card ----------
@@ -382,11 +431,15 @@ const exportSheet = () => {
     `<div class="btns">${btn("save png", "download", () => png("save"))}${btn("share png", "share-2", () => png("share"), "main")}</div><div style="height:8px"></div>` + item("download", "save svg", () => deliver("save", slug(n) + ".svg", "image/svg+xml", svg()), "sharp at any size, opens in inkscape") + item("copy", "share code", () => shareCode(n), "a friend pastes it to get the whole nation, editable"));
 };
 const shareCode = async (n) => {
-  const code = await C.encode(n), long = code.length > 20000;
+  n = C.forShare(n); const code = await C.encode(n), long = code.length > 20000;
   sheet(() => head("share code") + (long ? `<p class="note" style="margin-bottom:12px">this one has pictures in it, so the code is too long for a message. send it as a file instead, it opens with “open a backup file”.</p>` : `<textarea class="txt" readonly aria-label="share code" ${on(() => {})}>${code}</textarea>`) +
-    `<div class="btns" style="margin-top:12px">${long ? "" : btn("copy", "copy", async () => { if (native) native.copy(code); else await navigator.clipboard.writeText(code).catch(() => {}); close(); toast("copied"); }, "main")}${btn("send as file", "share-2", () => deliver("share", slug(n) + ".json", "application/json", new Blob([JSON.stringify(n)])), long ? "main" : "")}</div>`);
+    `<div class="btns" style="margin-top:12px">${long ? "" : btn("copy", "copy", async () => { await copy(code); close(); toast("copied"); }, "main")}${btn("send as file", "share-2", () => deliver("share", slug(n) + ".json", "application/json", new Blob([JSON.stringify(n)])), long ? "main" : "")}</div>`);
 };
 
 // android's back button: true means we handled it
-window.mcBack = () => { if (close()) return true; if (S.pen) { S.pen = null; refresh(); return true; } if (S.sel) { select(null); return true; } if (S.n) { home(); return true; } return false; };
+window.mcBack = () => { if (close()) return true; if (S.world) { home(); return true; } if (Land.back()) return true; if (S.pen) { S.pen = null; refresh(); return true; } if (S.sel) { select(null); return true; } if (S.n) { home(); return true; } return false; };
+const copy = async (t) => { if (native) native.copy(t); else await navigator.clipboard.writeText(t).catch(() => {}); };
+// what the other modules may use
+const ui = { S, on, render, btn, ib, ic, chips, sheet, close, head, item, ask, toast, save, pickFile, deliver, toPng, loadImg, copy, slug, home };
+People.init(ui);
 home();

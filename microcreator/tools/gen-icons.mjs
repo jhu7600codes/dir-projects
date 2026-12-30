@@ -10,7 +10,7 @@ const pick = {
   nature: "oak pine-tree palm-tree birch-trees maple-leaf oak-leaf clover laurels laurel-crown wheat rose lotus-flower sunflower flower-emblem mountains mountaintop volcano flame lightning-trio super-mushroom potato pineapple",
   things: "fleur-de-lys queen-crown imperial-crown jewel-crown castle white-tower crossed-swords broadsword trident warhammer battle-gear big-gear hammer-sickle anchor sailboat drakkar-dragon compass scales key house-keys torch ringing-bell rocket fist mailed-fist skull-crossed-bones horseshoe",
 };
-const ui = "undo-2 redo-2 wind share-2 download plus trash copy eye eye-off chevron-up chevron-down arrow-left x dices layers palette shapes layout-template scaling type image flip-horizontal-2 magnet upload ellipsis-vertical check lock lock-open shuffle crosshair info circle-dot grid-3x3 star pencil shield".split(" ");
+const ui = "undo-2 redo-2 wind share-2 download plus trash copy eye eye-off chevron-up chevron-down arrow-left x dices layers palette shapes layout-template scaling type image flip-horizontal-2 magnet upload ellipsis-vertical check lock lock-open shuffle crosshair info circle-dot grid-3x3 star pencil shield globe map-pin search user users newspaper scroll-text spline circle house flag eye link log-out key-round refresh-cw".split(" ");
 const syms = [];
 for (const [cat, names] of Object.entries(pick)) for (const n of names.split(" ")) {
   const ic = game.icons[n] ?? game.icons[game.aliases?.[n]?.parent];

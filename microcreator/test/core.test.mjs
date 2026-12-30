@@ -60,3 +60,27 @@ test("coats of arms: every part renders, survives a share code, and gets cleaned
   const bad = '"/><script>', evil = c.clean({ flag: { layers: [{ t: "arms" }, { t: "draw", strokes: [{ c: bad, w: bad, p: [bad, 1e9, 3] }] }] }, arms: { shield: "constructor", pattern: bad, colors: [bad], sym: bad, count: bad, motto: bad, ribbonOn: 1, ribbon: bad, metal: bad, top: "__proto__", side: bad } });
   assert.doesNotMatch(ok(evil), /<script/);
 });
+
+test("real land: area, outline, sharing", async () => {
+  const sq = [[[-0.001, -0.001], [0.001, -0.001], [0.001, 0.001], [-0.001, 0.001]]], hole = [[-0.0005, -0.0005], [0.0005, -0.0005], [0.0005, 0.0005], [-0.0005, 0.0005]];
+  const a = c.areaOf([sq]); assert.ok(Math.abs(a - 222.39 ** 2) < 60, a);
+  assert.ok(Math.abs(c.areaOf([[...sq, hole]]) / a - 0.75) < 1e-6);
+  for (const m of [3, 400, 300000]) assert.ok(Math.abs(c.areaOf([[c.circleRing(37.6, 55.7, m)]]) / (Math.PI * m * m) - 1) < 0.01);
+  const place = { share: 0, areas: [{ name: "x", polys: [[[[37.6, 55.7], [37.7, 55.7], [37.7, 55.8]]]] }], pins: [{ name: "cap", lon: 37.65, lat: 55.72 }] };
+  const n = c.nation("t"); n.place = place; n.map.shape = c.shapeOf(place); n.map.terrain = "real"; n.people = [{ name: "sam", role: "king", no: 1, since: "2026-01-02" }]; n.online = { code: "AAAAAAAA" };
+  const back = await c.decode(await c.encode(c.forShare(n)));
+  assert.equal(back.place, null); assert.deepEqual(back.people, []); assert.equal(back.online, undefined); assert.equal(back.map.terrain, "real"); assert.ok(!JSON.stringify(back).includes("37.6"));
+  n.place.share = 1; assert.deepEqual((await c.decode(await c.encode(c.forShare(n)))).place.areas, place.areas);
+  assert.equal(c.clean(n).people[0].role, "king"); // backups keep everything
+  const wide = c.shapeOf({ areas: [{ polys: [[[[170, 60], [179, 60], [179, 70]]], [[[-179, 60], [-170, 60], [-170, 70]]]] }], pins: [] }); // across the date line
+  assert.ok(wide.h > 0.5);
+  const bad = c.clean({ ...n, map: { terrain: "real", shape: { w: "x", rings: [["<b>", 9, 1, 1, 0, 0]], pins: [{ name: 5 }] } }, laws: [{ t: {}, b: 1 }], people: [null, { photo: "javascript:1", no: "x" }], site: { style: "nope", off: "x" }, place: { areas: [{ polys: [[["a"]]] }] } });
+  assert.equal(bad.people[1].photo, undefined); assert.equal(bad.site.style, "ministry"); assert.deepEqual(bad.place.areas, []);
+});
+
+test("citizenship codes", async () => {
+  const n = c.nation("Привет"); const a = c.readAsk(c.askCode("Оля <b>", "why", "Привет")); assert.deepEqual(a, { name: "Оля <b>", why: "why", to: "Привет" });
+  const r = await c.readPass(await c.passCode(n, { name: "Оля", role: "duke", no: 7, since: "2026-05-05" }));
+  assert.equal(r.nation.name, "Привет"); assert.equal(r.person.no, 7); assert.equal(r.person.since, "2026-05-05");
+  assert.throws(() => c.readAsk("mca1.xxxx")); await assert.rejects(c.readPass("mcp1.e30"));
+});
