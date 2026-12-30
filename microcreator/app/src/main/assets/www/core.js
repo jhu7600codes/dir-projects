@@ -83,6 +83,11 @@ const bands = (l, size, put) => {
   ws.forEach((w, i) => { const s = (size * w) / sum; out += put(at, s + (i < n - 1 ? 0.6 : 0), l.colors[i % l.colors.length]); at += s; });
   return out;
 };
+const tiled = (l, w, h, shape) => {
+  const a = w / l.p.cols, b = h / l.p.rows; let d = "";
+  for (let y = 0; y < l.p.rows; y++) for (let x = 0; x < l.p.cols; x++) d += shape((x + 0.5) * a, (y + 0.5) * b, (a / 2) * l.p.size, (b / 2) * l.p.size);
+  return `<path d="${d}" fill="${l.colors[0]}"/>`;
+};
 const stripesP = { n: ["stripes", 1, 24, 1, 3] };
 export const FIELDS = {
   solid: { name: "solid", colors: 1, p: {}, draw: (l, w, h) => rect(0, 0, w, h, l.colors[0]) },
@@ -121,10 +126,71 @@ export const FIELDS = {
     for (let i = 0; i < l.p.n; i++) {
       const y = top + s * i; let d = `M0 ${f(y)}`;
       for (let k = 0; k < l.p.waves; k++) d += `q${f(q)} ${f(-2 * a)} ${f(2 * q)} 0t${f(2 * q)} 0`;
-      const c = l.colors[i % l.colors.length];
-      if (c !== "none") out += `<path d="${d}V${h}H0Z" fill="${c}"/>`;
+      // each band ends on the next band's wave, so a see-through band really is see-through
+      const c = l.colors[i % l.colors.length], last = i === l.p.n - 1;
+      if (c !== "none") out += `<path d="${d}${last ? `V${h}H0` : `v${f(s + 0.6)}` + `q${f(-q)} ${f(2 * a)} ${f(-2 * q)} 0t${f(-2 * q)} 0`.repeat(l.p.waves)}Z" fill="${c}"/>`;
     }
     return out;
+  } },
+  hbar: { name: "bar across", colors: 2, p: { pos: ["position", 0, 1, 0.01, 0.5], thick: thick(0.25), edge }, draw: (l, w, h) => strokes(`M0 ${f(h * l.p.pos)}H${f(w)}`, l, h) },
+  vbar: { name: "bar down", colors: 2, p: { pos: ["position", 0, 1, 0.01, 0.5], thick: thick(0.25), edge }, draw: (l, w, h) => strokes(`M${f(w * l.p.pos)} 0V${h}`, l, h) },
+  chevron: { name: "chevron", colors: 2, p: { pos: ["position", -0.5, 1.5, 0.01, 0.14], thick: thick(0.26), depth: ["depth", -1.5, 1.5, 0.01, 0.6], edge }, draw: (l, w, h) => { const o = h * l.p.pos, t = o + h * l.p.thick, d = h * l.p.depth; return shaped(`M${f(o)} 0H${f(t)}L${f(t + d)} ${h / 2}L${f(t)} ${h}H${f(o)}L${f(o + d)} ${h / 2}Z`, l, h); } },
+  flytri: { name: "fly triangle", colors: 2, p: { depth: ["depth", 0.1, 2, 0.01, 0.866], edge }, draw: (l, w, h) => shaped(`M${f(w)} 0L${f(w - h * l.p.depth)} ${h / 2}L${f(w)} ${h}Z`, l, h) },
+  disc: { name: "disc", colors: 2, p: { size: ["size", 0.05, 2, 0.01, 0.6], x: ["center x", 0, 1, 0.01, 0.5], y: ["center y", 0, 1, 0.01, 0.5], edge }, draw: (l, w, h) => { const q = (h * l.p.size) / 2, cx = w * l.p.x; return shaped(`M${f(cx - q)} ${f(h * l.p.y)}a${f(q)} ${f(q)} 0 1 0 ${f(2 * q)} 0a${f(q)} ${f(q)} 0 1 0 ${f(-2 * q)} 0Z`, l, h); } },
+  rings: { name: "rings", colors: [2, 6], p: { n: ["rings", 1, 12, 1, 4], size: ["size", 0.1, 2.5, 0.01, 0.9], x: ["center x", 0, 1, 0.01, 0.5], y: ["center y", 0, 1, 0.01, 0.5] }, draw: (l, w, h) => {
+    let o = ""; const R = (h * l.p.size) / 2, t = R / l.p.n; // real rings, not stacked discs, so see-through colors stay see-through
+    for (let i = 0; i < l.p.n; i++) { const c = l.colors[i % l.colors.length]; if (c !== "none") o += `<circle cx="${f(w * l.p.x)}" cy="${f(h * l.p.y)}" r="${f(R - t * (i + 0.5))}" fill="none" stroke="${c}" stroke-width="${f(t + 0.5)}"/>`; }
+    return o;
+  } },
+  frame: { name: "inner frame", colors: 1, p: { inset: ["inset", 0.01, 0.4, 0.01, 0.08], thick: ["thickness", 0.005, 0.2, 0.005, 0.03] }, draw: (l, w, h) => { const i = h * l.p.inset; return `<rect x="${f(i)}" y="${f(i)}" width="${f(Math.max(0, w - 2 * i))}" height="${f(h - 2 * i)}" fill="none" stroke="${l.colors[0]}" stroke-width="${f(h * l.p.thick)}"/>`; } },
+  corners: { name: "corners", colors: 1, p: { size: ["size", 0.05, 1, 0.01, 0.35], round: ["rounded", 0, 1, 1, 0] }, draw: (l, w, h) => { const s = f(h * l.p.size), W = f(w), e = (x, y) => (l.p.round ? `A${s} ${s} 0 0 1 ${x} ${y}` : `L${x} ${y}`); return `<path fill="${l.colors[0]}" d="M0 0H${s}${e(0, s)}ZM${W} 0V${s}${e(f(w - s), 0)}ZM${W} ${h}H${f(w - s)}${e(W, f(h - s))}ZM0 ${h}V${f(h - s)}${e(s, h)}Z"/>`; } },
+  zigbar: { name: "zigzag bar", colors: 2, p: { n: ["teeth", 1, 24, 1, 8], pos: ["position", 0, 1, 0.01, 0.5], amp: ["zigzag height", 0, 0.4, 0.01, 0.1], thick: thick(0.15), edge }, draw: (l, w, h) => {
+    const t = w / l.p.n, y = h * l.p.pos, a = (h * l.p.amp) / 2; let d = `M${f(-t / 2)} ${f(y - a)}`;
+    for (let i = 0; i <= l.p.n * 2 + 1; i++) d += `L${f((i * t) / 2)} ${f(i % 2 ? y - a : y + a)}`;
+    return strokes(d, l, h);
+  } },
+  wavebar: { name: "wavy bar", colors: 2, p: { n: ["waves", 1, 12, 1, 3], pos: ["position", 0, 1, 0.01, 0.5], amp: ["wave height", 0, 0.3, 0.01, 0.08], thick: thick(0.15), edge }, draw: (l, w, h) => { const q = w / l.p.n / 4, a = h * l.p.amp; return strokes(`M${f(-4 * q)} ${f(h * l.p.pos)}` + `q${f(q)} ${f(-2 * a)} ${f(2 * q)} 0t${f(2 * q)} 0`.repeat(l.p.n + 2), l, h); } },
+  swoosh: { name: "swoosh", colors: 2, p: { pos: ["position", 0, 1, 0.01, 0.55], bend: ["bend", -1, 1, 0.01, 0.6], edge, flip: ["flip", 0, 1, 1, 0] }, draw: (l, w, h) => { const y = h * l.p.pos, b = h * l.p.bend, end = l.p.flip ? 0 : h, o = 40; return shaped(`M${-o} ${f(y)}L0 ${f(y)}C${f(w / 3)} ${f(y - b)} ${f((w * 2) / 3)} ${f(y + b)} ${f(w)} ${f(y)}H${f(w + o)}V${end + (l.p.flip ? -o : o)}H${-o}Z`, l, h); } },
+  dstripes: { name: "diagonal stripes", colors: [2, 6], p: { n: ["stripes", 2, 30, 1, 10], flip: ["flip", 0, 1, 1, 0] }, draw: (l, w, h) => {
+    const s = (w + h) / l.p.n; let o = "";
+    for (let i = 0; i < l.p.n; i++) { const c = l.colors[i % l.colors.length], x = i * s, X = (v) => f(l.p.flip ? w - v : v); if (c !== "none") o += `<path fill="${c}" d="M${X(x)} 0H${X(x + s + 0.6)}L${X(x + s + 0.6 - h)} ${h}H${X(x - h)}Z"/>`; }
+    return o;
+  } },
+  chevrons: { name: "chevrons", colors: [2, 6], p: { n: ["chevrons", 2, 24, 1, 8], depth: ["depth", -1, 1, 0.01, 0.5] }, draw: (l, w, h) => {
+    const d = h * l.p.depth, A = Math.abs(d), s = (w + A) / l.p.n, x0 = d > 0 ? -A : 0; let o = "";
+    for (let i = 0; i < l.p.n; i++) { const c = l.colors[i % l.colors.length], x = x0 + i * s, y = x + s + 0.6; if (c !== "none") o += `<path fill="${c}" d="M${f(x)} 0H${f(y)}L${f(y + d)} ${h / 2}L${f(y)} ${h}H${f(x)}L${f(x + d)} ${h / 2}Z"/>`; }
+    return o;
+  } },
+  lozenges: { name: "diamonds", colors: 1, p: { cols: ["columns", 1, 20, 1, 7], rows: ["rows", 1, 20, 1, 4], size: ["size", 0.2, 1, 0.01, 1] }, draw: (l, w, h) => tiled(l, w, h, (x, y, a, b) => `M${f(x)} ${f(y - b)}L${f(x + a)} ${f(y)}L${f(x)} ${f(y + b)}L${f(x - a)} ${f(y)}Z`) },
+  dots: { name: "dots", colors: 1, p: { cols: ["columns", 1, 24, 1, 9], rows: ["rows", 1, 20, 1, 6], size: ["size", 0.1, 1, 0.01, 0.5], stag: ["stagger", 0, 1, 1, 1] }, draw: (l, w, h) => {
+    const a = w / l.p.cols, b = h / l.p.rows, q = f((Math.min(a, b) / 2) * l.p.size); let d = "";
+    for (let y = 0; y < l.p.rows; y++) { const st = l.p.stag && y % 2; for (let x = st ? 0 : 0.5; x <= l.p.cols; x++) d += `M${f(x * a - q)} ${f((y + 0.5) * b)}a${q} ${q} 0 1 0 ${2 * q} 0a${q} ${q} 0 1 0 ${-2 * q} 0Z`; }
+    return `<path d="${d}" fill="${l.colors[0]}"/>`;
+  } },
+  bricks: { name: "bricks", colors: 2, p: { cols: ["columns", 1, 20, 1, 6], rows: ["rows", 1, 24, 1, 8], gap: ["gap", 0.005, 0.1, 0.005, 0.015] }, draw: (l, w, h) => {
+    const a = w / l.p.cols, b = h / l.p.rows, g = h * l.p.gap; let d = "";
+    for (let y = 0; y < l.p.rows; y++) for (let x = y % 2 ? -0.5 : 0; x < l.p.cols; x++) d += `M${f(x * a + g / 2)} ${f(y * b + g / 2)}h${f(Math.max(0, a - g))}v${f(Math.max(0, b - g))}h${f(-Math.max(0, a - g))}Z`;
+    return rect(0, 0, w, h, l.colors[1]) + `<path d="${d}" fill="${l.colors[0]}"/>`;
+  } },
+  scales: { name: "scales", colors: 2, p: { cols: ["columns", 2, 20, 1, 8], rows: ["rows", 2, 20, 1, 8] }, draw: (l, w, h) => {
+    const a = w / l.p.cols, b = h / l.p.rows, q = a / 2; let o = rect(0, 0, w, h, l.colors[0]);
+    for (let y = l.p.rows; y >= 0; y--) { let d = ""; for (let x = y % 2 ? 0 : 0.5; x <= l.p.cols; x++) d += `M${f(x * a - q)} ${f(y * b)}a${f(q)} ${f(b * 1.3)} 0 0 0 ${f(a)} 0Z`; o += `<path d="${d}" fill="${l.colors[0]}" stroke="${l.colors[1]}" stroke-width="${f(Math.min(a, b) * 0.12)}"/>`; }
+    return o;
+  } },
+  plaid: { name: "plaid", colors: 2, p: { cols: ["columns", 1, 12, 1, 5], rows: ["rows", 1, 12, 1, 3], size: ["band size", 0.1, 0.9, 0.01, 0.45] }, draw: (l, w, h) => {
+    const a = w / l.p.cols, b = h / l.p.rows, k = l.p.size; let v = "", u = "", t = "";
+    for (let x = 0; x < l.p.cols; x++) { v += `M${f((x + 0.5 - k / 2) * a)} 0h${f(k * a)}V${h}h${f(-k * a)}Z`; t += `M${f((x + 0.5) * a)} 0V${h}`; }
+    for (let y = 0; y < l.p.rows; y++) { u += `M0 ${f((y + 0.5 - k / 2) * b)}H${f(w)}v${f(k * b)}H0Z`; t += `M0 ${f((y + 0.5) * b)}H${f(w)}`; }
+    return `<g fill="${l.colors[0]}" fill-opacity=".55"><path d="${v}"/><path d="${u}"/></g><path d="${t}" stroke="${l.colors[1]}" stroke-width="${f(h * 0.012)}"/>`;
+  } },
+  mountains: { name: "mountains", colors: 2, p: { n: ["peaks", 1, 9, 1, 4], height: ["height", 0.1, 1, 0.01, 0.45], snow: ["snow", 0, 0.6, 0.01, 0.25] }, draw: (l, w, h) => {
+    const hs = [0.8, 1, 0.62, 0.9, 0.7, 0.96, 0.66, 0.85, 0.75], s = w / l.p.n; let d = "", c = "";
+    for (let i = 0; i < l.p.n; i++) {
+      const x = (i + 0.5) * s, H1 = h * l.p.height * hs[i], y = h - H1, b = s * 0.85, k = l.p.snow, X = (t) => f(x + b * t), Y = (t) => f(y + H1 * t);
+      d += `M${X(-1)} ${h}L${f(x)} ${f(y)}L${X(1)} ${h}Z`;
+      if (k) c += `M${f(x)} ${f(y)}L${X(k)} ${Y(k)}L${X(k * 0.45)} ${Y(k * 0.75)}L${f(x)} ${Y(k * 1.15)}L${X(-k * 0.45)} ${Y(k * 0.75)}L${X(-k)} ${Y(k)}Z`;
+    }
+    return `<path d="${d}" fill="${l.colors[0]}"/>` + (c ? `<path d="${c}" fill="${l.colors[1]}"/>` : "");
   } },
   gradient: { name: "gradient", colors: [2, 5], p: { rot: ["angle", 0, 360, 5, 90] }, draw: (l, w, h) => {
     const id = uid(), a = (l.p.rot * Math.PI) / 180, x = Math.cos(a) / 2, y = Math.sin(a) / 2;
@@ -153,7 +219,12 @@ export const ring = (n, r, up = 1) => ({ m: "ring", n, r, up });
 export const grid = (cols, rows, gx, gy, stag = 0) => ({ m: "grid", cols, rows, gx, gy, stag });
 
 const canton = (w, h) => ({ box: { x: 0, y: 0, w, h } });
-const layerBody = (l, W, images) => {
+// core can't import arms.js (it imports core), so arms.js's painter gets plugged in
+let paintArms = () => "";
+export const setArmsPainter = (fn) => { paintArms = fn; };
+export const drawing = (strokes) => ({ id: newId(), t: "draw", strokes, x: 0.5, y: 0.5, size: 1, rot: 0, op: 1, flip: 0 });
+const layerBody = (l, W, nat) => {
+  const images = nat.images;
   if (l.t === "field") {
     // sides on the flag's edge bleed 2 units past it, so lower layers can't show as a hairline there
     const b = l.box ?? { x: 0, y: 0, w: 1, h: 1 }, B = 2, x0 = b.x <= 0 ? -B : W * b.x, y0 = b.y <= 0 ? -B : H * b.y;
@@ -161,6 +232,9 @@ const layerBody = (l, W, images) => {
     return `<svg x="${f(x0)}" y="${f(y0)}" width="${w}" height="${h}">${FIELDS[l.kind].draw(l, w, h)}</svg>`;
   }
   const s = l.size * H;
+  // drawn points are in flag heights from the flag's middle
+  if (l.t === "draw") return `<g transform="scale(${f(s)})" fill="none" stroke-linecap="round" stroke-linejoin="round">${l.strokes.map((k) => { let d = `M${k.p[0]} ${k.p[1]}`; if (k.p.length === 2) d += "h.0001"; for (let i = 2; i < k.p.length; i += 2) d += `L${k.p[i]} ${k.p[i + 1]}`; return `<path d="${d}" stroke="${k.c}" stroke-width="${k.w}"/>`; }).join("")}</g>`;
+  if (l.t === "arms") return nat.arms ? `<g transform="scale(${(s / 222).toFixed(4)}) translate(-100 -111)">${paintArms(nat)}</g>` : "";
   if (l.t === "image") {
     const src = images?.[l.img]; if (!src) return "";
     return `<image href="${esc(src)}" x="${f((-s * l.ar) / 2)}" y="${f(-s / 2)}" width="${f(s * l.ar)}" height="${f(s)}"/>`;
@@ -178,13 +252,14 @@ const layerBody = (l, W, images) => {
   }
   return out;
 };
-const layerSvg = (l, W, images) => {
+const NOFILL = new Set(["image", "draw", "arms"]);
+const layerSvg = (l, W, nat) => {
   if (l.hide) return "";
-  const body = layerBody(l, W, images);
-  if (l.t === "field") return `<g data-id="${l.id}">${body}</g>`;
+  const body = layerBody(l, W, nat);
+  if (l.t === "field") return `<g data-id="${l.id}"${l.op < 1 ? ` opacity="${l.op}"` : ""}>${body}</g>`;
   // stroke width is relative to the symbol; vector-effect would break exports at other sizes
   const st = l.stroke && l.stroke !== "none" && l.sw ? ` stroke="${l.stroke}" stroke-linejoin="round" paint-order="stroke" stroke-width="${f(l.t === "text" ? l.sw * l.size * H : l.sw * (SYMBOLS.get(l.sym)?.box ?? 100))}"` : "";
-  return `<g data-id="${l.id}" data-item="1" transform="translate(${f(l.x * W)} ${f(l.y * H)}) rotate(${f(l.rot)})${l.flip ? " scale(-1 1)" : ""}"${l.t === "image" ? "" : ` fill="${l.fill}"${st}`}${l.op < 1 ? ` opacity="${l.op}"` : ""}>${body}</g>`;
+  return `<g data-id="${l.id}" data-item="1" transform="translate(${f(l.x * W)} ${f(l.y * H)}) rotate(${f(l.rot)})${l.flip ? " scale(-1 1)" : ""}"${NOFILL.has(l.t) ? "" : ` fill="${l.fill}"${st}`}${l.op < 1 ? ` opacity="${l.op}"` : ""}>${body}</g>`;
 };
 export const flagW = (fl) => (H * fl.ratio[1]) / fl.ratio[0];
 export const CUTS = {
@@ -197,7 +272,7 @@ export const CUTS = {
 // inner markup in a flagW x 600 box
 export const flagInner = (n) => {
   const W = flagW(n.flag), cut = CUTS[n.flag.cut]?.(W), id = uid();
-  const body = n.flag.layers.map((l) => layerSvg(l, W, n.images)).join("");
+  const body = n.flag.layers.map((l) => layerSvg(l, W, n)).join("");
   const d = cut ?? `M0 0H${f(W)}V${H}H0Z`;
   return `<clipPath id="${id}"><path d="${d}"/></clipPath><g clip-path="url(#${id})">${body}</g>`;
 };
@@ -214,7 +289,7 @@ export const lum = (c) => {
   return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
 };
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-const slots = (l) => (l.t === "field" ? l.colors.map((c, i) => [l.colors, i]).filter(([, i]) => !(l.p.edge === 0 && i === 1)) : l.t === "image" ? [] : [[l, "fill"], ...(l.stroke !== "none" ? [[l, "stroke"]] : [])]);
+const slots = (l) => (l.t === "field" ? l.colors.map((c, i) => [l.colors, i]).filter(([, i]) => !(l.p.edge === 0 && i === 1)) : l.t === "draw" ? l.strokes.map((k) => [k, "c"]) : NOFILL.has(l.t) ? [] : [[l, "fill"], ...(l.stroke !== "none" ? [[l, "stroke"]] : [])]);
 export const usedColors = (fl) => [...new Set(fl.layers.filter((l) => !l.hide).flatMap((l) => slots(l).map(([o, k]) => o[k])).filter((c) => c !== "none"))];
 export const recolor = (fl, map) => { for (const l of fl.layers) for (const [o, k] of slots(l)) if (map[o[k]]) o[k] = map[o[k]]; };
 export const SWATCHES = ["#ffffff", "#f4e9d0", "#ffd100", "#f2a900", "#ff6f1f", "#e4002b", "#c8102e", "#8c1d40", "#f58fb4", "#7a3e9d", "#3a2a78", "#00205b", "#0039a6", "#0072ce", "#5cb8e6", "#00a3ad", "#007a3d", "#00573f", "#78be20", "#7a4a23", "#9aa0a6", "#4a4f57", "#111111"];
@@ -260,7 +335,39 @@ export const LAYOUTS = [
   L("pile", (a, b) => [S(a), field("pile", [b, b])], [0.5, 0.26, 0.3, 1]),
   L("sea", (a, b, c) => [S(a), field("waves", [b, c])], [0.5, 0.3, 0.4, 0]),
   L("gradient", (a, b) => [field("gradient", [a, b])], [0.5, 0.5, 0.5, 0]),
+  L("chevron", (a, b, c) => [S(a), field("triangle", [c, c], { depth: 0.72 }), field("chevron", [b, b])], [0.15, 0.5, 0.3, 2]),
+  L("side", (a, b, c) => [field("hstripes", [a, b]), field("solid", [c], {}, canton(0.307, 1))], [0.153, 0.5, 0.34, 2]),
+  L("disc", (a, b) => [S(a), field("disc", [b, b])], [0.5, 0.5, 0.4, 1]),
+  L("slash", (a, b, c) => [S(a), field("band", [b, c], { thick: 0.18, edge: 0.05 })]),
+  L("fly triangle", (a, b, c) => [field("hstripes", [a, b]), field("flytri", [c, c])], [0.81, 0.5, 0.26, 2]),
+  L("arrows", (a, b) => [field("chevrons", [a, b], { n: 6 })]),
+  L("diagonal stripes", (a, b) => [field("dstripes", [a, b], { n: 9 })]),
+  L("framed", (a, b) => [S(a), field("frame", [b])], [0.5, 0.5, 0.5, 0]),
+  L("corners", (a, b) => [S(a), field("corners", [b])], [0.5, 0.5, 0.5, 0]),
+  L("river", (a, b, c) => [field("hstripes", [a, b]), field("wavebar", [c, c])]),
+  L("horizon", (a, b, c) => [S(a), field("disc", [b, b], { y: 0.62, size: 0.7 }), field("solid", [c], {}, { box: { x: 0, y: 0.62, w: 1, h: 0.38 } })]),
+  L("alps", (a, b, c) => [S(a), field("mountains", [b, c])], [0.5, 0.26, 0.3, 0]),
+  L("swoosh", (a, b, c) => [S(a), field("swoosh", [b, c], { edge: 0.04 })], [0.25, 0.25, 0.32, 0]),
+  L("gyronny", (a, b) => [field("sunburst", [b, a], { n: 4 })]),
 ];
+
+// ---------- overlays: [group, name, field, params, area, how many colors from the palette] ----------
+const bx = (x, y, w, h) => ({ x, y, w, h });
+export const OVERLAYS = [
+  ["bars", "bar across", "hbar"], ["bars", "top bar", "solid", {}, bx(0, 0, 1, 0.2)], ["bars", "bottom bar", "solid", {}, bx(0, 0.8, 1, 0.2)], ["bars", "bar down", "vbar"], ["bars", "hoist bar", "solid", {}, bx(0, 0, 0.3, 1)], ["bars", "fly bar", "solid", {}, bx(0.7, 0, 0.3, 1)],
+  ["bars", "twin bars", "hstripes", { n: 3 }, bx(0, 0.35, 1, 0.3)], ["bars", "outlined bar", "hbar", { thick: 0.16, edge: 0.05 }], ["bars", "diagonal", "band"], ["bars", "outlined diagonal", "band", { thick: 0.16, edge: 0.05 }], ["bars", "wavy bar", "wavebar"], ["bars", "zigzag bar", "zigbar"],
+  ["bars", "cross", "cross"], ["bars", "nordic cross", "cross", { pos: 0.37, thick: 0.13, edge: 0.06 }], ["bars", "saltire", "saltire"], ["bars", "outlined saltire", "saltire", { thick: 0.12, edge: 0.05 }], ["bars", "pall", "pall"], ["bars", "thin lines", "hstripes", { n: 9 }, bx(0, 0.35, 1, 0.3), 1],
+  ["shapes", "hoist triangle", "triangle"], ["shapes", "outlined triangle", "triangle", { depth: 0.7, edge: 0.05 }], ["shapes", "fly triangle", "flytri"], ["shapes", "chevron", "chevron"], ["shapes", "double chevron", "chevron", { thick: 0.12, edge: 0.06 }], ["shapes", "arrowhead", "chevron", { pos: -0.4, thick: 0.5, depth: 0.9 }], ["shapes", "top triangle", "pile"], ["shapes", "bottom triangle", "pile", { flip: 1 }],
+  ["shapes", "disc", "disc"], ["shapes", "outlined disc", "disc", { size: 0.5, edge: 0.04 }], ["shapes", "hoist arc", "disc", { x: 0, size: 1.1 }], ["shapes", "rising disc", "disc", { y: 1, size: 0.9 }], ["shapes", "rings", "rings"], ["shapes", "lozenge", "lozenge"], ["shapes", "canton", "solid", {}, bx(0, 0, 0.4, 0.5)], ["shapes", "fly canton", "solid", {}, bx(0.6, 0, 0.4, 0.5)],
+  ["shapes", "corners", "corners"], ["shapes", "round corners", "corners", { round: 1 }], ["shapes", "border", "border"], ["shapes", "inner frame", "frame"], ["shapes", "half diagonal", "split", {}, null, 3], ["shapes", "swoosh", "swoosh"], ["shapes", "zigzag side", "serration", {}, null, 1], ["shapes", "sea", "waves"], ["shapes", "mountains", "mountains"], ["shapes", "union jack", "union", {}, bx(0, 0, 0.5, 0.5)],
+  ["patterns", "sun rays", "sunburst", { n: 12 }, null, 1], ["patterns", "rising rays", "sunburst", { n: 14, y: 1 }, null, 1], ["patterns", "gyronny", "sunburst", { n: 4 }, null, 1], ["patterns", "corner rays", "sunburst", { n: 16, x: 0, y: 0 }, null, 1], ["patterns", "stripes across", "hstripes", { n: 10 }, null, 1], ["patterns", "stripes down", "vstripes", { n: 14 }, null, 1], ["patterns", "diagonal stripes", "dstripes", {}, null, 1], ["patterns", "chevrons", "chevrons", {}, null, 1],
+  ["patterns", "checkers", "checker", { cols: 9, rows: 6 }, null, 3], ["patterns", "diamonds", "lozenges"], ["patterns", "small diamonds", "lozenges", { size: 0.5 }], ["patterns", "dots", "dots"], ["patterns", "bricks", "bricks", {}, null, 1], ["patterns", "scales", "scales"], ["patterns", "plaid", "plaid"], ["patterns", "ripples", "rings", { n: 12, size: 2.2 }, null, 1], ["patterns", "wavy stripes", "waves", { n: 8, level: 0 }, null, 1], ["patterns", "quarters", "quarters", {}, null, 2], ["patterns", "fade", "gradient", { rot: 90 }, null, 1],
+].map(([group, name, kind, p, box, solid]) => ({ group, name, make: (pal) => {
+  const F = FIELDS[kind], n = Array.isArray(F.colors) ? Math.max(2, F.colors[0]) : F.colors, main = pal.length > 1 ? pal.slice(1) : pal;
+  // "solid" patterns would hide the flag, so every other color starts see-through
+  const colors = Array.from({ length: n }, (_, i) => ((solid === 1 && i % 2) || (solid === 3 && i % 2 === 0) ? "none" : solid === 2 && (i === 0 || i === 3) ? "none" : main[i % main.length]));
+  return field(kind, colors, p, box ? { box: { ...box } } : {});
+} }));
 
 // ---------- nations ----------
 export const FACTS = [["official", "official name"], ["motto", "motto"], ["capital", "capital"], ["government", "government"], ["leader", "leader"], ["language", "language"], ["currency", "currency"], ["population", "population"], ["founded", "founded"], ["anthem", "anthem"], ["demonym", "people are called"], ["animal", "national animal"], ["dish", "national dish"]];
@@ -269,7 +376,7 @@ export const CARDS = ["poster", "passport", "stamp"];
 export const THEMES = ["night", "paper", "flag"];
 export const nation = (name = "", flag) => ({
   id: newId(), v: 1, at: Date.now(), name, info: {}, lore: "", images: {},
-  flag: { ratio: [2, 3], cut: "rect", layers: [S("#ffffff")], ...flag },
+  flag: { ratio: [2, 3], cut: "rect", layers: [S("#ffffff")], ...flag }, arms: null,
   map: { seed: rnd(1e6), terrain: "island", x: 0.5, y: 0.5 }, card: { kind: "poster", theme: "night" },
 });
 const shuffled = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -319,12 +426,18 @@ const cleanLayer = (l, images) => {
     const colors = (Array.isArray(l.colors) ? l.colors : []).slice(0, hi).map((c) => col(c));
     while (colors.length < lo) colors.push("#ffffff");
     const out = { ...base, kind: l.kind, colors, p };
+    if (l.op != null) out.op = num(l.op, 0.05, 1, 1);
     if (F.bands && Array.isArray(l.weights)) out.weights = colors.map((_, i) => num(l.weights[i], 0.25, 12, 1));
     if (l.box) { out.box = {}; for (const k in REGION) out.box[k] = num(l.box[k], ...REGION[k], k === "x" || k === "y" ? 0 : 1); }
     return out;
   }
   Object.assign(base, { x: num(l.x, -0.5, 1.5, 0.5), y: num(l.y, -0.5, 1.5, 0.5), size: num(l.size, 0.02, 4, 0.4), rot: num(l.rot, -360, 360, 0), op: num(l.op, 0.05, 1, 1), flip: l.flip ? 1 : 0 });
   if (l.t === "image") return typeof l.img === "string" && has(images, l.img) ? { ...base, img: l.img, ar: num(l.ar, 0.05, 20, 1) } : null;
+  if (l.t === "arms") return base;
+  if (l.t === "draw") {
+    base.strokes = (Array.isArray(l.strokes) ? l.strokes : []).slice(0, 400).map((k) => { k = obj(k); const p = (Array.isArray(k.p) ? k.p : []).slice(0, 4000).map((v) => num(v, -5, 5, 0)); if (p.length % 2) p.pop(); return { c: isHex(k.c) ? k.c.toLowerCase() : "#111111", w: num(k.w, 0.002, 0.5, 0.03), p }; }).filter((k) => k.p.length);
+    return base.strokes.length ? base : null;
+  }
   Object.assign(base, { fill: col(l.fill), stroke: col(l.stroke, "none"), sw: num(l.sw, 0, 0.4, 0.04) });
   if (l.t === "text") return { ...base, text: str(l.text, 80), font: has(FONTS, l.font) ? l.font : "sans", bold: l.bold ? 1 : 0, gap: num(l.gap, -0.1, 1, 0) };
   if (l.t !== "symbol" || !SYMBOLS.has(l.sym)) return null;
@@ -332,6 +445,12 @@ const cleanLayer = (l, images) => {
   if (r?.m === "ring") rep = ring(Math.round(num(r.n, ...REP.n, 5)), num(r.r, ...REP.r, 0.3), r.up ? 1 : 0);
   if (r?.m === "grid") rep = grid(Math.round(num(r.cols, ...REP.cols, 3)), Math.round(num(r.rows, ...REP.rows, 3)), num(r.gx, ...REP.gx, 0.1), num(r.gy, ...REP.gy, 0.1), r.stag ? 1 : 0);
   return { ...base, sym: l.sym, rep };
+};
+let armsParts = null; // { shields, patterns, tops, sides }, also from arms.js
+export const setArmsParts = (p) => { armsParts = p; };
+const cleanArms = (a) => {
+  const one = (v, list) => (list.includes(v) ? v : list[0]), hex = (c, d) => (isHex(c) ? c.toLowerCase() : d), cs = Array.isArray(a.colors) ? a.colors : [];
+  return { shield: one(a.shield, armsParts.shields), pattern: one(a.pattern, armsParts.patterns), colors: [hex(cs[0], "#1e3f78"), hex(cs[1], "#c8372d")], sym: a.sym === "none" || SYMBOLS.has(a.sym) ? a.sym : "star", ink: hex(a.ink, "#ffffff"), count: one(a.count, [1, 2, 3, 4]), scale: num(a.scale, 0.4, 1.6, 1), top: one(a.top, armsParts.tops), side: one(a.side, armsParts.sides), ribbonOn: a.ribbonOn ? 1 : 0, ribbon: hex(a.ribbon, "#c8372d"), motto: str(a.motto, 60), metal: hex(a.metal, "#c9a24b") };
 };
 export const clean = (raw) => {
   const r = obj(raw), fl = obj(r.flag), n = nation(str(r.name, 60));
@@ -346,6 +465,7 @@ export const clean = (raw) => {
   n.flag.cut = has(CUTS, fl.cut) ? fl.cut : "rect";
   for (const [k] of FACTS) { const v = str(obj(r.info)[k], 120); if (v) n.info[k] = v; }
   n.lore = str(r.lore, 2000);
+  n.arms = r.arms ? cleanArms(obj(r.arms)) : null;
   const m = obj(r.map), c = obj(r.card);
   n.map = { seed: Math.round(num(m.seed, 0, 1e9, 1)), terrain: TERRAINS.includes(m.terrain) ? m.terrain : "island", x: num(m.x, 0, 1, 0.5), y: num(m.y, 0, 1, 0.5) };
   n.card = { kind: CARDS.includes(c.kind) ? c.kind : "poster", theme: THEMES.includes(c.theme) ? c.theme : "night" };

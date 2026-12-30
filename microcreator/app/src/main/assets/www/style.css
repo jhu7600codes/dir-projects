@@ -130,6 +130,16 @@ textarea.txt { resize: none; min-height: 120px; display: block; }
 .cardv .pic > svg { max-width: 100%; max-height: 100%; width: auto; height: 100%; min-height: 0; filter: drop-shadow(0 6px 20px #0009); }
 .cardv .opts { background: var(--panel); border-top: 1px solid var(--line); padding: 14px 16px 16px; }
 
+.opts4 { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 9px; }
+.opt { aspect-ratio: 1; border-radius: 12px; background: var(--raise); display: grid; place-items: center; }
+.opt > svg { width: 74%; height: 74%; }
+.opt.on { outline: 2px solid var(--ink); outline-offset: -2px; }
+.cardv.arms .pic { position: relative; flex: 0 0 44%; padding: 6px 60px 10px; }
+.cardv.arms #armspic, .cardv.arms #armspic > svg { height: 100%; max-width: 100%; min-height: 0; }
+.cardv.arms .opts { flex: 1; min-height: 0; }
+@media (min-width: 700px) and (orientation: landscape) { .cardv.arms .pic { flex: 1; } .cardv.arms .opts { flex: 0 0 350px; } }
+@media (max-width: 420px) { .seg button { padding: 0 11px; } }
+
 /* sheet */
 #scrim { position: fixed; inset: 0; background: #0009; }
 #scrim.clear { background: none; }

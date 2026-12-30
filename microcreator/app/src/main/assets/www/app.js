@@ -1,6 +1,7 @@
 import * as C from "./core.js";
 import { UI } from "./icons.js";
 import { cardSvg, mapSvg } from "./cards.js";
+import * as A from "./arms.js";
 
 const $ = (s, el = document) => el.querySelector(s), { esc, H } = C;
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${UI[n]}</svg>`;
@@ -18,7 +19,7 @@ addEventListener("pagehide", saveNow);
 const put = async (n) => { await tx("readwrite", (s) => s.put(n)); list = list.filter((x) => x.id !== n.id); list.push(n); };
 
 // ---------- state + tiny ui helpers ----------
-const S = { n: null, tab: "flag", panel: "layout", sel: null, wave: false, hist: [], hi: 0, stack: false, cat: "shapes", snap: true };
+const S = { n: null, tab: "flag", panel: "layout", sel: null, wave: false, hist: [], hi: 0, stack: false, cat: "shapes", over: "bars", snap: true, ap: "shield", pen: null };
 const sel = () => S.n?.flag.layers.find((l) => l.id === S.sel);
 // each region owns its handlers, so re-rendering one never leaks or breaks another
 const reg = {}; let scope = "";
@@ -89,7 +90,7 @@ const home = () => {
       : Array.from({ length: 6 }, () => { const n = randomNation(); return `<div class="nat"><button class="open" ${on(() => create(n))}><span class="pic">${C.flagSvg(n, 300)}</span><span class="nm">${esc(n.name)}</span><span class="sub">${esc(n.info.motto)}</span></button></div>`; }).join("")}</div>
     ${btn("new nation", "plus", newSheet, "main fab")}</div>`);
 };
-const randomNation = () => { const n = C.nation(C.randomName(), C.randomFlag()); n.info = C.randomInfo(n.name); n.map.terrain = C.pick(C.TERRAINS); n.card.theme = C.pick(C.THEMES); return n; };
+const randomNation = () => { const n = C.nation(C.randomName(), C.randomFlag()); n.info = C.randomInfo(n.name); n.arms = A.randomArms(n.flag); n.map.terrain = C.pick(C.TERRAINS); n.card.theme = C.pick(C.THEMES); return n; };
 const create = async (n) => { close(); try { await put(n); } catch { return toast("couldn't save, storage may be full"); } open(n); };
 const newSheet = () => sheet(() => head("new nation") + item("plus", "blank flag", () => create(C.nation())) + item("dices", "random nation", () => create(randomNation()), "flag, name, motto, the lot") + item("star", "remix a real flag", templates) + item("download", "paste a share code", pasteSheet) + item("upload", "open a backup file", importFile));
 const templates = () => sheet(() => head("remix a real flag") + `<div class="tiles">${C.TEMPLATES.map((t) => { const n = C.nation("", { ratio: t.ratio, layers: t.layers() }); return `<button class="tile" ${on(() => create(n))}>${C.flagSvg(n)}${t.name}</button>`; }).join("")}</div>`);
@@ -106,24 +107,26 @@ const importFile = () => pickFile("application/json,.json", async (file) => {
 
 // ---------- editor shell ----------
 const PANELS = [["layout", "layout-template"], ["symbols", "shapes"], ["colors", "palette"], ["layers", "layers"], ["size", "scaling"]];
-const open = (n) => { Object.assign(S, { n, tab: "flag", panel: "layout", sel: null, hist: [JSON.stringify(n.flag)], hi: 0 }); shell(); };
+const open = (n) => { Object.assign(S, { n, tab: "flag", panel: "layout", sel: null, pen: null, hi: 0 }); S.hist = [snap()]; shell(); };
+const snap = () => JSON.stringify({ flag: S.n.flag, arms: S.n.arms ?? null }); // one undo step
 const shell = () => {
   stopWave(); const solo = S.tab !== "flag";
-  render($("#view"), () => `<div class="ed ${solo ? "solo" : ""}"><div class="top">${ib("arrow-left", "back", home)}<div class="seg">${["flag", "nation", "card"].map((t) => `<button class="${S.tab === t ? "on" : ""}" aria-pressed="${S.tab === t}" ${on(() => { saveNow(); S.tab = t; S.sel = null; shell(); })}>${t}</button>`).join("")}</div>${ib("share-2", "save or share", exportSheet)}</div>
+  render($("#view"), () => `<div class="ed ${solo ? "solo" : ""}"><div class="top">${ib("arrow-left", "back", home)}<div class="seg">${["flag", "arms", "nation", "card"].map((t) => `<button class="${S.tab === t ? "on" : ""}" aria-pressed="${S.tab === t}" ${on(() => { saveNow(); S.tab = t; S.sel = S.pen = null; shell(); })}>${t}</button>`).join("")}</div>${ib("share-2", "save or share", exportSheet)}</div>
     ${solo ? `<div class="body scroll" id="body"></div>` : `<div class="stage" id="stage"><div class="fit" id="fit"><svg id="flag"></svg><svg id="over"></svg></div><canvas id="wave" hidden></canvas><div class="tools" id="tools"></div></div><div class="panel scroll" id="side"></div><div class="panel scroll" id="panel"></div><div class="tabs" id="tabs"></div>`}</div>`);
   if (S.tab === "flag") { stageEvents(); new ResizeObserver(() => { fit(); draw(); }).observe($("#stage")); fit(); refresh(); }
+  if (S.tab === "arms") armsTab();
   if (S.tab === "nation") nationTab();
   if (S.tab === "card") cardTab();
 };
 const refresh = () => { tools(); tabs(); panel(); draw(); };
 const tools = () => { const el = $("#tools"); if (el) render(el, () => `<div>${ib("undo-2", "undo", () => step(-1), "", S.hi === 0)}${ib("redo-2", "redo", () => step(1), "", S.hi >= S.hist.length - 1)}</div><div>${ib("dices", "random flag", () => { const f = C.randomFlag(); S.n.flag.layers = f.layers; S.n.flag.ratio = f.ratio; S.sel = null; commit(); fit(); refresh(); })}${ib("wind", "wave", () => { S.wave = !S.wave; tools(); draw(); }, S.wave ? "on" : "")}</div>`); };
-const tabs = () => { const el = $("#tabs"); if (el) render(el, () => PANELS.map(([p, i]) => `<button class="${!S.sel && S.panel === p ? "on" : ""}" ${on(() => { S.panel = p; S.sel = null; $("#panel").scrollTop = 0; refresh(); })}>${ic(i)}${p}</button>`).join("")); };
+const tabs = () => { const el = $("#tabs"); if (el) render(el, () => PANELS.map(([p, i]) => `<button class="${!S.sel && !S.pen && S.panel === p ? "on" : ""}" ${on(() => { S.panel = p; S.sel = S.pen = null; $("#panel").scrollTop = 0; refresh(); })}>${ic(i)}${p}</button>`).join("")); };
 const commit = () => {
-  if (!S.n) return; const j = JSON.stringify(S.n.flag);
-  if (j !== S.hist[S.hi]) { S.hist.length = S.hi + 1; S.hist.push(j); if (S.hist.length > 80) S.hist.shift(); S.hi = S.hist.length - 1; save(); tools(); side(); }
+  if (!S.n) return; const j = snap();
+  if (j !== S.hist[S.hi]) { S.hist.length = S.hi + 1; S.hist.push(j); if (S.hist.length > 80) S.hist.shift(); S.hi = S.hist.length - 1; save(); if (S.tab === "arms") armsTab(); tools(); side(); }
   draw();
 };
-const step = (d) => { S.hi += d; S.n.flag = JSON.parse(S.hist[S.hi]); if (!sel()) S.sel = null; save(); fit(); refresh(); };
+const step = (d) => { S.hi += d; Object.assign(S.n, JSON.parse(S.hist[S.hi])); if (!sel()) S.sel = null; save(); if (S.tab === "arms") return armsTab(); fit(); refresh(); };
 const select = (id) => { if (S.sel === id) return; S.sel = id; const p = $("#panel"); if (p) p.scrollTop = 0; refresh(); };
 
 // ---------- stage ----------
@@ -159,6 +162,7 @@ const stageEvents = () => {
     if (e.target.closest(".tools")) return;
     try { st.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
     P.set(e.pointerId, at(e));
+    if (S.pen) { if (P.size === 1) penDown(at(e)); return; }
     if (P.size === 1) {
       const hd = e.target.closest("[data-hd]")?.dataset.hd; g = null;
       if (hd) { start(); if (g) g.mode = hd; return; }
@@ -172,7 +176,7 @@ const stageEvents = () => {
     start();
   });
   st.addEventListener("pointermove", (e) => {
-    if (!P.has(e.pointerId)) return; P.set(e.pointerId, at(e)); const l = sel(); if (!g || !l) return;
+    if (!P.has(e.pointerId)) return; if (S.pen) { if (P.keys().next().value === e.pointerId) for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) penMove(at(q)); return draw(); } P.set(e.pointerId, at(e)); const l = sel(); if (!g || !l) return;
     const W = C.flagW(S.n.flag), now = [...P.values()], [a] = g.pts, [b] = now, ox = g.x * W, oy = g.y * H; guides = [];
     const ang = (p, q) => Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI, dist = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
     const turn = (d) => { let r = (((g.rot + d + 180) % 360) + 360) % 360 - 180; if (S.snap) { const s = Math.round(r / 15) * 15; if (Math.abs(r - s) < 4) r = s; } l.rot = Math.round(r); };
@@ -189,7 +193,7 @@ const stageEvents = () => {
     }
     draw();
   });
-  const end = (e) => { if (!P.delete(e.pointerId)) return; guides = []; if (P.size) start(); else { if (g) { g = null; commit(); panel(); } else draw(); } };
+  const end = (e) => { if (!P.delete(e.pointerId)) return; if (S.pen) { if (!P.size) penUp(); return; } guides = []; if (P.size) start(); else { if (g) { g = null; commit(); panel(); } else draw(); } };
   st.addEventListener("pointerup", end); st.addEventListener("pointercancel", end);
 };
 
@@ -197,9 +201,9 @@ const stageEvents = () => {
 let waveRaf = 0, cloth = null, clothKey = "";
 const stopWave = () => { cancelAnimationFrame(waveRaf); waveRaf = 0; };
 const waveSync = () => {
-  const run = S.wave && !S.sel && S.tab === "flag", st = $("#stage"), cv = $("#wave"); if (!st) return;
+  const run = S.wave && !S.sel && !S.pen && S.tab === "flag", st = $("#stage"), cv = $("#wave"); if (!st) return;
   if (!run) { stopWave(); st.classList.remove("waving"); cv.hidden = true; return; }
-  const W = C.flagW(S.n.flag), w = Math.round(W * scale * Math.min(2, devicePixelRatio)), key = JSON.stringify(S.n.flag) + w;
+  const W = C.flagW(S.n.flag), w = Math.round(W * scale * Math.min(2, devicePixelRatio)), key = snap() + w;
   if (key !== clothKey) { clothKey = key; raster(C.flagSvg(S.n), w, Math.round((w * H) / W)).then((c) => { if (key === clothKey) cloth = c; }); }
   if (!waveRaf) { cloth = null; clothKey = ""; waveRaf = requestAnimationFrame(waveFrame); waveSync(); }
 };
@@ -217,21 +221,23 @@ const waveFrame = (t) => {
 };
 
 // ---------- panels ----------
-const FULL = { x: 0, y: 0, w: 1, h: 1 };
-const nameOf = (l) => (l.t === "field" ? C.FIELDS[l.kind].name + (l.box ? " (part)" : "") : l.t === "text" ? `“${l.text}”` : l.t === "image" ? "picture" : l.sym.replace(/-/g, " "));
-const panel = () => { const el = $("#panel"); if (!el) return; render(el, () => (sel() ? inspector(sel()) : { layout, symbols, colors, layers, size }[S.panel]())); side(); };
+const nameOf = (l) => (l.t === "field" ? C.FIELDS[l.kind].name + (l.box ? " (part)" : "") : l.t === "text" ? `“${l.text}”` : l.t === "image" ? "picture" : l.t === "draw" ? "drawing" : l.t === "arms" ? "coat of arms" : l.sym.replace(/-/g, " "));
+const panel = () => { if (S.tab === "arms" && S.n) return armsTab(); const el = $("#panel"); if (!el) return; render(el, () => (S.pen ? penPanel() : sel() ? inspector(sel()) : { layout, symbols, colors, layers, size }[S.panel]())); side(); };
 const side = () => { const el = $("#side"); if (el && S.tab === "flag") render(el, () => "<h2>layers</h2>" + layerList()); };
 const paletteNow = () => { const u = C.usedColors(S.n.flag), out = [...u]; for (const c of ["#0039a6", "#ffffff", "#c8102e"]) if (out.length < 3 && !out.includes(c)) out.push(c); return out; };
 const layout = () => {
   const pal = paletteNow(), tile = (name, layers, fn) => `<button class="tile" ${on(fn)}>${C.flagSvg({ images: {}, flag: { ratio: [2, 3], cut: "rect", layers } })}${name}</button>`;
   return chips([[false, "replace layout"], [true, "add on top"]], S.stack, (v) => { S.stack = v; panel(); }) +
-    (S.stack ? `<div class="tiles">${Object.entries(C.FIELDS).map(([k, F]) => { const n = Array.isArray(F.colors) ? Math.max(F.colors[0], 2) : F.colors, cs = Array.from({ length: n }, (_, i) => pal[(i + 1) % pal.length]); return tile(F.name, [C.field("solid", ["#55585d"]), C.field(k, cs)], () => { const l = C.field(k, cs); if (["solid", "hstripes", "vstripes", "quarters", "checker", "sunburst", "serration", "split", "gradient", "union"].includes(k)) l.box = { x: 0, y: 0, w: 0.4, h: 0.5 }; const at = S.n.flag.layers.findLastIndex((x) => x.t === "field") + 1; S.n.flag.layers.splice(at, 0, l); commit(); select(l.id); }); }).join("")}</div>`
+    (S.stack ? chips(["bars", "shapes", "patterns"], S.over, (v) => { S.over = v; panel(); }) + `<div class="tiles">${C.OVERLAYS.filter((o) => o.group === S.over).map((o) => tile(o.name, [C.field("solid", ["#55585d"]), o.make(pal)], () => {
+      if (S.n.flag.layers.length >= 80) return toast("80 layers is the limit");
+      const l = o.make(pal), at = S.n.flag.layers.findLastIndex((x) => x.t === "field") + 1; S.n.flag.layers.splice(at, 0, l); commit(); select(l.id);
+    })).join("")}</div>`
       : `<div class="tiles">${C.LAYOUTS.map((L) => tile(L.name, L.make(...pal), () => { S.n.flag.layers = [...L.make(...pal), ...S.n.flag.layers.filter((l) => l.t !== "field")]; commit(); draw(); })).join("")}</div>`);
 };
 const symGrid = (fn, redraw) => chips(C.CATS, S.cat, (c) => { S.cat = c; redraw(); }, "fit") + `<div class="syms">${[...C.SYMBOLS.values()].filter((s) => s.cat === S.cat).map((s) => `<button aria-label="${s.id}" title="${s.id}" ${on(() => fn(s.id))}><svg viewBox="-.5 -.5 1 1" fill="currentColor">${C.symPath(s.id)}</svg></button>`).join("")}</div>`;
 const bestFill = () => { const bg = [...new Set(S.n.flag.layers.filter((l) => l.t === "field" && !l.hide).flatMap((l) => l.colors))].filter(C.isHex); return [...C.usedColors(S.n.flag), "#ffffff", "#111111"].map((c) => [c, Math.min(...bg.map((b) => C.contrast(b, c)), 21)]).sort((a, b) => b[1] - a[1])[0][0]; };
 const add = (l) => { if (S.n.flag.layers.length >= 80) return toast("80 layers is the limit"); S.n.flag.layers.push(l); commit(); select(l.id); };
-const symbols = () => `<div class="btns" style="margin-bottom:12px">${btn("text", "type", () => add(C.text(S.n.name || "text", 0.5, 0.5, 0.18, bestFill())))}${btn("your picture", "image", () => pickFile("image/*", addImage))}</div>` + symGrid((id) => add(C.symbol(id, 0.5, 0.5, 0.45, bestFill())), panel);
+const symbols = () => `<div class="btns" style="margin-bottom:12px">${btn("text", "type", () => add(C.text(S.n.name || "text", 0.5, 0.5, 0.18, bestFill())))}${btn("picture", "image", () => pickFile("image/*", addImage))}${btn("draw", "pencil", startPen)}${btn("your arms", "shield", () => { S.n.arms ??= A.randomArms(S.n.flag); add({ id: C.newId(), t: "arms", x: 0.5, y: 0.5, size: 0.6, rot: 0, op: 1, flip: 0 }); })}</div>` + symGrid((id) => add(C.symbol(id, 0.5, 0.5, 0.45, bestFill())), panel);
 const addImage = async (file) => {
   const n = S.n, url = URL.createObjectURL(file);
   try {
@@ -249,7 +255,7 @@ const colors = () => {
     <h2>palettes</h2><div class="pals">${C.PALETTES.map((p) => `<button aria-label="use palette ${p.join(" ")}" ${on(() => swap(Object.fromEntries(u.slice(0, p.length).map((c, i) => [c, p[i]]))))}>${p.map((c) => `<i style="--c:${c}"></i>`).join("")}</button>`).join("")}</div>`;
 };
 const move = (l, d) => { const a = S.n.flag.layers, i = a.indexOf(l), j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; commit(); panel(); };
-const layerList = () => [...S.n.flag.layers].reverse().map((l) => `<div class="lay ${l.hide ? "off" : ""} ${l.id === S.sel ? "on" : ""}"><button class="row" ${on(() => select(l.id))}>${C.flagSvg({ images: S.n.images, flag: { ...S.n.flag, cut: "rect", layers: [{ ...l, hide: 0 }] } })}<span>${esc(nameOf(l))}</span></button>${ib("chevron-up", "move up", () => move(l, 1))}${ib("chevron-down", "move down", () => move(l, -1))}${ib(l.hide ? "eye-off" : "eye", l.hide ? "show" : "hide", () => { if (l.hide) delete l.hide; else l.hide = 1; commit(); panel(); })}</div>`).join("") || `<p class="note">no layers. pick a layout or add a symbol.</p>`;
+const layerList = () => [...S.n.flag.layers].reverse().map((l) => `<div class="lay ${l.hide ? "off" : ""} ${l.id === S.sel ? "on" : ""}"><button class="row" ${on(() => select(l.id))}>${C.flagSvg({ ...S.n, flag: { ...S.n.flag, cut: "rect", layers: [{ ...l, hide: 0 }] } })}<span>${esc(nameOf(l))}</span></button>${ib("chevron-up", "move up", () => move(l, 1))}${ib("chevron-down", "move down", () => move(l, -1))}${ib(l.hide ? "eye-off" : "eye", l.hide ? "show" : "hide", () => { if (l.hide) delete l.hide; else l.hide = 1; commit(); panel(); })}</div>`).join("") || `<p class="note">no layers. pick a layout or add a symbol.</p>`;
 const layers = () => layerList();
 const RATIOS = [[2, 3], [3, 5], [1, 2], [5, 8], [10, 19], [3, 4], [1, 1], [3, 2]];
 const size = () => {
@@ -270,15 +276,18 @@ const inspector = (l) => {
     for (const [k, [label, lo, hi, st]] of Object.entries(F.p)) o += hi === 1 && st === 1 ? toggle(label, l.p[k], (v) => { l.p[k] = v; }) : slider(label, l.p[k], lo, hi, st, (v) => { l.p[k] = v; }, st < 1 ? 100 : 1);
     if (F.p.edge && !l.p.edge) o += `<p class="note">raise edge width to get an outline with its own color.</p>`;
     if (F.bands) o += `<h2>band sizes</h2>` + l.colors.map((c, i) => slider(`<i class="sw" style="--c:${c};display:inline-block;width:18px;height:18px;border-radius:5px;vertical-align:-4px"></i> ${i + 1}`, l.weights?.[i] ?? 1, 0.25, 12, 0.25, (v) => { l.weights ??= l.colors.map(() => 1); l.weights[i] = v; })).join("");
+    o += pct("see-through", 1 - (l.op ?? 1), 0, 0.95, (v) => { l.op = 1 - v; });
     o += `<h2>area</h2>` + toggle("only part of the flag", !!l.box, (v) => { if (v) l.box = { x: 0, y: 0, w: 0.4, h: 0.5 }; else delete l.box; });
     if (l.box) for (const [k, n] of [["w", "width"], ["h", "height"], ["x", "from left"], ["y", "from top"]]) o += pct(n, l.box[k], ...C.REGION[k], (v) => { l.box[k] = v; });
     return o;
   }
+  if (l.t === "draw") o += `<div class="btns">${btn("keep drawing", "pencil", () => startPen(l))}</div>`;
+  if (l.t === "arms") o += `<div class="btns">${btn("change it in the arms tab", "shield", () => { S.tab = "arms"; S.sel = null; shell(); })}</div>`;
   if (l.t === "text") {
     o += `<input class="txt" maxlength="80" aria-label="text" value="${esc(l.text)}" ${on((el, t) => { l.text = el.value; draw(); if (t === "change") commit(); })}><div style="height:12px"></div>` + chips(Object.keys(C.FONTS), l.font, (v) => { l.font = v; commit(); panel(); }) + toggle("bold", l.bold, set("bold")) + pct("spacing", l.gap, -0.1, 1, set("gap"));
   }
   if (l.t === "symbol") o += `<div class="btns">${btn("swap symbol", "shapes", () => { const show = () => sheet(() => head("swap symbol") + symGrid((id) => { l.sym = id; close(); commit(); panel(); }, show)); show(); })}</div>`;
-  if (l.t !== "image") o += colorLine("color", l.fill, set("fill")) + colorLine("outline", l.stroke, set("stroke"), true) + (l.stroke !== "none" ? pct("outline width", l.sw, 0, 0.4, set("sw")) : "");
+  if (l.t === "symbol" || l.t === "text") o += colorLine("color", l.fill, set("fill")) + colorLine("outline", l.stroke, set("stroke"), true) + (l.stroke !== "none" ? pct("outline width", l.sw, 0, 0.4, set("sw")) : "");
   o += pct("size", l.size, 0.02, 2, set("size")) + slider("turn", l.rot, -180, 180, 1, set("rot")) + pct("left / right", l.x, 0, 1, set("x")) + pct("up / down", l.y, 0, 1, set("y")) + pct("see-through", 1 - l.op, 0, 0.95, (v) => { l.op = 1 - v; }) + toggle("mirror", l.flip, set("flip"));
   o += `<div class="btns" style="margin:8px 0">${btn("center it", "crosshair", () => { l.x = l.y = 0.5; commit(); panel(); })}</div>`;
   if (l.t === "symbol") {
@@ -291,6 +300,39 @@ const inspector = (l) => {
     if (r?.m === "grid") o += rs("columns", "cols") + rs("rows", "rows") + rs("gap across", "gx", 0.005, 100) + rs("gap down", "gy", 0.005, 100) + toggle("stagger rows", r.stag, (v) => { r.stag = v; });
   }
   return o;
+};
+
+// ---------- free drawing ----------
+const startPen = (l) => { const col = l?.strokes?.at(-1)?.c ?? bestFill(); S.pen = { c: col, w: 0.03, id: l?.id ?? null, stroke: null }; S.sel = null; if (S.wave) S.wave = false; refresh(); };
+const penLayer = () => S.n.flag.layers.find((l) => l.id === S.pen.id);
+// flag units -> the drawing's own space, so you can keep drawing after moving or turning it
+const penPoint = ([x, y]) => { const l = penLayer(), W = C.flagW(S.n.flag), a = (-l.rot * Math.PI) / 180, dx = x - l.x * W, dy = y - l.y * H, k = 1 / (l.size * H), q = (v) => +v.toFixed(4); return [q((dx * Math.cos(a) - dy * Math.sin(a)) * k * (l.flip ? -1 : 1)), q((dx * Math.sin(a) + dy * Math.cos(a)) * k)]; };
+const penDown = (p) => {
+  let l = penLayer(); if (!l) { if (S.n.flag.layers.length >= 80) return toast("80 layers is the limit"); l = C.drawing([]); S.pen.id = l.id; S.n.flag.layers.push(l); }
+  if (l.strokes.length >= 400) return toast("this drawing is full, start a new one");
+  S.pen.stroke = { c: S.pen.c, w: S.pen.w / l.size, p: penPoint(p) }; l.strokes.push(S.pen.stroke); draw();
+};
+const penMove = (p) => { const k = S.pen.stroke; if (!k || k.p.length >= 4000) return; const [x, y] = penPoint(p), d = Math.hypot(x - k.p.at(-2), y - k.p.at(-1)); if (d > 0.004) k.p.push(x, y); };
+const penUp = () => { if (!S.pen.stroke) return; S.pen.stroke = null; commit(); };
+const penPanel = () => `<div class="hd"><b>draw on the flag</b><div>${ib("check", "done", () => { S.pen = null; refresh(); })}</div></div>${colorLine("pen color", S.pen.c, (v) => { if (v !== "none") S.pen.c = v; })}${pct("pen size", S.pen.w, 0.005, 0.25, (v) => { S.pen.w = v; })}<p class="note">undo takes back one line at a time. when you're done you can move and resize the drawing like any symbol.</p>`;
+
+// ---------- coat of arms ----------
+const armsTab = () => {
+  const n = S.n, body = $("#body"); if (!n.arms) { n.arms = A.randomArms(n.flag); S.hist[S.hi] = snap(); save(); }
+  const a = n.arms, old = $("#armsp")?.scrollTop ?? 0, set = (k) => (v) => { a[k] = v; commit(); };
+  const live = () => { const p = $("#armspic"); if (p) p.innerHTML = A.armsSvg(n); };
+  const opt = (k, v, label, patch) => `<button class="opt ${a[k] === v ? "on" : ""}" aria-pressed="${a[k] === v}" aria-label="${label}" title="${label}" ${on(() => set(k)(v))}><svg viewBox="${patch.crop ?? "46 34 108 126"}">${A.armsInner({ ...a, side: "none", top: "none", ...patch, [k]: v }, "")}</svg></button>`;
+  const color = (label, get, put) => colorLine(label, get(), (v) => { if (v !== "none") { put(v); live(); } });
+  const pages = {
+    shield: () => `<h2>shape</h2><div class="opts4">${Object.keys(A.SHIELDS).map((k) => opt("shield", k, k, {})).join("")}</div><h2>pattern</h2><div class="opts4">${Object.keys(A.PATTERNS).map((k) => opt("pattern", k, k, { sym: "none" })).join("")}</div>`,
+    symbol: () => `<h2>how many</h2>${chips([[1, "one"], [2, "two"], [3, "three"], [4, "four"], [0, "no symbol"]], a.sym === "none" ? 0 : a.count, (v) => { if (v) { a.count = v; if (a.sym === "none") a.sym = "star"; } else a.sym = "none"; commit(); })}<div class="ctl"><span>size</span><input type="range" aria-label="symbol size" min="0.4" max="1.6" step="0.05" value="${a.scale}" ${on((el, t) => { a.scale = +el.value; live(); if (t === "change") commit(); })}></div><h2>symbol</h2>${symGrid(set("sym"), armsTab)}`,
+    colors: () => color("shield", () => a.colors[0], (v) => { a.colors[0] = v; }) + color("pattern", () => a.colors[1], (v) => { a.colors[1] = v; }) + color("symbol", () => a.ink, (v) => { a.ink = v; }) + color("metal", () => a.metal, (v) => { a.metal = v; }) + color("ribbon", () => a.ribbon, (v) => { a.ribbon = v; }) + `<div class="btns" style="margin-top:8px">${btn("match my flag", "palette", () => { const r = A.randomArms(n.flag); a.colors = r.colors; a.ink = r.ink; commit(); })}</div>`,
+    extras: () => toggle("ribbon", a.ribbonOn, (v) => { a.ribbonOn = v; }) + (a.ribbonOn ? `<input class="txt" maxlength="60" aria-label="ribbon motto" placeholder="${esc(n.info.motto || n.name || "motto")}" value="${esc(a.motto)}" ${on((el, t) => { a.motto = el.value; live(); if (t === "change") commit(); })}><p class="note" style="margin-top:7px">leave it empty to use your nation's motto.</p>` : "") +
+      `<h2>on top</h2><div class="opts4">${Object.keys(A.TOPS).map((k) => opt("top", k, k, { crop: "46 -4 108 126" })).join("")}</div><h2>around it</h2><div class="opts4">${A.SIDES.map((k) => opt("side", k, k, { crop: "-2 0 204 212" })).join("")}</div>`,
+  };
+  render(body, () => `<div class="cardv arms"><div class="pic"><div id="armspic">${A.armsSvg(n)}</div><div class="tools">${`<div>${ib("undo-2", "undo", () => step(-1), "", S.hi === 0)}${ib("redo-2", "redo", () => step(1), "", S.hi >= S.hist.length - 1)}</div>`}${`<div>${ib("dices", "random coat of arms", () => { const m = a.motto; n.arms = { ...A.randomArms(n.flag), motto: m }; commit(); })}</div>`}</div></div>
+    <div class="opts scroll" id="armsp">${chips([["shield", "shield"], ["symbol", "symbol"], ["colors", "colors"], ["extras", "motto + extras"]], S.ap, (v) => { S.ap = v; $("#armsp").scrollTop = 0; armsTab(); }, "fit")}${pages[S.ap]()}</div></div>`);
+  $("#armsp").scrollTop = old;
 };
 
 // ---------- nation ----------
@@ -327,7 +369,13 @@ const deliver = async (how, name, mime, blob) => {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); toast("saved");
 };
 let pngW = 2000;
+const armsExport = () => {
+  const n = S.n, name = slug(n) + "-arms", png = async (how) => { try { deliver(how, name + ".png", "image/png", await toPng(A.armsSvg(n), pngW, (pngW * 222) / 200)); } catch { toast("couldn't make the picture. try a smaller size"); } };
+  sheet(() => head("save or share the arms") + `<div style="max-width:150px;margin:0 auto 16px">${A.armsSvg(n)}</div>` + chips([[1000, "1000 px"], [2000, "2000 px"], [4000, "4000 px"]], pngW, (v) => { pngW = v; armsExport(); }) +
+    `<div class="btns">${btn("save png", "download", () => png("save"))}${btn("share png", "share-2", () => png("share"), "main")}</div><div style="height:8px"></div>` + item("download", "save svg", () => deliver("save", name + ".svg", "image/svg+xml", new Blob([A.armsSvg(n)], { type: "image/svg+xml" })), "sharp at any size") + item("copy", "share code", () => shareCode(n), "the whole nation, editable"));
+};
 const exportSheet = () => {
+  if (S.tab === "arms") return armsExport();
   const n = S.n, W = C.flagW(n.flag), png = async (how) => { try { deliver(how, slug(n) + ".png", "image/png", await toPng(C.flagSvg(n), pngW, (pngW * H) / W)); } catch { toast("couldn't make the picture. try a smaller size"); } };
   const svg = () => new Blob([C.flagSvg(n, 1200).replace(/ data-(id|item)="[^"]*"/g, "")], { type: "image/svg+xml" });
   sheet(() => head("save or share the flag") + `<div style="max-width:220px;margin:0 auto 16px">${C.flagSvg(n)}</div>` + chips([[1000, "1000 px"], [2000, "2000 px"], [4000, "4000 px"]], pngW, (v) => { pngW = v; exportSheet(); }) +
@@ -340,5 +388,5 @@ const shareCode = async (n) => {
 };
 
 // android's back button: true means we handled it
-window.mcBack = () => { if (close()) return true; if (S.sel) { select(null); return true; } if (S.n) { home(); return true; } return false; };
+window.mcBack = () => { if (close()) return true; if (S.pen) { S.pen = null; refresh(); return true; } if (S.sel) { select(null); return true; } if (S.n) { home(); return true; } return false; };
 home();

@@ -1,5 +1,6 @@
 // maps and the shareable cards. everything is svg, 1080-ish units wide.
 import { flagInner, flagW, H, usedColors, lum, contrast, esc, symPath, FACTS } from "./core.js";
+import { armsInner, armsMotto } from "./arms.js";
 
 const f = (n) => +n.toFixed(1);
 const rng = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -97,8 +98,10 @@ const poster = (n, t) => {
   const W = 1080, V = 1440, name = n.name || "unnamed nation", i = n.info;
   const F = flagAt(n, 134, 104, 860, 480);
   let o = `<rect width="${W}" height="${V}" fill="${t.bg}"/><rect x="118" y="84" width="16" height="590" rx="4" fill="${t.pole}"/><circle cx="126" cy="76" r="17" fill="${t.foil}"/>${F.svg}<path d="M80 674H1000" stroke="${t.rule}" stroke-width="3"/>`;
-  o += line(name, 80, 780, 920, 96, 44, t.ink, { w: 700 }) + line(i.official && i.official !== name ? i.official : "", 80, 834, 920, 34, 22, t.dim);
-  o += line(i.motto ? `“${i.motto}”` : "", 80, 884, 920, 34, 22, t.ink, { fam: SERIF, extra: 'font-style="italic"' });
+  const tw = n.arms ? 700 : 920; // the coat of arms sits right of the name
+  if (n.arms) o += `<g transform="translate(816 694) scale(.92)">${armsInner(n.arms, armsMotto(n))}</g>`;
+  o += line(name, 80, 780, tw, 96, 44, t.ink, { w: 700 }) + line(i.official && i.official !== name ? i.official : "", 80, 834, tw, 34, 22, t.dim);
+  o += line(i.motto ? `“${i.motto}”` : "", 80, 884, tw, 34, 22, t.ink, { fam: SERIF, extra: 'font-style="italic"' });
   const rows = FACTS.filter(([k]) => k !== "official" && k !== "motto" && i[k]).slice(0, 9), top = 930;
   const mw = rows.length ? 520 : 920;
   o += `<g transform="translate(80 ${top})">${mapInner(n, mw, 430, t)}</g>`;
@@ -112,7 +115,7 @@ const passport = (n, t) => {
   const F = flagAt(n, 350, 1050, 200, 110, 1);
   return [W, V, `<rect width="${W}" height="${V}" rx="38" fill="${bg}"/><rect x="0" width="34" height="${V}" rx="17" fill="#0000002e"/><rect x="62" y="38" width="800" height="1184" rx="22" fill="none" stroke="${foil}" stroke-width="3"/>` +
     line(n.info.official || name, 462, 160, 700, 52, 26, foil, o) + line(n.info.official ? name : "", 462, 225, 700, 34, 20, foil, o) +
-    `<g transform="translate(462 560)" fill="none" stroke="${foil}"><circle r="215" stroke-width="5"/><circle r="198" stroke-width="2"/></g><g transform="translate(462 560) scale(250)" fill="${foil}">${emblem(n)}</g>` +
+    (n.arms ? `<g transform="translate(222 286) scale(2.4)">${armsInner(n.arms, "", { ink: foil, bg })}</g>` : `<g transform="translate(462 560)" fill="none" stroke="${foil}"><circle r="215" stroke-width="5"/><circle r="198" stroke-width="2"/></g><g transform="translate(462 560) scale(250)" fill="${foil}">${emblem(n)}</g>`) +
     line("passport", 462, 890, 700, 76, 40, foil, { ...o, extra: 'letter-spacing="6"' }) + line(n.info.motto, 462, 955, 680, 30, 18, foil, { ...o, extra: 'font-style="italic"' }) + `<g transform="translate(12 0)">${F.svg}</g>`];
 };
 const stamp = (n, t) => {

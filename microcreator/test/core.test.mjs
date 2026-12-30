@@ -44,3 +44,19 @@ test("deanara symbols are in, unique and survive a share code", async () => {
   const n = c.nation("x", { layers: ids.map((id) => c.symbol(id, 0.5, 0.5, 0.3, "#112233")) }); ok(n);
   assert.deepEqual((await c.decode(await c.encode(n))).flag.layers.map((l) => l.sym), ids);
 });
+test("overlays render and never hide the whole flag with solid color", () => {
+  const pal = ["#ffffff", "#ff0000", "#0000ff"];
+  for (const o of c.OVERLAYS) { const n = c.nation("x", { layers: [o.make(pal)] }); ok(n); ok(c.clean(n)); }
+  for (const k in c.FIELDS) for (const w of ["min", "max"]) { const l = c.field(k, Array(6).fill("#123456")); for (const q in l.p) l.p[q] = c.FIELDS[k].p[q][w === "min" ? 1 : 2]; ok(c.nation("x", { layers: [l] })); }
+});
+test("coats of arms: every part renders, survives a share code, and gets cleaned", async () => {
+  const a = await import("../app/src/main/assets/www/arms.js"), good = (s) => assert.doesNotMatch(s, /NaN|undefined|\[object|"@"/);
+  const n = c.nation("x", c.randomFlag()); n.arms = a.randomArms(n.flag);
+  for (const [k, list] of [["shield", Object.keys(a.SHIELDS)], ["pattern", Object.keys(a.PATTERNS)], ["top", Object.keys(a.TOPS)], ["side", a.SIDES], ["count", [1, 2, 3, 4]]]) for (const v of list) for (const mono of [null, { ink: "#dcb965", bg: "#111111" }]) good(a.armsInner({ ...n.arms, [k]: v }, "hi", mono));
+  for (const t of Object.values(a.TOPS)) if (t) assert.ok(c.SYMBOLS.has(t), t);
+  for (let i = 0; i < 100; i++) { const x = a.randomArms(c.randomFlag()); assert.ok(c.SYMBOLS.has(x.sym), x.sym); assert.deepEqual(c.clean({ flag: n.flag, arms: x }).arms, x); }
+  n.flag.layers.push({ id: "q", t: "arms", x: 0.5, y: 0.5, size: 0.5, rot: 0, op: 1, flip: 0 }, c.drawing([{ c: "#ff0000", w: 0.03, p: [0, 0, 0.1, 0.1] }]));
+  const back = await c.decode(await c.encode(n)); assert.deepEqual(back.arms, n.arms); assert.equal(back.flag.layers.length, n.flag.layers.length); ok(back);
+  const bad = '"/><script>', evil = c.clean({ flag: { layers: [{ t: "arms" }, { t: "draw", strokes: [{ c: bad, w: bad, p: [bad, 1e9, 3] }] }] }, arms: { shield: "constructor", pattern: bad, colors: [bad], sym: bad, count: bad, motto: bad, ribbonOn: 1, ribbon: bad, metal: bad, top: "__proto__", side: bad } });
+  assert.doesNotMatch(ok(evil), /<script/);
+});
