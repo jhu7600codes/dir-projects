@@ -1,0 +1,12 @@
+# the songs are bundled into local builds only, never pushed (the repo has a public site)
+app/src/main/assets/music/
+dist/
+*.iml
+.gradle/
+.idea/
+.kotlin/
+local.properties
+build/
+*.apk
+*.mp3
+*.m4a
