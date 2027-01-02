@@ -20,6 +20,8 @@ data class Settings(
     val dprCap: Float = 1f,
     val antialias: Boolean = false,
     val blockAds: Boolean = true,
+    /** experimental native front end (1.14.12-EXP): site pages as native screens, game in the webview */
+    val nativeUi: Boolean = false,
 ) {
     companion object {
         private const val FILE = "settings"
@@ -40,6 +42,7 @@ data class Settings(
                 dprCap = p.getFloat("dprCap", d.dprCap).takeIf { v -> DPR_CHOICES.any { it == v } } ?: d.dprCap,
                 antialias = p.getBoolean("antialias", d.antialias),
                 blockAds = p.getBoolean("blockAds", d.blockAds),
+                nativeUi = p.getBoolean("nativeUi", d.nativeUi),
             )
         }
     }
@@ -60,6 +63,7 @@ data class Settings(
             .putFloat("dprCap", dprCap)
             .putBoolean("antialias", antialias)
             .putBoolean("blockAds", blockAds)
+            .putBoolean("nativeUi", nativeUi)
             .apply()
     }
 }

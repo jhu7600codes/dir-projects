@@ -43,6 +43,7 @@ import android.widget.ScrollView
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.Locale
+import org.dynablocks.nat.NativeUi
 
 class MainActivity : ComponentActivity() {
 
@@ -80,6 +81,21 @@ class MainActivity : ComponentActivity() {
     private var gameManager: GameManager? = null
     private val thermalListener = PowerManager.OnThermalStatusChangedListener { onThermal(it) }
 
+    // ---- experimental native front end (settings.nativeUi)
+    private var nativeUi: NativeUi? = null
+    private lateinit var gear: TextView
+    /** the site's login token, shared between the native screens and the webview */
+    private var token = ""
+    /** one page load that removes the webview's token (after a native log out) */
+    private var clearWebToken = false
+    /** the webview is showing something we opened from the native ui */
+    private var webShown = false
+    /** ...and it is a game: leaving the game page returns to the native ui */
+    private var launchedGame = false
+    private var sawGame = false
+    /** drop the webview history once the page we opened has loaded, so back returns to native */
+    private var clearHistoryOnLoad = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         settings = Settings.load(this)
@@ -97,7 +113,7 @@ class MainActivity : ComponentActivity() {
             isClickable = false
             isFocusable = false
         }
-        val gear = TextView(this).apply {
+        gear = TextView(this).apply {
             text = "⚙"
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
@@ -113,6 +129,12 @@ class MainActivity : ComponentActivity() {
         })
         root.addView(gear, FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP or Gravity.END))
         setContentView(root)
+        try { android.net.http.HttpResponseCache.install(java.io.File(cacheDir, "http"), 50L * 1024 * 1024) } catch (_: Exception) {}
+        token = getSharedPreferences("auth", MODE_PRIVATE).getString("token", "") ?: ""
+        if (settings.nativeUi) {
+            nativeUi = NativeUi(this, nativeHost).also { root.addView(it, 1, FrameLayout.LayoutParams(MATCH, MATCH)) }
+            showNative()
+        }
         updateFpsVisibility()
         goImmersive()
 
@@ -125,12 +147,28 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else showSettings()
+                val n = nativeUi
+                when {
+                    n != null && !webShown -> if (!n.back()) moveTaskToBack(true)
+                    n != null && launchedGame -> showNative()
+                    web.canGoBack() -> web.goBack()
+                    n != null -> showNative()
+                    else -> showSettings()
+                }
             }
         })
 
-        val restored = savedInstanceState?.let { web.restoreState(it) } != null
-        if (!restored) web.loadUrl(intent?.data?.takeIf { isOurs(it) }?.toString() ?: HOME)
+        val link = intent?.data?.takeIf { isOurs(it) }?.toString()
+        if (nativeUi != null) {
+            when {
+                link != null -> openWeb(link, game = false)
+                // not logged in natively: load the site hidden once, it hands us its token if it has one
+                token.isEmpty() -> web.loadUrl(HOME)
+            }
+        } else {
+            val restored = savedInstanceState?.let { web.restoreState(it) } != null
+            if (!restored) web.loadUrl(link ?: HOME)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -198,6 +236,11 @@ class MainActivity : ComponentActivity() {
         .put("shadows", settings.shadows)
         .put("dprCap", settings.dprCap.toDouble())
         .put("msaa", settings.antialias)
+        .apply {
+            if (settings.nativeUi) {
+                if (clearWebToken) put("clearToken", true) else if (token.isNotEmpty()) put("token", token)
+            }
+        }
         .toString()
 
     private val scriptSource: String by lazy {
@@ -224,7 +267,16 @@ class MainActivity : ComponentActivity() {
         try {
             val o = JSONObject(data)
             o.optString("log").takeIf { it.isNotEmpty() }?.let { log(it); return }
-            o.optString("mode").takeIf { it.isNotEmpty() }?.let { appLog("mode $it"); setGameMode(it == "game"); return }
+            if (o.has("token")) { onWebToken(o.optString("token"), o.optString("ev")); return }
+            o.optString("mode").takeIf { it.isNotEmpty() }?.let { m ->
+                appLog("mode $m")
+                if (nativeUi != null && !webShown) return
+                if (m == "game") sawGame = true
+                // left the game through the site's own menu: back to the native screens
+                if (m == "page" && launchedGame && sawGame) { showNative(); return }
+                setGameMode(m == "game")
+                return
+            }
             val fps = o.getDouble("fps")
             val speed = o.optDouble("speed", 1.0)
             if (settings.dynamic) learnedScale = o.getDouble("scale").toFloat()
@@ -293,6 +345,8 @@ class MainActivity : ComponentActivity() {
         override fun onPageFinished(view: WebView, url: String?) {
             setGameLoading(false)
             appLog("page done $url")
+            if (clearHistoryOnLoad && url != null && url != "about:blank") { clearHistoryOnLoad = false; view.clearHistory() }
+            if (clearWebToken && isOurs(url?.let(Uri::parse))) { clearWebToken = false; installScript(view) }
             CookieManager.getInstance().flush()
         }
 
@@ -396,6 +450,9 @@ class MainActivity : ComponentActivity() {
         switch("antialiasing (slower)", s.antialias) { s = s.copy(antialias = it) }
         switch("block ads", s.blockAds) { s = s.copy(blockAds = it) }
 
+        header("experimental")
+        switch("native ui (1.14.12-EXP)", s.nativeUi) { s = s.copy(nativeUi = it) }
+
         header("overlay")
         switch("fps counter", s.fpsCounter) { s = s.copy(fpsCounter = it) }
         switch("game speed", s.gameSpeed) { s = s.copy(gameSpeed = it) }
@@ -420,6 +477,7 @@ class MainActivity : ComponentActivity() {
                 updateFpsVisibility()
                 pushConfig()
                 // pixel ratio / antialiasing are read when the game creates its renderer
+                if (s.nativeUi != old.nativeUi) { recreate(); return@setPositiveButton }
                 if (s.needsReload(old)) web.reload()
             }
             .setNeutralButton("reload") { _, _ -> web.reload() }
@@ -454,7 +512,64 @@ class MainActivity : ComponentActivity() {
         scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
     }
 
+    // ------------------------------------------------------------------ native ui
+
+    private val nativeHost = object : NativeUi.Host {
+        override val token get() = this@MainActivity.token
+        override fun saveToken(token: String) = setToken(token)
+        override fun playGame(pathAndQuery: String) = openWeb(HOME.trimEnd('/') + pathAndQuery, game = true)
+        override fun openSite(path: String) = openWeb(HOME.trimEnd('/') + path, game = false)
+        override fun openSettings() = showSettings()
+        override fun logout() {
+            setToken("")
+            clearWebToken = true
+            installScript(web)
+            web.loadUrl(HOME)   // hidden: wipes the site's copy of the token too
+            nativeUi?.refreshToken("")
+        }
+    }
+
+    private fun setToken(t: String) {
+        if (t == token) return
+        token = t
+        getSharedPreferences("auth", MODE_PRIVATE).edit().putString("token", t).apply()
+        installScript(web)
+    }
+
+    /** the site logged in or out inside the webview */
+    private fun onWebToken(t: String, ev: String) {
+        val n = nativeUi ?: return
+        when {
+            t.isNotEmpty() && t != token -> { setToken(t); n.refreshToken(t) }
+            t.isEmpty() && ev == "remove" && token.isNotEmpty() && !clearWebToken -> { setToken(""); n.refreshToken("") }
+        }
+    }
+
+    private fun openWeb(url: String, game: Boolean) {
+        webShown = true
+        launchedGame = game
+        sawGame = false
+        clearHistoryOnLoad = true
+        nativeUi?.visibility = android.view.View.GONE
+        gear.visibility = android.view.View.VISIBLE
+        updateFpsVisibility()
+        web.loadUrl(url)
+    }
+
+    private fun showNative() {
+        val n = nativeUi ?: return
+        if (webShown) web.loadUrl("about:blank")   // stop the game / page
+        webShown = false
+        launchedGame = false
+        sawGame = false
+        n.visibility = android.view.View.VISIBLE
+        gear.visibility = android.view.View.GONE
+        fpsView.visibility = android.view.View.GONE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    }
+
     private fun updateFpsVisibility() {
+        if (nativeUi != null && !webShown) { fpsView.visibility = android.view.View.GONE; return }
         val show = settings.fpsCounter || settings.gameSpeed
         fpsView.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
         if (show) fpsView.text = "--"

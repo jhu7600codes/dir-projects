@@ -23,6 +23,35 @@
     if (errCount++ < 30) log('page error: ' + e.message + ' @' + String(e.filename || '').split('/').pop() + ':' + e.lineno);
   });
   log('script start ' + location.href + ' ua ' + navigator.userAgent.replace(/.*(Chrome\/[\d.]+).*/, '$1'));
+  // login token bridge (native ui mode): the site keeps its login token in
+  // localStorage. the app can hand it one (native log in) or wipe it (native
+  // log out), and hears about the site's own log in / log out
+  if (window.top === window) {
+    var TK = 'dynablocks_token';
+    var tokSend = function (ev) {
+      try {
+        var n = window.dbxNative;
+        if (n && n.postMessage) n.postMessage(JSON.stringify({ token: localStorage.getItem(TK) || '', ev: ev }));
+      } catch (e) {}
+    };
+    try {
+      if (CFG.clearToken) localStorage.removeItem(TK);
+      else if (CFG.token && localStorage.getItem(TK) !== CFG.token) localStorage.setItem(TK, CFG.token);
+    } catch (e) {}
+    var SP = Storage.prototype, setItem = SP.setItem, removeItem = SP.removeItem;
+    SP.setItem = function (k) {
+      var r = setItem.apply(this, arguments);
+      if (k === TK && this === window.localStorage) tokSend('set');
+      return r;
+    };
+    SP.removeItem = function (k) {
+      var r = removeItem.apply(this, arguments);
+      if (k === TK && this === window.localStorage) tokSend('remove');
+      return r;
+    };
+    tokSend('init');
+  }
+
   var MIN = 0.35;         // hard floor: never below 35%
   // fps we want at minimum = the lock, or 60 unlocked. a 1s window below LOW
   // counts as "missing it", at/above HIGH as "comfortably hitting it"

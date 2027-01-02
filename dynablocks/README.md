@@ -33,6 +33,10 @@ kotlin, minSdk 33, targetSdk 35.
     most phones = 4x the pixels) and webgl antialiasing forced off by default.
 - shadows off by default (setting): an accessor on Object.prototype.castShadow makes three.js see no shadow casters, so the shadow map pass is skipped. the game's own toggle is not saved and starts on each join.
 - version: 1.features.fixes, see CHANGELOG.md. bump it with every change.
+- native ui (1.14.12-EXP, settings -> experimental): native screens (app/src/main/java/org/dynablocks/nat/)
+  built on the site's internal json api (/api/login, /api/me, /api/games, /api/games/home,
+  /api/games/:id, /api/user-hosted/sessions, /api/shop/items). games and other pages open in the
+  webview; the login token (localStorage dynablocks_token) is bridged both ways by dbx.js.
 - settings -> show log: debug log (gpu, contexts, page errors, page loads), copyable.
 - ad / tracker requests are blocked (setting, on by default).
 - settings (gear top-right, or back on the first page): 30 fps lock, dynamic

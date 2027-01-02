@@ -3,6 +3,11 @@
 version = 1.features.fixes (removed features are listed but don't lower the count).
 versionCode = number of releases (commits) so far.
 
+## 1.14.12-EXP (25)
+- added (experimental, off by default): native ui toggle in settings. home, games (popular/newest/search),
+  game pages with servers and play, catalog, friends, more menu as native screens fed by the site's api;
+  the game itself and the remaining pages still open in the webview. login is shared both ways with the site.
+
 ## 1.14.12 (24)
 - fixed: hide the site's new full screen button (the app is already fullscreen)
 
