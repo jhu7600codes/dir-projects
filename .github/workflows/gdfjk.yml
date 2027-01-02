@@ -1,0 +1,36 @@
+name: gdfjk builds
+
+on:
+  push:
+    paths:
+      - "gdfjk/**"
+      - ".github/workflows/gdfjk.yml"
+  pull_request:
+    paths:
+      - "gdfjk/**"
+      - ".github/workflows/gdfjk.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: gdfjk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: libs
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build libsdl2-dev libsdl2-ttf-dev libsdl2-mixer-dev libcurl4-openssl-dev nlohmann-json3-dev zlib1g-dev fonts-inter
+
+      - name: build + tests
+        run: cmake -S . -B build -G Ninja && cmake --build build && ./build/tests
+
+      - name: deb
+        run: cd build && cpack
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gdfjk-deb
+          path: gdfjk/build/gdfjk_*_amd64.deb
+          if-no-files-found: error

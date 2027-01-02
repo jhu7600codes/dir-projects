@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=gdfjk
+Comment=turns geometry dash macros into dfjk maps
+Exec=gdfjk %f
+Icon=gdfjk
+Terminal=false
+Categories=Game;ArcadeGame;
+MimeType=application/x-gdr;
+StartupWMClass=gdfjk
