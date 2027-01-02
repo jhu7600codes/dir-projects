@@ -3,6 +3,9 @@
 version = 1.features.fixes (removed features are listed but don't lower the count).
 versionCode = number of releases (commits) so far.
 
+## 1.14.12 (24)
+- fixed: hide the site's new full screen button (the app is already fullscreen)
+
 ## 1.14.11 (23)
 - added: app version shown in settings, this changelog
 

@@ -66,7 +66,10 @@
       'height:auto!important;min-height:0!important;z-index:1;background:#000!important}' +
       '.test-game-canvas{height:100%!important;touch-action:none}' +
       'html:has(.test-game-canvas-wrap),html:has(.test-game-canvas-wrap) body' +
-      '{overflow:hidden!important;overscroll-behavior:none!important}';
+      '{overflow:hidden!important;overscroll-behavior:none!important}' +
+      // the site's own full screen button (added in the 2027 redesign): the app
+      // is already fullscreen, and the button fights the app's immersive mode
+      '.fullscreen-btn{display:none!important}';
     // at document start there may be no <html> element yet
     var put = function () {
       var root = document.head || document.documentElement;
